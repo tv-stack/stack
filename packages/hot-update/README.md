@@ -137,7 +137,7 @@ export default defineConfig({
     modulePreload: false, // no <link rel="modulepreload"> to URLs outside the verified modules
     cssCodeSplit: false, // one CSS file, loaded by the remote entry through new URL(…, import.meta.url)
   },
-  plugins: [microFederation({ name: "news", exposes: { "./entry": "./src/entry.tsx" } })],
+  plugins: [microFederation({ name: "news", preset: "tv", exposes: { "./entry": "./src/entry.tsx" } })],
 });
 ```
 
@@ -451,7 +451,7 @@ The store package must ship with settings that let it reach the CDN and run `blo
 cannot be changed by a hot update. Templates are in this package's `templates/` folder.
 
 `hot-update csp --cdn https://cdn.example.com --html dist/index.html` prints the policy, with a
-hash for each inline script of the shell's page (the legacy polyfills of `@js-stack/micro/vite`):
+hash for each inline script of the shell's page (the legacy polyfills that `microFederation({ preset: "tv" })` of `@js-stack/micro/vite` adds):
 
 ```text
 default-src 'self'; script-src 'self' blob: 'sha256-…'; style-src 'self' 'unsafe-inline' blob:;

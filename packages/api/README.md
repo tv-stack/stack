@@ -429,7 +429,8 @@ code calls no built-in newer than Chromium 68 (`pnpm legacy` checks both). `fetc
 `AbortController` is in Chromium 66 and later.
 
 `@tanstack/solid-query` and its `@tanstack/query-core` ship newer syntax (`?.`, `??`): an app for
-old engines builds them with its own target (the `@js-stack/micro/vite` preset does).
+old engines builds them with its own target (`microFederation({ preset: "tv" })` of
+`@js-stack/micro/vite` does).
 
 ## Limits
 

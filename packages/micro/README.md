@@ -4,10 +4,11 @@
 https://tv-stack.github.io/vi/micro/ (Vietnamese): this README in long form, one page per
 topic, with diagrams.
 
-A small layer on [Module Federation](https://module-federation.io) for TV apps. A **host** (the
-TV app's shell) loads **mini apps** (federation remotes) that are built and deployed on their own,
-at runtime, from the URL of their `mf-manifest.json`. Host and mini apps share one copy of the
-singletons (`solid-js`, `@solidjs/web`, `@tvui-kit/*`, ...).
+Micro-frontends on [Module Federation](https://module-federation.io) for any JavaScript app. A
+**host** (the app's shell) loads **mini apps** (federation remotes) that are built and deployed on
+their own, at runtime, from the URL of their `mf-manifest.json`. Host and mini apps share one copy
+of the framework runtime (`solid-js`, `react`, `vue`, ...). The host API is framework-free; a
+helper renders a mini app inside a Solid tree.
 
 What it adds to the federation runtime:
 
@@ -22,17 +23,19 @@ What it adds to the federation runtime:
   ...), so a later package can rewrite URLs, serve from a local cache, verify signatures or roll
   back (see [Plugin hooks](#plugin-hooks); `@tv-stack/hot-update` is such a plugin).
 - **Mini app convention**: `defineMiniApp` and an exposed `./entry` (`@js-stack/micro/remote`).
-- **Build preset**: `@module-federation/vite` with the singletons filled in from package.json, a
-  manifest, and output for Chromium 68 (`@js-stack/micro/vite`).
+- **Build preset**: `@module-federation/vite` with the singletons filled in from package.json and
+  a manifest (`@js-stack/micro/vite`). `preset: "tv"` adds what TVs and other old engines need:
+  output for Chromium 68 and polyfills (see [Running on TVs and old engines](#running-on-tvs-and-old-engines)).
 
 Each optional part is its own subpath, so an app pays only for what it imports:
 
-| Import                   | For                                     | Size (min+gzip, without the federation runtime) |
-| ------------------------ | --------------------------------------- | ----------------------------------------------- |
-| `@js-stack/micro`        | the host                                | about 1.9 KB                                    |
-| `@js-stack/micro/solid`  | the host, to render a mini app in Solid | about 80 B more                                 |
-| `@js-stack/micro/remote` | a mini app's entry                      | about 130 B (nothing of the host side)          |
-| `@js-stack/micro/vite`   | `vite.config.js` (Node only)            | not shipped to the browser                      |
+| Import                      | For                                     | Size (min+gzip, without the federation runtime)           |
+| --------------------------- | --------------------------------------- | --------------------------------------------------------- |
+| `@js-stack/micro`           | the host                                | about 1.9 KB                                              |
+| `@js-stack/micro/solid`     | the host, to render a mini app in Solid | about 80 B more                                           |
+| `@js-stack/micro/remote`    | a mini app's entry                      | about 130 B (nothing of the host side)                    |
+| `@js-stack/micro/vite`      | `vite.config.js` (Node only)            | not shipped to the browser                                |
+| `@js-stack/micro/polyfills` | the legacy polyfills' source, a string  | about 380 B more (the TV preset inlines it in index.html) |
 
 The federation runtime (`@module-federation/runtime`, about 21 KB min+gzip) is in every host
 already: the build plugin puts it there. `pnpm size` in this repository measures the numbers above.
@@ -221,8 +224,9 @@ Deploying a mini app:
   `mf-manifest.json`.
 - Set Vite's `base` to the absolute URL the files are served from (`https://cdn.example.com/news/1.4.0/`),
   so its chunks load from there and not from the host's origin.
-- Serve it with CORS (`Access-Control-Allow-Origin`) when the host runs on another origin; a TV
-  app's packaged host is usually on `file://` or a custom scheme, so allow that origin too.
+- Serve it with CORS (`Access-Control-Allow-Origin`) when the host runs on another origin; a
+  packaged host (a TV or desktop app) is often on `file://` or a custom scheme, so allow that
+  origin too.
 - One folder per version (`/news/1.4.0/`) lets the host switch versions with `update` and keeps
   old versions available to hosts that still use them.
 
@@ -253,22 +257,47 @@ export default defineConfig({
 
 `microFederation(options)` takes every option of `@module-federation/vite` and sets:
 
-- `shared`: each dependency of the app's package.json that matches the singleton list, as a
-  singleton with `requiredVersion` from package.json (for a `workspace:` range, `^` and the
-  installed version). Entries you put in `shared` win over these. The list is
-  `DEFAULT_SINGLETONS`: `solid-js`, `@solidjs/web`, `@solidjs/universal`, `@solidtv/solid`,
-  `@solidtv/renderer`, `@tvui-kit/*`. Change it with `singletons`.
+- `shared`: each dependency (or peer dependency) of the app's package.json that matches the
+  singleton list, as a singleton with `requiredVersion` from package.json (for a `workspace:`
+  range, `^` and the installed version). A framework the app does not depend on is not shared.
+  Entries you put in `shared` win over these. The list is `DEFAULT_SINGLETONS`, framework
+  runtimes only: `solid-js`, `@solidjs/*`, `react`, `react-dom`, `vue`. Change it with
+  `singletons`.
 - `manifest: true` (emit `mf-manifest.json`), `dts: false`, `filename: "remoteEntry.js"`.
-- `build.target`: `"chrome68"` (`TV_TARGET`) unless the Vite config sets one. Change it with
-  `buildTarget`, or `false` for Vite's default.
-- The scripts the federation plugin emits as plain files (the host's bootstrap) are lowered to the
-  same target; Vite does not lower those by itself.
-- `LEGACY_POLYFILLS` as the first script of `index.html` (see [Old TV engines](#old-tv-engines)).
-  `polyfills: false` leaves them out.
+- The scripts the federation plugin emits as plain files (the host's bootstrap) are lowered to
+  Vite's `build.target`; Vite does not lower those by itself.
 
-Extra options: `singletons`, `root` (the folder of package.json, default the current directory),
-`buildTarget`, `polyfills`. `sharedSingletons({ root, singletons })` returns the `shared` config
-alone, for a config that calls `federation()` itself.
+It leaves `build.target` to Vite (its default, or what the config sets) and adds no polyfills,
+unless you ask for them:
+
+| Option        | What it does                                                                                                                                         | Default                                               |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `preset`      | `"tv"`: the defaults for TVs and old engines (see [Running on TVs and old engines](#running-on-tvs-and-old-engines)). The options below win over it. | none                                                  |
+| `singletons`  | Package names or `@scope/*` patterns to share as singletons. Replaces the whole list.                                                                | `DEFAULT_SINGLETONS` (with `"tv"`: + `TV_SINGLETONS`) |
+| `buildTarget` | Vite's `build.target` when the Vite config sets none. `false` leaves Vite's default.                                                                 | `false` (with `"tv"`: `"chrome68"`, `TV_TARGET`)      |
+| `polyfills`   | Put `LEGACY_POLYFILLS` first in `index.html`.                                                                                                        | `false` (with `"tv"`: `true`)                         |
+| `root`        | The folder of the app's package.json.                                                                                                                | the current directory                                 |
+
+`sharedSingletons({ root, singletons, preset })` returns the `shared` config alone, for a config
+that calls `federation()` itself.
+
+A React or Vue mini app is built the same way; its entry's `mount` renders into the target:
+
+```tsx
+// src/entry.tsx of a React mini app
+import { createRoot } from "react-dom/client";
+import { defineMiniApp } from "@js-stack/micro/remote";
+import { News } from "./News";
+
+export default defineMiniApp<{ city?: string }>({
+  meta: { name: "news", version: "1.4.0" },
+  mount(target, { props }) {
+    const root = createRoot(target as HTMLElement);
+    root.render(<News city={props.city} />);
+    return () => root.unmount();
+  },
+});
+```
 
 Solid JSX: compile it with your Solid plugin and set `oxc: { jsx: "preserve" }` in the Vite config,
 so Vite's own JSX transform stays out (the examples in this repository do this).
@@ -371,22 +400,44 @@ deploy script, for example).
 
 A mini app registered with a `remoteEntry.js` URL (no manifest) is not checked.
 
-## Old TV engines
+## Running on TVs and old engines
 
 On the docs site: https://tv-stack.github.io/micro/old-engines
 
-The target is **Chromium 68** and newer: the web engines of webOS and Tizen TVs of recent years.
+TV apps (webOS, Tizen and similar devices) run on old web engines: **Chromium 68** and newer for
+the TVs of recent years. Turn on the TV preset in the host's and every mini app's Vite config:
 
-What the build does for it:
+```js
+// vite.config.js of the host
+plugins: [microFederation({ name: "shell", preset: "tv" })],
+// vite.config.js of a mini app
+plugins: [microFederation({ name: "news", preset: "tv", exposes: { "./entry": "./src/entry.tsx" } })],
+```
 
-- The package ships syntax Chromium 68 runs (built with `transform.target: "chrome68"`).
-- The preset sets `build.target: "chrome68"` and lowers the federation plugin's own scripts.
-- `LEGACY_POLYFILLS`, the first script of the host's page, defines what Solid 2 and the federation
-  runtime call and Chromium 68 lacks: `globalThis` (Chromium 71), `queueMicrotask` (71),
+`preset: "tv"` sets:
+
+- `build.target: "chrome68"` (`TV_TARGET`), unless the Vite config sets one, and lowers the
+  federation plugin's own scripts to it.
+- `LEGACY_POLYFILLS` as the first script of `index.html`: what Solid 2 and the federation runtime
+  call and Chromium 68 lacks: `globalThis` (Chromium 71), `queueMicrotask` (71),
   `Array.prototype.flat` and `flatMap` (69), `Object.fromEntries` (73). Each only when missing. A
-  mini app runs on the host's page and needs nothing more.
+  mini app runs on the host's page and needs nothing more (its own `index.html` gets them too, for
+  running it alone).
+- The TV singletons on top of the framework ones: `TV_SINGLETONS`, `@solidtv/solid`,
+  `@solidtv/renderer`, `@tvui-kit/*`.
 
-What is tested, in this repository's CI:
+Each part can be changed on its own: `buildTarget`, `polyfills` and `singletons` win over the
+preset (`microFederation({ name: "shell", preset: "tv", buildTarget: "chrome79" })`), and without
+the preset each of them turns its part on alone (`polyfills: true`).
+
+The polyfills' source lives in its own subpath, `@js-stack/micro/polyfills` (`LEGACY_POLYFILLS`, a
+string for a classic script). The Vite preset loads it only when the polyfills are on, and an app
+that does not import it carries none of it. Import it to put the script on a page another way.
+
+The package itself ships syntax Chromium 68 runs (built with `transform.target: "chrome68"`), with
+or without the preset.
+
+What is tested, in this repository's CI (the example host and mini app use `preset: "tv"`):
 
 - `pnpm legacy` parses every built file of the package and of the example host and mini app
   (federation runtime and shared chunks included) as ES2020 without optional chaining and `??`

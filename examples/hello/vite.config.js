@@ -9,7 +9,7 @@ export default defineConfig({
   // then does not look for a React-style jsx-dev-runtime to share).
   oxc: { jsx: "preserve" },
   base: process.env.HELLO_BASE || "http://localhost:5181/",
-  plugins: [solidJsx(), microFederation({ name: "hello", exposes: { "./entry": "./src/entry.tsx" } })],
+  plugins: [solidJsx(), microFederation({ name: "hello", preset: "tv", exposes: { "./entry": "./src/entry.tsx" } })],
   server: { port: 5181, cors: true, origin: "http://localhost:5181" },
   preview: { port: 5181, cors: true },
 });

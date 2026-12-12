@@ -5,22 +5,24 @@ Keep project rules here; `CLAUDE.md` imports this file.
 
 ## Project overview
 
-tv-stack is a pnpm monorepo of shared packages for TV apps: web apps that run on the engines of
-webOS and Tizen TVs (Chromium 68 and newer) and similar devices, usually written with Solid 2
-(`solid-js` ^2.0.5). Packages are published under the `@tv-stack` scope; a package that works in
-any JavaScript project (browsers, Node 18+, Deno, Bun, workers; no framework in its root entry) is
-published under `@js-stack` instead (not published yet: do not publish to npm from an agent).
+tv-stack is a pnpm monorepo of shared packages for JavaScript apps and for TV apps: web apps that
+run on the engines of webOS and Tizen TVs (Chromium 68 and newer) and similar devices, usually
+written with Solid 2 (`solid-js` ^2.0.5). Packages are published under the `@tv-stack` scope; a
+package that works in any JavaScript project (browsers, Node 18+, Deno, Bun, workers; no framework
+in its root entry) is published under `@js-stack` instead (not published yet: do not publish to npm
+from an agent). `@js-stack/micro` is for any JS app; its TV defaults are opt-in
+(`microFederation({ preset: "tv" })`).
 
 | Package                | Folder                | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@js-stack/micro`      | `packages/micro`      | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only). Docs: `packages/micro/README.md`.                                                                                                                                                                                                                                                                                                                                           |
+| `@js-stack/micro`      | `packages/micro`      | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only; `preset: "tv"` for TVs), `./polyfills` (`LEGACY_POLYFILLS`, loaded by the TV preset). Docs: `packages/micro/README.md`.                                                                                                                                                                                                                                                      |
 | `@tv-stack/hot-update` | `packages/hot-update` | Updates of mini apps without a store release, as a micro host plugin. Root: `createHotUpdate` (`src/hot-update.ts`: launch choice, check, download, `markReady`, the plugin), `decideLaunch`/`needsStoreUpdate` (`src/select.ts`), the signed manifest (`src/manifest.ts`, `src/types.ts`), rollout (`src/rollout.ts`), IndexedDB (`src/store.ts`), `blob:` modules from verified bytes (`src/loader.ts`), WebCrypto (`src/crypto.ts`), errors (`src/errors.ts`). Opt-in subpaths: `./js-crypto` (SHA-256 and P-256 in JavaScript), `./node` (release tooling and the CLI, Node only: `src/node/*`). Bin: `bin/hot-update.js`. Platform templates: `templates/`. Docs: `packages/hot-update/README.md`. |
 | `@js-stack/api`        | `packages/api`        | An HTTP client on `fetch` for any JavaScript project, with no dependencies. Root: `fetchApi`, `createApiClient`, `buildUrl` (`src/fetch-api.ts`: config, timeout, signal, reading the body), `ApiError`/`isApiError` (`src/errors.ts`), types (`src/types.ts`, incl. `ApiAuth`, the interface auth implements). Opt-in subpaths: `./auth` (`createAuth`: token header, one shared refresh on 401, retry once), `./solid` (`useFetchData`, `useMutateData`, `apiQueryKey`, `createApiHooks` on `@tanstack/solid-query` 6; it and `solid-js` are optional peers). Docs: `packages/api/README.md`.                                                                                                         |
 
 Other folders:
 
 - `examples/host` (the **shell** host) and `examples/hello` (the **hello** mini app): two Vite apps
-  built with the preset. The host renders hello with `MiniApp` and with `host.mount`, and has a
+  built with the preset's TV preset (`preset: "tv"`, which the legacy check relies on). The host renders hello with `MiniApp` and with `host.mount`, and has a
   "missing" mini app that shows the fallback. By default hello comes through
   `@tv-stack/hot-update`: `examples/host/scripts/release.mjs` (run by the host's `dev` and
   `build`) makes a signing key in `examples/host/.keys/`, builds hello as 1.0.0, 2.0.0, 2.1.0 and
@@ -119,8 +121,8 @@ does not cover it.
 "import": "./dist/<sub>.js" }`, built from `src/<sub>.ts`. **Adding a subpath is adding one entry
   to `exports`**: the build, Vitest and the size check find it from there and from the file name.
 - Optional parts are their own subpath and are never imported by the root entry: `@js-stack/micro`
-  must not import `./solid`, `./remote` or `./vite`; `@js-stack/api` must not import `./auth` or
-  `./solid`. A subpath's file starts with a comment that says how to import it.
+  must not import `./solid`, `./remote`, `./vite` or `./polyfills`; `@js-stack/api` must not
+  import `./auth` or `./solid`. A subpath's file starts with a comment that says how to import it.
 - A `@js-stack` package's root entry imports no framework; a framework integration is its own
   subpath (`./solid`) with the framework as an optional peer. In `@js-stack/api`, the root entry
   and `./auth` also use only what every runtime has (`fetch`, `AbortController`, `Response`,
@@ -139,16 +141,16 @@ does not cover it.
 ### Code for old TV engines
 
 - Ship code that runs on Chromium 68. Syntax is lowered by the build (`transform.target:
-"chrome68"` in `packageConfig`; `build.target` in the preset). Built-ins are not: do not call
+"chrome68"` in `packageConfig`; `build.target` in the TV preset). Built-ins are not: do not call
   ones newer than Chromium 68 in browser code (`Object.fromEntries`, `Array.prototype.flat`,
   `String.prototype.replaceAll`, `Promise.allSettled`, `structuredClone`, `Array.prototype.at`,
   `Object.hasOwn`, ...). `globalThis`, `queueMicrotask`, `flat`/`flatMap` and `Object.fromEntries`
-  are polyfilled on the host's page by `LEGACY_POLYFILLS`, because Solid 2 and the federation
+  are polyfilled on the page of a host built with `preset: "tv"` by `LEGACY_POLYFILLS`, because Solid 2 and the federation
   runtime use them; package code still avoids them.
 - No class fields in shipped classes (they compile to helpers): declare them with `declare` and
   assign in the constructor (`packages/micro/src/errors.ts`).
 - `pnpm legacy` must pass. When a dependency needs another built-in, add it to `LEGACY_POLYFILLS`
-  in `packages/micro/src/vite.ts` and to the list in `scripts/legacy-check.mjs`'s header, in the
+  in `packages/micro/src/polyfills.ts` and to the list in `scripts/legacy-check.mjs`'s header, in the
   same PR.
 
 ### Style

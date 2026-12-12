@@ -33,7 +33,7 @@ export default defineConfig({
   define: {
     __HOT_UPDATE_KEYS__: JSON.stringify(keys ? { [keys.keyId]: keys.jwk } : {}),
   },
-  plugins: [solidJsx(), microFederation({ name: "shell" }), cdn],
+  plugins: [solidJsx(), microFederation({ name: "shell", preset: "tv" }), cdn],
   server: { port: 5180 },
   preview: { port: 5180 },
 });
