@@ -29,6 +29,18 @@ export interface VirtualListOptions {
   /** Called when an item leaves (after its node is removed). */
   destroy?(index: number, node: Node): void;
   /**
+   * Items beyond the made ones, on each side, whose images `preloadItem` loads ahead (the made
+   * ones are preloaded too: a made item far from the screen, in a rail further down, does not ask
+   * for its image until it comes near). Default 0: no preloading.
+   */
+  preload?: number;
+  /**
+   * Starts loading what item `index` draws, before its node needs it: usually
+   * `renderer.preload(src, w, h)`, whose cancel function it returns. The list cancels it when the
+   * item leaves the range of made and preloaded items.
+   */
+  preloadItem?(index: number): (() => void) | void;
+  /**
    * Where `scrollTo` puts the item: `start` (at `offset` from the start, the rail style), `edge`
    * (scroll only as much as needed to show it), `center`. Default `start`.
    */
@@ -73,6 +85,8 @@ export function createVirtualList(options: VirtualListOptions): VirtualList {
   options.parent.insert(content);
   let count = options.count;
   const items = new Map<number, Node>();
+  const preloadCount = options.preloadItem ? options.preload || 0 : 0;
+  const preloads = new Map<number, (() => void) | void>();
   let first = 0;
   let last = -1;
   let target = 0;
@@ -105,6 +119,18 @@ export function createVirtualList(options: VirtualListOptions): VirtualList {
     }
     first = a;
     last = b;
+    if (preloadCount) {
+      // An empty range (destroy, no items) preloads nothing.
+      const pa = a <= b ? Math.max(0, a - preloadCount) : 1;
+      const pb = a <= b ? Math.min(count - 1, b + preloadCount) : 0;
+      // Cancelled when the item leaves the whole range (made or preloaded).
+      preloads.forEach((cancel, i) => {
+        if (i >= pa && i <= pb) return;
+        preloads.delete(i);
+        if (cancel) cancel();
+      });
+      for (let i = pa; i <= pb; i++) if (!preloads.has(i)) preloads.set(i, options.preloadItem!(i));
+    }
   }
 
   // The items seen anywhere between scroll offsets `from` and `to`.

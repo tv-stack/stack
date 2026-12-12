@@ -97,6 +97,35 @@ describe("springs", () => {
   });
 });
 
+describe("tween tails", () => {
+  test("a tween ends as soon as what is left moves less than a quarter pixel", async () => {
+    const { r, at, tickers } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ x: 0, w: 100, h: 100 });
+    const anim = a.tween(n, { x: 100 }, { duration: 100, easing: easings.easeOut });
+    at(1000);
+    at(1080); // 100 * 0.2^3 = 0.8 px left: goes on
+    expect(n.x).toBeCloseTo(99.2, 5);
+    expect(a.running).toBe(1);
+    at(1090); // 0.1 px left: ends at the target
+    expect(n.x).toBe(100);
+    expect(a.running).toBe(0);
+    expect(tickers).toHaveLength(0);
+    await anim.finished;
+  });
+
+  test("scale counts in pixels of the node's size", () => {
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ w: 400, h: 100 });
+    a.tween(n, { scale: 1.1 }, { duration: 100, easing: easings.easeOut });
+    at(1000);
+    at(1090); // 0.1 * 0.001 * 400 = 0.04 px left
+    expect(n.scale).toBe(1.1);
+    expect(a.running).toBe(0);
+  });
+});
+
 describe("virtual list", () => {
   const make = (count = 100) => {
     const parent = new Node({ w: 1000, h: 300 });
@@ -131,6 +160,34 @@ describe("virtual list", () => {
     expect(list.range()).toEqual([29, 41]);
     expect(list.content.children).toHaveLength(13);
     expect(gone).toContain(0);
+  });
+
+  test("preload: the made items and the ones beyond are preloaded, and cancelled when they leave the range", () => {
+    const parent = new Node({ w: 1000, h: 300 });
+    const live = new Set<number>();
+    const list = createVirtualList({
+      parent,
+      count: 100,
+      itemSize: 100,
+      margin: 1,
+      preload: 3,
+      create: () => new Node({ w: 100, h: 100 }),
+      preloadItem: (i) => {
+        live.add(i);
+        return () => live.delete(i);
+      },
+    });
+    const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+    expect(list.range()).toEqual([0, 11]);
+    expect([...live].sort((a, b) => a - b)).toEqual(range(0, 14));
+    list.scrollTo(1, false);
+    expect(list.range()).toEqual([0, 12]);
+    expect([...live].sort((a, b) => a - b)).toEqual(range(0, 15));
+    list.scrollTo(30, false);
+    expect(list.range()).toEqual([29, 41]);
+    expect([...live].sort((a, b) => a - b)).toEqual(range(26, 44));
+    list.destroy();
+    expect(live.size).toBe(0);
   });
 
   test("the end clamps the scroll", () => {

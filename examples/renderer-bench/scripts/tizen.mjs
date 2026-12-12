@@ -7,7 +7,8 @@
 //
 // Options: --manual (the launcher waits for a pick instead of starting "Run both" by itself),
 // --runs <n> (start the app n times; each launch runs both renderers, which one first in turn, and
-// results/tv-<app>.json gets the median of each number and every run; default 1),
+// results/tv-<app>.json gets the median of each number and every run; default 1), --warm (each
+// page runs the key script twice without a reload; the second pass goes to results/tv-<app>-warm.json),
 // --profile <name> (the Tizen Studio security profile; default: the active one in
 // ~/tizen-studio-data/profile/profiles.xml), --profiles <profiles.xml> (where the profile is
 // listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
@@ -97,7 +98,7 @@ for (const page of ["index", "tvstack", "solidtv"])
 // The launcher starts "Run both" by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\n`,
 );
 writeFileSync(
   out + "icon.png",
@@ -175,7 +176,9 @@ run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 // 5. The collector, then the app. With --runs N the app is started again until each renderer has
 // N results; results/tv-<app>.json holds the median of each number and every run.
 const runs = Math.max(1, Number(opt("runs", "1")));
-const got = { tvstack: [], solidtv: [] };
+const got = flag("warm")
+  ? { tvstack: [], solidtv: [], "tvstack-warm": [], "solidtv-warm": [] }
+  : { tvstack: [], solidtv: [] };
 const median = (list) => {
   const out = { ...list[list.length - 1] };
   for (const k in out)
@@ -186,7 +189,7 @@ const median = (list) => {
   return { ...out, runs: list };
 };
 const line = (r, label) =>
-  `${r.renderer} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
+  `${r.renderer}${r.app.endsWith("-warm") ? " (second pass)" : ""} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
   `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
   `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms`;
 const launch = () => run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
@@ -215,7 +218,11 @@ const server = createServer((req, res) => {
     const left = Object.keys(got).filter((a) => got[a].length < runs);
     if (!left.length) {
       for (const a in got) console.log(line(median(got[a]), runs > 1 ? `, median of ${runs} runs` : ""));
-      console.log("All results are in: results/tv-tvstack.json, results/tv-solidtv.json.");
+      console.log(
+        `All results are in: ${Object.keys(got)
+          .map((a) => `results/tv-${a}.json`)
+          .join(", ")}.`,
+      );
       server.close();
     } else if (Object.keys(got).every((a) => got[a].length === got.tvstack.length)) {
       // Both are in for this round: start the app again for the next one.

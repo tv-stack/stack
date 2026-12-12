@@ -280,11 +280,20 @@ export function mounted(name: string): void {
   const params = new URLSearchParams(location.search);
   if (params.has("fps")) fpsOverlay();
   if (params.has("run")) {
+    // ?warm: the script runs twice in the same page; the second pass is reported as "<app>-warm".
+    const warm = params.has("warm");
     settled()
       .then(() => run(name))
       .then((r) => {
         show(r);
-        report(name, r, params);
+        report(name, r, params, "", !warm);
+        if (warm)
+          return settled()
+            .then(() => run(name))
+            .then((w) => {
+              show(w);
+              report(name, w, params, "-warm", true);
+            });
       });
   }
   // Back (a TV remote's Back key, Escape, Backspace) returns to the launcher.
@@ -302,11 +311,12 @@ function keepReport(query: string): string {
 
 /**
  * After a run: keeps the result for the launcher (localStorage), POSTs it to `report` (the
- * collector of scripts/tizen.mjs on the computer) and logs it, then goes on to `next` if given.
+ * collector of scripts/tizen.mjs on the computer) and logs it, then, after the `last` run, goes
+ * on to `next` if given. `suffix` is added to the app's name ("-warm" for a second pass).
  */
-function report(name: string, r: Result, params: URLSearchParams): void {
+function report(name: string, r: Result, params: URLSearchParams, suffix: string, last: boolean): void {
   // The page's name (tvstack, solidtv): the launcher and the collector key results by it.
-  const app = (/(\w+)\.html/.exec(location.pathname) || [])[1] || name;
+  const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + suffix;
   const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean } } }).__renderer;
   const text = JSON.stringify({
     app,
@@ -330,7 +340,7 @@ function report(name: string, r: Result, params: URLSearchParams): void {
     xhr.send(text);
   }
   const next = params.get("next");
-  if (next) setTimeout(() => (location.href = next), 5000);
+  if (next && last) setTimeout(() => (location.href = next), 5000);
 }
 
 function box(): HTMLElement {

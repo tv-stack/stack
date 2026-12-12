@@ -23,6 +23,9 @@ steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
   was drawn in the last 2 frames. Uploads are spread over frames under a time budget. Images are
   loaded, decoded and resized to the size they are drawn in a Web Worker: the main thread only
   uploads them.
+- **Images ahead of time.** `renderer.preload` (and the virtual lists' `preload`) loads the
+  images of what will come on screen at the lowest priority, in quiet moments, so scrolling to
+  them uploads nothing.
 - **Sharp images.** An image is drawn texel on pixel at the size it was resized to, so the GPU's
   filter does not soften it. A node drawn bigger than its image (a focused card scaled up) gets
   the image again at the size it is drawn, once that size stops changing, placed on whole
@@ -86,7 +89,16 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 
 The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `createNode(props)`,
 `requestFrame()`, `addTicker(tick)` (runs before each frame while it returns `true`),
-`onFrame(listener)`, `flush()` (draw now), `measureText(text, style)` (sync), `destroy()`.
+`onFrame(listener)`, `flush()` (draw now), `measureText(text, style)` (sync),
+`preload(src, w, h)` (below), `destroy()`.
+
+**Preloading.** `renderer.preload(src, w, h)` loads an image before a node draws it, at the size
+the node will have (`w` x `h` stage pixels: the same texture the node then uses), and returns a
+function that cancels it. It has the lowest priority: at most 2 decodes at once and none while an
+image a node waits for is decoding; at most one upload a frame, once nothing has animated for
+200 ms, within `uploadBudget`. A cancelled preload is not decoded, or not uploaded; an uploaded one
+stays in the atlas under `imageBudget` (LRU) like any other image. `stats.preloads` counts the
+ones not uploaded yet. `./virtual` calls it for the items of a rail (`preload` below).
 
 ### Nodes
 
@@ -155,7 +167,9 @@ animator.spring(row, { x: -480 }, { stiffness: 170, damping: 26 });
 ```
 
 Tweens (`duration` and `delay` in ms, `easing`) and springs (`stiffness`, `damping`, `mass`,
-`precision`; a new target keeps the velocity) on `x`, `y`, `scale` and `alpha`. They run on the
+`precision`; a new target keeps the velocity) on `x`, `y`, `scale` and `alpha`. A tween ends as
+soon as what is left of it would move less than a quarter pixel (`scale` counted on the node's
+size, `alpha` in 1/255 steps): those last frames would show nothing new. They run on the
 renderer's frame loop: none running, no frames. Each returns `{ finished, stop() }`; the animator
 also has `stop(node, prop?)`, `target(node, prop)` and `running` (a count).
 
@@ -174,6 +188,8 @@ const rail = createVirtualList({
   create: (i) => makeCard(i),
   mounted: (i, node) => {}, // register focus here
   destroy: (i, node) => {},
+  preload: 8, // the posters of 8 more items on each side load ahead
+  preloadItem: (i) => renderer.preload(posters[i], 240, 360),
 });
 rail.scrollTo(5); // animates the content's translate only
 ```
@@ -182,6 +198,11 @@ Only the items on screen (plus `margin` items, default 2) exist; while a scroll 
 items along its path exist until it ends. Options: `direction` (`row`, `column`), `padding`,
 `align` (`start` at `offset`, `edge`, `center`), `duration` (250), `easing`. The list: `content`,
 `item(i)`, `range()`, `scrollTo(i, animate?)`, `scroll()`, `setCount(n)`, `destroy()`.
+
+With `preload` (items, default 0) and `preloadItem(i)`, the list calls `preloadItem` for the made
+items and `preload` more on each side, and calls the cancel function it returns when an item
+leaves that range. The made items are included because a made item far from the screen (a rail
+further down the page) asks for its image only once it comes within `preloadMargin`.
 
 ### `@tv-stack/renderer/stats`
 
@@ -238,26 +259,26 @@ Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Ren
 
 | Renderer                             | CPU | fps avg | fps 1% low | dropped | frame p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |
 | ------------------------------------ | --- | ------- | ---------- | ------- | -------------- | ----------------------- | -------------------------- | ------------------------ | ------------- | ------------ | ---------------- |
-| @tv-stack/renderer                   | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.30 / 0.90             | 0.39 / 2.6                 | 28.7 (33)                | 40.8          | 3.3          | 55               |
-| @tv-stack/renderer                   | 4x  | 60.0    | 59.5       | 0       | 16.8           | 0.25 / 1.20             | 0.39 / 2.6                 | 28.7 (33)                | 40.8          | 3.2          | 153              |
-| @tv-stack/renderer                   | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.34 / 1.70             | 0.48 / 3.1                 | 28.7 (33)                | 40.8          | 3.3          | 231              |
-| @tv-stack/renderer, no virtual rails | 1x  | 60.0    | 59.5       | 0       | 16.8           | 0.30 / 0.80             | 0.18 / 2.0                 | 29.1 (34)                | 40.8          | 3.4          | 55               |
-| @tv-stack/renderer, no virtual rails | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.22 / 1.10             | 0.12 / 2.1                 | 29.1 (34)                | 40.8          | 3.4          | 136              |
-| @tv-stack/renderer, no virtual rails | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.32 / 1.60             | 0.18 / 3.2                 | 29.1 (34)                | 40.8          | 3.4          | 214              |
-| @solidtv/renderer                    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.16 / 0.40             | 0.09 / 1.0                 | 42.4 (66)                | 58.3          | 4.2          | 84               |
-| @solidtv/renderer                    | 4x  | 60.0    | 59.5       | 0       | 16.8           | 0.18 / 0.80             | 0.12 / 2.0                 | 42.4 (66)                | 58.3          | 4.2          | 186              |
-| @solidtv/renderer                    | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.17 / 1.00             | 0.13 / 2.0                 | 42.5 (66)                | 58.3          | 4.2          | 285              |
+| @tv-stack/renderer                   | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.08 / 0.30             | 0.13 / 0.7                 | 25.8 (30)                | 56.8          | 3.3          | 59               |
+| @tv-stack/renderer                   | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.34 / 1.20             | 0.54 / 4.2                 | 25.8 (30)                | 56.8          | 3.3          | 133              |
+| @tv-stack/renderer                   | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.30 / 1.30             | 0.57 / 4.7                 | 25.8 (30)                | 56.8          | 3.3          | 192              |
+| @tv-stack/renderer, no virtual rails | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.08 / 0.30             | 0.07 / 0.5                 | 29.1 (34)                | 40.8          | 3.4          | 52               |
+| @tv-stack/renderer, no virtual rails | 4x  | 60.0    | 59.5       | 0       | 16.8           | 0.26 / 1.30             | 0.20 / 2.7                 | 29.1 (34)                | 40.8          | 3.4          | 134              |
+| @tv-stack/renderer, no virtual rails | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.43 / 1.80             | 0.22 / 5.1                 | 29.1 (34)                | 40.8          | 3.4          | 232              |
+| @solidtv/renderer                    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.23 / 0.50             | 0.13 / 1.5                 | 42.4 (66)                | 58.3          | 4.2          | 78               |
+| @solidtv/renderer                    | 4x  | 60.0    | 59.5       | 0       | 16.8           | 0.24 / 0.90             | 0.12 / 1.5                 | 42.5 (66)                | 58.3          | 4.2          | 195              |
+| @solidtv/renderer                    | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.33 / 1.20             | 0.14 / 2.5                 | 42.3 (66)                | 58.3          | 4.2          | 286              |
 
 | App     | JavaScript (min) | gzip     | by chunk (gzip)                                                              |
 | ------- | ---------------- | -------- | ---------------------------------------------------------------------------- |
-| tvstack | 109.7 KB         | 42.7 KB  | tvstack 2.4, data 3.7, tvstack-renderer 18.0, solid 15.7, tvstack-focus 2.8  |
-| solidtv | 305.9 KB         | 101.3 KB | solidtv 2.0, data 3.7, solidtv-solid 16.2, solid 15.7, solidtv-renderer 63.7 |
+| tvstack | 111.6 KB         | 43.4 KB  | tvstack 2.5, data 3.7, tvstack-renderer 18.7, solid 15.7, tvstack-focus 2.8  |
+| solidtv | 306.0 KB         | 101.4 KB | solidtv 2.0, data 3.7, solidtv-solid 16.2, solid 15.7, solidtv-renderer 63.7 |
 
-Main thread at 4x, tvstack (busy 322 of 10305 ms, median of 278 / 285 / 315 / 322 / 378 / 389 / 493): (program) 36.1%, tvstack-renderer 27.9%, texSubImage2D 9.8%, bench harness and scene data 7%, solid 2.1%, (garbage collector) 2%, requestAnimationFrame 1.4%, bufferSubData 1.3%
+Main thread at 4x, tvstack (busy 302 of 10302 ms, median of 230 / 251 / 294 / 302 / 309 / 326 / 508): tvstack-renderer 34.4%, (program) 34.4%, bench harness and scene data 6.7%, texSubImage2D 6.2%, (garbage collector) 2.9%, bufferSubData 1.8%, solid 1.8%, tvstack-focus 1.6%
 
-Main thread at 4x, tvstack-all (busy 401 of 10295 ms, median of 282 / 288 / 301 / 401 / 406 / 421 / 575): (program) 37.7%, tvstack-renderer 32.6%, texSubImage2D 7.6%, bench harness and scene data 6.1%, (garbage collector) 2.4%, clear 2.3%, requestAnimationFrame 1.9%, fillText 1.1%
+Main thread at 4x, tvstack-all (busy 328 of 10290 ms, median of 283 / 293 / 306 / 328 / 332 / 341 / 367): (program) 35.7%, tvstack-renderer 30.8%, texSubImage2D 7.6%, bench harness and scene data 6.7%, requestAnimationFrame 2.7%, (garbage collector) 2.4%, bufferSubData 1.7%, clear 1.7%
 
-Main thread at 4x, solidtv (busy 286 of 10284 ms, median of 249 / 258 / 266 / 286 / 338 / 368 / 517): (program) 36.9%, solidtv-renderer 29.4%, bench harness and scene data 6.8%, solidtv-solid 6%, texImage2D 5.2%, solid 2.7%, drawElements 2.1%, (garbage collector) 2%
+Main thread at 4x, solidtv (busy 310 of 10297 ms, median of 248 / 253 / 286 / 310 / 312 / 338 / 340): (program) 38.9%, solidtv-renderer 25.6%, bench harness and scene data 7.7%, solidtv-solid 4.8%, requestAnimationFrame 3.8%, texImage2D 3.8%, solid 3.5%, getError 2%
 
 How to read it (December 2026, after the TV round):
 
@@ -265,20 +286,20 @@ How to read it (December 2026, after the TV round):
   frames, frame p95 16.7-16.8 ms (one vsync). The page's own `requestAnimationFrame` loop is
   what is timed, so a stall anywhere on the main thread or in the compositor shows up as a
   dropped frame.
-- **Texture memory: 40.8 MB against 58.3 MB.** Posters are fetched, decoded and resized to their
-  drawn size in a Web Worker (`createImageBitmap` with resize options, else an `OffscreenCanvas`),
-  so `resizeImages` is on by default without the decode stalls it caused on the main thread in
-  step 0 (where it was off, and textures took 88 MB). The 0.4 MB over 40.4 is the focused card's
-  image at its drawn size.
-- **Main-thread busy time: close, ours a little higher.** Over the 10 s run at 4x, the median of
-  7 interleaved profiles is 322 ms for ours and 286 ms for @solidtv/renderer (401 ms without
-  virtual rails), with runs spread over 278-493 and 249-517 ms on a machine that was busy with
-  other work (an earlier, quieter run gave 250 against 241). Ours: `texSubImage2D` of text
-  (titles are Canvas2D text uploaded to an atlas, where @solidtv draws SDF text with no upload),
-  rebuilds of the draw order when a virtual rail mounts or unmounts items, and the batching that
-  reorders quads. Tried and dropped because they cost more: `willReadFrequently` text canvases,
-  alpha-only text pages, RGBA text pages and a pool of text canvases.
-- **Also:** about 29 draw calls per frame against 42 (up to 66), first frame 18-35% sooner,
+- **Texture memory: 56.8 MB against 58.3 MB** (40.8 MB without preloading, as the no-virtual-rails
+  rows show). Posters are fetched, decoded and resized to their drawn size in a Web Worker
+  (`createImageBitmap` with resize options, else an `OffscreenCanvas`), so `resizeImages` is on
+  by default without the decode stalls it caused on the main thread in step 0 (where it was off,
+  and textures took 88 MB). With the virtual rails' `preload: 8`, the bench preloads all 120
+  posters (4 atlas pages); the focused card's image at its drawn size adds 0.4 MB.
+- **Main-thread busy time: at parity.** Over the 10 s run at 4x, the median of 7 interleaved
+  profiles is 302 ms for ours and 310 ms for @solidtv/renderer (328 ms without virtual rails),
+  with runs spread over 230-508 and 248-340 ms. Ours: `texSubImage2D` of text (titles are
+  Canvas2D text uploaded to an atlas, where @solidtv draws SDF text with no upload), rebuilds of
+  the draw order when a virtual rail mounts or unmounts items, and the batching that reorders
+  quads. Tried and dropped because they cost more: `willReadFrequently` text canvases, alpha-only
+  text pages, RGBA text pages and a pool of text canvases.
+- **Also:** about 26 draw calls per frame against 42 (up to 66), first frame 24-33% sooner,
   3.3 MB of JavaScript heap against 4.2, and 43 KB gzip for the whole app against 101 KB.
 - **What this does not show:** a desktop GPU (Apple M2 through ANGLE Metal) with a throttled
   CPU is not a TV. Throttling slows JavaScript, not the GPU, the GPU process, or image decoding
@@ -287,16 +308,27 @@ How to read it (December 2026, after the TV round):
 ### On a TV
 
 Samsung UA43TU8000 (2020), Tizen 5.5, Chromium 69, GPU Mali (`Mali-TDVX`), 1920x1080, the packaged
-app (`results/tv-<app>.json`), median of 5 launches, the two renderers taking turns at going
-first (`--runs 5`):
+app, median of 5 launches, the two renderers taking turns at going first. The key script run
+once after the page loads (`--runs 5`, `results/tv-<app>.json`):
 
 | Renderer           | fps avg | fps 1% low | dropped | frame p50 / p95 / max (ms) | rAF work avg / p95 (ms) | draw calls (max) | textures (MB) | first frame (ms) |
 | ------------------ | ------- | ---------- | ------- | -------------------------- | ----------------------- | ---------------- | ------------- | ---------------- |
-| @tv-stack/renderer | 54.7    | 28.2       | 33      | 18.4 / 25.5 / 62.4         | 1.96 / 6.3              | 28.5 (33)        | 40.8          | 427              |
-| @solidtv/renderer  | 53.1    | 23.6       | 44      | 18.6 / 26.8 / 49.9         | 1.61 / 5.1              | 42.3 (66)        | 58.3          | 759              |
+| @tv-stack/renderer | 54.6    | 29.3       | 26      | 18.2 / 23.8 / 52.3         | 1.78 / 5.9              | 25.8 (30)        | 56.8          | 451              |
+| @solidtv/renderer  | 53.1    | 23.7       | 48      | 18.4 / 27.3 / 54.6         | 1.62 / 5.5              | 42.3 (66)        | 58.3          | 991              |
 
-Launch by launch, ours has the higher fps, fewer dropped frames and the lower p95 in all 5, and
-the lower p50 in 3 of 5 (one tie).
+And run a second time in the same page, without a reload (`--runs 5 --warm`,
+`results/tv-<app>-warm.json`; the first pass of those launches gave ours 54.4 fps, 20 dropped,
+p50 18.4, p95 23.3 against 53.3, 44, 18.6, 26.6):
+
+| Renderer, second pass | fps avg | fps 1% low | dropped | frame p50 / p95 / max (ms) | rAF work avg / p95 (ms) | draw calls (max) | uploads (MB) |
+| --------------------- | ------- | ---------- | ------- | -------------------------- | ----------------------- | ---------------- | ------------ |
+| @tv-stack/renderer    | 55.6    | 36.7       | 14      | 17.0 / 23.0 / 38.7         | 0.98 / 3.1              | 28.4 (31)        | 7.3          |
+| @solidtv/renderer     | 56.3    | 27.9       | 17      | 16.9 / 21.6 / 72.8         | 0.34 / 1.3              | 48.3 (66)        | 7.1          |
+
+The frame p50 sits between the two groups of frame times (frames with nothing new, 16.7 ms, and
+drawn frames, about 20 ms), so it moves by a few tenths of a millisecond from launch to launch for
+both: in three earlier sessions of 5 launches the same day, with builds a step before this one,
+ours was 0.1-0.16 ms behind on it, and ahead on every other number.
 
 - **About 50 fps is this TV's ceiling for a canvas redrawn every frame.** A WebGL canvas that
   changes every frame is shown at most about every 20 ms on this TV (p50 19.9 ms), whatever it
@@ -323,6 +355,7 @@ the lower p50 in 3 of 5 (one tie).
   | Rounded shapes skip the edge math inside their corners' box, median of 5       | 54.6, 33, 18.4 / 25.2  | 53.1, 45, 18.6 / 27.1 |
   | Images drawn texel on pixel, median of 5                                       | 54.4, 31, 18.5 / 24.4  | 53.3, 51, 18.7 / 27.0 |
   | A focused card's image at its drawn size once it settles, median of 5          | 54.7, 33, 18.4 / 25.5  | 53.1, 44, 18.6 / 26.8 |
+  | Preloading (the virtual rails' items and 8 more on each side), median of 5     | 54.6, 26, 18.2 / 23.8  | 53.1, 48, 18.4 / 27.3 |
 
   The first one is most of the win: the shared shader paid for the rounded-rect distance, the
   texture choice and the border on every pixel. The rail scroll frame went from about 18 ms of
@@ -353,19 +386,25 @@ the lower p50 in 3 of 5 (one tie).
 - **What is left:** a frame that rasters new titles (13-26 ms of `fillText` and upload) and a GL
   stall of about 30 ms after some poster uploads give the few long frames (max 50-60 ms for
   both). The renderer's JavaScript is 1.96 ms a frame against 1.61.
-- **A second pass of the key script in the same page** (no reload; 2 launches each): ours 54.8-55.0
-  fps, 24-28 dropped, p95 about 24 ms, against @solidtv/renderer's 56.1 fps, 8-12 dropped, p95
-  about 21 ms. The second pass ends where the first did not go, so ours loads about 30 posters
-  then (30 MB of uploads with a new atlas page), which @solidtv/renderer loaded in the first
-  pass (7 MB of uploads in its second). Nothing is evicted or uploaded again (the image budget is
-  96 MB). Putting each poster on its own texture, to rule out a copy of a whole atlas page on
-  `texSubImage2D`, gave 25-26 dropped: no change. Loading what is about to come on screen
-  sooner is the next thing to try.
+- **The second pass, and preloading.** Without preloading, the second pass dropped 24-28 frames
+  against @solidtv/renderer's 8-12 (2 launches each): it goes where the first pass did not, so
+  ours loaded about 30 posters then (30 MB of uploads with a new atlas page), which
+  @solidtv/renderer, holding every card as a node, had loaded in the first pass. Nothing was
+  evicted or uploaded again, and each poster on its own texture (to rule out a copy of a whole
+  atlas page on `texSubImage2D`) changed nothing. With `renderer.preload` through the virtual
+  rails' `preload: 8`, ours uploads 7.3 MB in the second pass against 30, drops 14 frames against
+  17, and uploads 11 MB in the first pass against 38 (the posters load before they are needed, at
+  the lowest priority, in quiet moments). Preloading first started before the first frame, which
+  took it from 427 to about 550 ms; it now waits for the first frame. Its cost is texture memory:
+  56.8 MB at the end of the run against 40.8 (the whole of the bench's 120 posters, in 4 atlas
+  pages), still under @solidtv/renderer's 58.3 MB and the 96 MB `imageBudget`. A smaller
+  `preload` keeps less; the bench takes `?preload=<n>` (`0`: none).
 - **Earlier fixes found on the TV:** Chromium 69 takes `createImageBitmap`'s resize options and
   ignores them, so the worker checks the bitmap's size and scales it on an `OffscreenCanvas`
   (88 MB of textures down to 40.4); the fragment shaders run in mediump with texture coordinates
   in highp.
-- Textures 40.8 MB against 58.3 MB, and the first frame in about 55% of the time.
+- Textures 56.8 MB against 58.3 MB (40.8 without preloading), and the first frame in about half the
+  time.
 
 ### Run it
 
@@ -404,6 +443,9 @@ it with `sdb`, starts it and collects the results:
    the computer, which prints it and writes `examples/renderer-bench/results/tv-<app>.json` (with
    the TV's user agent). With `--runs 5` it starts the app 5 times (closing it between launches)
    and the file gets the median of each number and every run.
+
+   `--warm` runs the key script twice in each page without a reload and writes the second pass to
+   `results/tv-<app>-warm.json` (the first goes to `results/tv-<app>.json` as without it).
 
    Options: `--profile <name>`, `--profiles <profiles.xml>` (where that profile is listed; by
    default the Tizen CLI's file, else the VS Code Tizen extension's), `--host <this computer's

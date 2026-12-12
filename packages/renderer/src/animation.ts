@@ -85,6 +85,12 @@ interface Track {
   done: () => void;
 }
 
+// Pixels (or 1/255 steps of alpha) per unit of the property.
+function unit(k: Track): number {
+  if (k.prop === "scale") return Math.max(k.node.w, k.node.h);
+  return k.prop === "alpha" ? 255 : 1;
+}
+
 /** Creates an animator on a renderer. Nothing runs (no frames) while no animation does. */
 export function createAnimator(renderer: Renderer): Animator {
   const tracks: Track[] = [];
@@ -106,6 +112,12 @@ export function createAnimator(renderer: Renderer): Animator {
         if (p < 0) continue;
         end = p >= 1;
         value = end ? k.to : k.from + (k.to - k.from) * k.easing(p);
+        // The tail of an ease that would move less than a quarter pixel (an alpha step less than a
+        // quarter of 1/255) ends now: the frames it would draw show nothing new.
+        if (!end && Math.abs(k.to - value) * unit(k) < 0.25) {
+          end = true;
+          value = k.to;
+        }
       } else {
         // Semi-implicit Euler in steps of at most 1/120 s.
         if (k.last < 0) k.last = t - 16;

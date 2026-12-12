@@ -1,6 +1,8 @@
 /** @jsxImportSource @tv-stack/renderer/solid */
 // The home screen on @tv-stack/renderer, with @tv-stack/focus. ?virtual=0 makes every card (no
-// virtual rails); ?stats shows the renderer's overlay; ?damage redraws only what changed.
+// virtual rails); ?preload=<n> preloads the posters of n cards on each side of a virtual rail's
+// made ones (default 8, 0: none); ?stats shows the renderer's overlay; ?damage redraws only what
+// changed.
 import { mounted } from "../bench";
 import { createRenderer } from "@tv-stack/renderer";
 import { createAnimator } from "@tv-stack/renderer/animation";
@@ -30,7 +32,18 @@ font
   .then((f) => (document as unknown as { fonts: { add(f: FontFace): void } }).fonts.add(f))
   .catch(() => {})
   .then(() => {
-    render(() => <App animator={animator} virtual={params.get("virtual") !== "0"} />, renderer, focus);
+    render(
+      () => (
+        <App
+          animator={animator}
+          renderer={renderer}
+          virtual={params.get("virtual") !== "0"}
+          preload={params.has("preload") ? Number(params.get("preload")) : 8}
+        />
+      ),
+      renderer,
+      focus,
+    );
     if (params.has("stats")) createStatsOverlay(renderer);
     Object.assign(globalThis, { __renderer: renderer, __focus: focus });
     mounted("@tv-stack/renderer");

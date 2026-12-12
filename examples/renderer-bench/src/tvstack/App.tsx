@@ -1,6 +1,6 @@
 /** @jsxImportSource @tv-stack/renderer/solid */
 import { For, createSignal } from "solid-js";
-import { Node } from "@tv-stack/renderer";
+import { Node, type Renderer } from "@tv-stack/renderer";
 import type { Animator } from "@tv-stack/renderer/animation";
 import { createVirtualList, type VirtualList } from "@tv-stack/renderer/virtual";
 import { registerFocus, renderInto, unregisterFocus } from "@tv-stack/renderer/solid";
@@ -23,6 +23,9 @@ import {
 
 interface Ctx {
   animator: Animator;
+  renderer: Renderer;
+  /** Cards preloaded on each side of a virtual rail's made ones. */
+  preload: number;
   scrollPage(rail: number): void;
 }
 
@@ -95,6 +98,9 @@ function Rail(props: { rail: RailData; index: number; ctx: Ctx; virtual: boolean
         );
         return holder;
       },
+      // The posters of the next cards load ahead, at the lowest priority.
+      preload: props.ctx.preload,
+      preloadItem: (i) => props.ctx.renderer.preload(props.rail.items[i]!.image, CARD.width, CARD.height),
       mounted: (_i, node) => registerFocus(node),
       destroy(i, node) {
         unregisterFocus(node);
@@ -188,10 +194,12 @@ function Nav() {
   );
 }
 
-export function App(props: { animator: Animator; virtual: boolean }) {
+export function App(props: { animator: Animator; renderer: Renderer; virtual: boolean; preload: number }) {
   let page!: Node;
   const ctx: Ctx = {
     animator: props.animator,
+    renderer: props.renderer,
+    preload: props.preload,
     scrollPage: (rail) => props.animator.tween(page, { y: -pageOffset(rail) }, { duration: 300 }),
   };
   return (

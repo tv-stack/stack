@@ -100,6 +100,8 @@ export interface RendererStats {
   textBytes: number;
   /** Images waiting for upload. */
   pendingUploads: number;
+  /** Preloads not uploaded yet (waiting, decoding or decoded). */
+  preloads: number;
   /** Milliseconds of the last frame's work (JavaScript and GL calls), and of its parts. */
   frameMs: number;
   layoutMs: number;
@@ -138,6 +140,15 @@ export interface Renderer {
   onFrame(listener: (stats: RendererStats) => void): () => void;
   /** Draws a frame now, if anything changed. */
   flush(): void;
+  /**
+   * Loads an image before a node draws it (the cards of a rail just off the screen): decoded in
+   * the worker and uploaded to the atlas at `w` x `h` (the node's size), with the lowest
+   * priority. At most 2 decodes run at once, none while an image a node waits for is decoding,
+   * and one upload a frame at most, once nothing has animated for 200 ms, with time left in the
+   * upload budget. Returns a function that cancels it (a decode not started is dropped, a
+   * finished one is not uploaded); once uploaded, the image stays in the cache like any other.
+   */
+  preload(src: string, w: number, h: number): () => void;
   /** Lays text out with the renderer's measure (sync). */
   measureText(
     text: string,
@@ -182,7 +193,22 @@ interface Pending {
   failed: boolean;
   /** An image at a node's drawn size: dropped on arrival when no node wants it any more. */
   variant: boolean;
+  /** A node asked for it (not only preloads). */
+  forNode: boolean;
+  /** Preloads that hold it; a preload-only image no one holds is dropped. */
+  holders: number;
 }
+
+interface Preload {
+  key: string;
+  src: string;
+  w: number;
+  h: number;
+  holders: number;
+}
+
+/** Milliseconds without animation before a preload is uploaded. */
+const PRELOAD_QUIET = 200;
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const raf: (cb: (t: number) => void) => unknown =
@@ -590,43 +616,147 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     displayDirty = true;
   }
 
-  function requestImage(key: string, url: string, w: number, h: number, variant = false): void {
-    if (pending.has(key)) return;
-    const p: Pending = { key, users: new Set(), decoded: null, failed: false, variant };
+  function requestImage(key: string, url: string, w: number, h: number, variant = false, preload = false): void {
+    const had = pending.get(key);
+    if (had) {
+      if (!preload) had.forNode = true;
+      return;
+    }
+    const p: Pending = { key, users: new Set(), decoded: null, failed: false, variant, forNode: !preload, holders: 0 };
     pending.set(key, p);
+    if (preload) preloading++;
+    else nodeDecodes++;
     decoder.decode(url, w, h).then(
       (d) => {
+        if (preload) preloading--;
+        else nodeDecodes--;
         if (pending.get(key) !== p) return d.close();
         p.decoded = d;
-        ready.push(p);
+        if (p.forNode) ready.push(p);
+        else if (p.holders > 0) readyPreloads.push(p);
+        else {
+          pending.delete(key);
+          d.close();
+        }
+        pumpPreloads();
         requestFrame();
       },
       () => {
+        if (preload) preloading--;
+        else nodeDecodes--;
         p.failed = true;
+        pumpPreloads();
       },
     );
   }
 
-  function uploadReady(force: boolean): void {
+  // Preloads: waiting (not sent to the decoder yet), in insertion order.
+  const preloadQueue = new Map<string, Preload>();
+  const readyPreloads: Pending[] = [];
+  let lastAnimated = 0;
+  let preloading = 0;
+  let nodeDecodes = 0;
+
+  function imageKeyFor(src: string, w: number, h: number): [string, number, number] {
+    const dw = resizeImages ? Math.round(w * ratio) : 0;
+    const dh = resizeImages ? Math.round(h * ratio) : 0;
+    return [resizeImages ? src + "|" + dw + "x" + dh : src, dw, dh];
+  }
+
+  // Sends waiting preloads to the decoder: 2 at a time, none while a node's image decodes, none
+  // before the first frame (its nodes ask for their images then, and go first).
+  function pumpPreloads(): void {
+    if (lost || destroyed || frame < 1) return;
+    while (preloading < 2 && nodeDecodes === 0 && preloadQueue.size) {
+      let next: Preload | undefined;
+      preloadQueue.forEach((q) => {
+        if (!next) next = q;
+      });
+      const q = next!;
+      preloadQueue.delete(q.key);
+      if (images.get(q.key) || pending.has(q.key)) {
+        const had = pending.get(q.key);
+        if (had) had.holders += q.holders;
+        continue;
+      }
+      requestImage(q.key, q.src, q.w, q.h, false, true);
+      pending.get(q.key)!.holders = q.holders;
+    }
+  }
+
+  function preloadImage(src: string, w: number, h: number): () => void {
+    const [key, dw, dh] = imageKeyFor(src, w, h);
+    if (images.get(key)) return () => {};
+    let done = false;
+    const p = pending.get(key);
+    if (p) p.holders++;
+    else {
+      const q = preloadQueue.get(key);
+      if (q) q.holders++;
+      else preloadQueue.set(key, { key, src, w: dw, h: dh, holders: 1 });
+      pumpPreloads();
+    }
+    return () => {
+      if (done) return;
+      done = true;
+      const q = preloadQueue.get(key);
+      if (q) {
+        if (--q.holders <= 0) preloadQueue.delete(key);
+        return;
+      }
+      const pp = pending.get(key);
+      if (pp && pp.holders > 0) pp.holders--;
+    };
+  }
+
+  function addEntry(p: Pending): void {
+    const d = p.decoded!;
+    const entry = images.add(p.key, d.width, d.height, frame, p.variant);
+    entry.opaque = d.opaque;
+    entry.onEvict = () => {
+      touchUsers(imageUsers, p.key);
+      touchUsers(variantUsers, p.key);
+    };
+    gl.upload(entry.page.texture, entry.rect.x, entry.rect.y, d.source, false, d.width * d.height * 4);
+    d.close();
+    // Nothing draws a preloaded image yet: no frame to draw for it.
+    if (imageUsers.has(p.key) || variantUsers.has(p.key)) {
+      touchUsers(imageUsers, p.key);
+      touchUsers(variantUsers, p.key);
+    }
+  }
+
+  function uploadReady(force: boolean, quiet: boolean): void {
     while (ready.length && (force || now() < budgetEnd)) {
       const p = ready.shift()!;
       pending.delete(p.key);
-      const d = p.decoded!;
       if (p.variant && !variantUsers.has(p.key) && !imageUsers.has(p.key)) {
-        d.close();
+        p.decoded!.close();
         continue;
       }
-      const entry = images.add(p.key, d.width, d.height, frame, p.variant);
-      entry.opaque = d.opaque;
-      entry.onEvict = () => {
-        touchUsers(imageUsers, p.key);
-        touchUsers(variantUsers, p.key);
-      };
-      gl.upload(entry.page.texture, entry.rect.x, entry.rect.y, d.source, false, d.width * d.height * 4);
-      d.close();
-      touchUsers(imageUsers, p.key);
-      touchUsers(variantUsers, p.key);
+      addEntry(p);
       force = false;
+    }
+    // One preload a frame, after what nodes wait for, in a frame with no animation and time left.
+    while (readyPreloads.length) {
+      const p = readyPreloads[0]!;
+      if (p.forNode) {
+        // A node asked for it meanwhile: it is in `ready` now.
+        readyPreloads.shift();
+        ready.push(p);
+        continue;
+      }
+      if (p.holders <= 0) {
+        readyPreloads.shift();
+        pending.delete(p.key);
+        p.decoded!.close();
+        continue;
+      }
+      if (!quiet || ready.length || now() >= budgetEnd) break;
+      readyPreloads.shift();
+      pending.delete(p.key);
+      addEntry(p);
+      break;
     }
   }
 
@@ -1372,6 +1502,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     imageBytes: 0,
     textBytes: 0,
     pendingUploads: 0,
+    preloads: 0,
     frameMs: 0,
     layoutMs: 0,
     updateMs: 0,
@@ -1406,10 +1537,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     if (settling.size) settle();
     pass++;
-    const idle = !root.flags && !displayDirty && !ready.length && !deferredText.size;
+    // A preload is uploaded once nothing has animated for PRELOAD_QUIET ms (an upload can stall
+    // the GPU for a while on a TV); such a frame draws nothing.
+    if (again) lastAnimated = t0;
+    const quiet = t0 - lastAnimated >= PRELOAD_QUIET;
+    const preloadNow = readyPreloads.length > 0 && quiet;
+    const idle = !root.flags && !displayDirty && !ready.length && !deferredText.size && !preloadNow;
     if (idle) {
       stats.idle++;
-      if (again || settling.size) requestFrame();
+      if (again || settling.size || readyPreloads.length) requestFrame();
       return;
     }
     frame++;
@@ -1417,7 +1553,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     gl.drawCalls = 0;
     written = 0;
     stats.rebuilt = false;
-    uploadReady(true);
+    uploadReady(true, quiet);
     const t1 = now();
     runLayout(root);
     const t2 = now();
@@ -1463,6 +1599,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.textBytes = texts.bytes;
     stats.textureBytes = images.bytes + texts.bytes;
     stats.pendingUploads = ready.length + pending.size;
+    if (preloadQueue.size) pumpPreloads();
+    stats.preloads = preloadQueue.size + readyPreloads.length + preloading;
     stats.frameMs = t4 - t0;
     stats.uploadMs = t1 - t0;
     stats.layoutMs = t2 - t1;
@@ -1471,7 +1609,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.written = written;
     stats.imageWorker = decoder.worker;
     for (const l of listeners) l(stats);
-    if (again || ready.length || deferredText.size || root.flags || settling.size) requestFrame();
+    if (again || ready.length || readyPreloads.length || deferredText.size || root.flags || settling.size)
+      requestFrame();
   }
 
   function clampToScreen(d: Scissor): Scissor {
@@ -1491,6 +1630,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     gl.init();
     pending.clear();
     ready.length = 0;
+    for (const p of readyPreloads) p.decoded!.close();
+    readyPreloads.length = 0;
+    preloadQueue.clear();
     images.reset();
     texts.reset();
     // Every quad again: a full upload of the vertex buffer.
@@ -1563,6 +1705,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       };
     },
     flush: () => renderFrame(now()),
+    preload: preloadImage,
     measureText: (text, style = {}) =>
       layoutText(
         text,

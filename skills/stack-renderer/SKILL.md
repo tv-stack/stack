@@ -63,6 +63,17 @@ on a slow CPU, and by the benchmark.
   on its own small page, never on a new 2048 page. Check sharpness with the variance of the
   Laplacian of a poster in a canvas capture (a good downscale of the bench's posters is about
   135-150).
+- Preloading: `renderer.preload(src, w, h)` puts the image's key (`imageKeyFor`: the same key a
+  node of that size uses) in `preloadQueue`; `pumpPreloads` sends at most 2 to the decoder, none
+  while a node's image decodes (`nodeDecodes`) and none before the first frame (it cost 120 ms of
+  first frame on the TV). A `Pending` knows whether a node asked for it (`forNode`) and how many
+  preloads hold it (`holders`); a preload-only one no one holds is dropped on arrival.
+  `uploadReady` uploads one of `readyPreloads` a frame, after the nodes' images, only once nothing
+  has animated for `PRELOAD_QUIET` (200 ms): an upload can stall the TV's GPU. A preloaded upload
+  touches no node, so it draws no frame. `./virtual`'s `preload`/`preloadItem` preload the made
+  items too (a made item in a rail far down asks only once within `preloadMargin`) and cancel
+  what leaves the range. Measure it with the second pass (`tizen --warm`).
+- Tweens end once what is left moves less than a quarter pixel (`unit` in `animation.ts`).
 - The fragment shaders (`FRAGMENTS` in `gl.ts`, after `HEAD`) are the cost on a TV: on the 2020
   Samsung (Mali) a full-screen layer of a plain texture or color costs well under 2 ms, one with
   the rounded-rect distance about 5 ms. They run in `mediump` (texture coordinates `highp`); the
@@ -149,7 +160,11 @@ may be refused from the app's `file:` URLs), writes `config.xml`, an icon and `b
 `tizen run`. The launcher runs both renderers (each first in turn, by a count in the TV's
 `localStorage`); each POSTs its result to the collector on port 5191, which writes
 `results/tv-<app>.json`. `--runs <n>` starts the app n times and writes the median of each number
-with every run (`runs`); use 5 when comparing: one run moves p50 by ±0.3 ms. The TV needs Developer Mode with the computer's IP;
+with every run (`runs`); use 5 when comparing: one run moves p50 by ±0.3 ms, and even medians of 5
+move it by 0.1-0.2 ms between sessions (it falls between the idle 16.7 ms and the drawn ~20 ms
+frames). `--warm` (`BENCH_WARM`, the pages' `?warm`) runs the script twice per page and writes
+the second pass to `results/tv-<app>-warm.json`; its launches report a first frame about 100 ms
+later, so take the first frame from a run without it. The TV needs Developer Mode with the computer's IP;
 when `sdb connect` fails, report its output. A Samsung distributor certificate installs only on
 the TVs whose DUIDs it lists: the script reads the TV's (`sdb shell 0 getduid`) and stops before
 `tizen install` when the profile's certificate does not list it (pick another profile with

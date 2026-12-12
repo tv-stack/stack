@@ -50,7 +50,8 @@
       (function () {
         var params = new URLSearchParams(location.search);
         var report = params.get("report") || window.BENCH_REPORT || "";
-        var tail = report ? "&report=" + encodeURIComponent(report) : "";
+        // The packaged app built with --warm runs the key script twice per page (a warm pass).
+        var tail = (report ? "&report=" + encodeURIComponent(report) : "") + (window.BENCH_WARM ? "&warm" : "");
         var home = "./index.html" + (report ? "?report=" + encodeURIComponent(report) : "");
         var solidRun = "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
         var oursRun = "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
