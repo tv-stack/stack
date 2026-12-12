@@ -1,6 +1,6 @@
 ---
 name: stack-opt-in-and-legacy
-description: Keep tv-stack packages small and runnable on old TV engines - optional parts as subpath exports that the root entry never imports, the bundle-size check (scripts/size-check.mjs, scripts/size/*.ts, the baseline), and the Chromium 68 legacy check (scripts/legacy-check.mjs, LEGACY_POLYFILLS, build targets). Use when adding a subpath or a dependency, when pnpm size or pnpm legacy fails, or when asked about which TV engines are supported.
+description: Keep tv-stack packages small and runnable on old TV engines - optional parts as subpath exports that the root entry never imports, the bundle-size check (scripts/size-check.mjs, scripts/size/*.ts, the baseline), and the Chromium 68 legacy check (scripts/legacy-check.mjs, LEGACY_POLYFILLS, the TV preset of microFederation). Use when adding a subpath or a dependency, when pnpm size or pnpm legacy fails, or when asked about which TV engines are supported.
 ---
 
 # Opt-in parts and old engines
@@ -32,8 +32,8 @@ and gzips it.
 Adding an opt-in subpath:
 
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
-2. Add its dist module to `OPT_IN` (micro's `solid` and `vite`, hot-update's `js-crypto`, `node`
-   and `node/*`, api's `auth` and `solid` today).
+2. Add its dist module to `OPT_IN` (micro's `solid`, `vite` and `polyfills`, hot-update's
+   `js-crypto`, `node` and `node/*`, api's `auth` and `solid` today).
 3. `pnpm build && pnpm size`.
 
 When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit
@@ -41,13 +41,15 @@ When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit
 
 ## Old engines: Chromium 68
 
-The engines of webOS and Tizen TVs of recent years are Chromium 68 or newer.
+The engines of webOS and Tizen TVs of recent years are Chromium 68 or newer. `@js-stack/micro`'s
+preset is generic by default: an app opts in to the TV output with
+`microFederation({ preset: "tv" })` (the examples do; the legacy check relies on it).
 
 - Syntax is lowered by the builds: `transform.target: "chrome68"` in `packageConfig`
-  (`rolldown.shared.js`) and `build.target: "chrome68"` from the preset (`TV_TARGET`), which also
+  (`rolldown.shared.js`) and `build.target: "chrome68"` from the TV preset (`TV_TARGET`), which also
   lowers the federation plugin's plain `.js` assets.
-- Built-ins are not polyfilled by the builds. `LEGACY_POLYFILLS` (`packages/micro/src/vite.ts`),
-  the first script of every host page, defines the ones Solid 2 and the federation runtime need:
+- Built-ins are not polyfilled by the builds. `LEGACY_POLYFILLS` (`packages/micro/src/polyfills.ts`,
+  the `./polyfills` subpath), which the TV preset puts first in every page it builds, defines the ones Solid 2 and the federation runtime need:
   `globalThis`, `queueMicrotask`, `Array.prototype.flat`/`flatMap`, `Object.fromEntries`. Package
   code avoids built-ins newer than Chromium 68 altogether.
 
