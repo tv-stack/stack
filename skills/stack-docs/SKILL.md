@@ -1,6 +1,6 @@
 ---
 name: stack-docs
-description: Change the docs website of the tv-stack packages (https://tv-stack.github.io/micro/ and /hot-update/, built in the tv-stack/tv-stack.github.io repository from Markdown in docs/en/<package> and docs/vi/<package>) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
+description: Change the docs website of the tv-stack packages (https://tv-stack.github.io/micro/, /hot-update/ and /api/, built in the tv-stack/tv-stack.github.io repository from Markdown in docs/en/<package> and docs/vi/<package>) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
 ---
 
 # The docs website
@@ -8,14 +8,14 @@ description: Change the docs website of the tv-stack packages (https://tv-stack.
 Read `AGENTS.md` (Docs) first. The package READMEs (`packages/<name>/README.md`) are the short
 form of the docs and live here; the website is the long form and lives in another repository:
 
-| What                    | Where                                                                                                                   |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| The site                | https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/ (Vietnamese: `/vi/micro/`, `/vi/hot-update/`) |
-| Its repository          | `tv-stack/tv-stack.github.io` (the org's homepage; Pages serves its `main` branch)                                      |
-| English pages           | `docs/en/micro/*.md`, `docs/en/hot-update/*.md`                                                                         |
-| Vietnamese pages        | `docs/vi/micro/*.md`, `docs/vi/hot-update/*.md`, the same files                                                         |
-| Homepage card           | the `stack` entry of `data/stacks.json`: one button per package (`docs`)                                                |
-| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                                                     |
+| What                    | Where                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The site                | https://tv-stack.github.io/micro/, `/hot-update/`, `/api/` (Vietnamese: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`) |
+| Its repository          | `tv-stack/tv-stack.github.io` (the org's homepage; Pages serves its `main` branch)                                   |
+| English pages           | `docs/en/micro/*.md`, `docs/en/hot-update/*.md`, `docs/en/api/*.md`                                                  |
+| Vietnamese pages        | `docs/vi/micro/*.md`, `docs/vi/hot-update/*.md`, `docs/vi/api/*.md`, the same files                                  |
+| Homepage card           | the `stack` entry of `data/stacks.json`: one button per package (`docs`)                                             |
+| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                                                  |
 
 `docs/<lang>/<path>.md` is the page `/<path>` (English) or `/vi/<path>`; `index.md` is its
 folder's page. There is no `/stack/` section: each package is a folder at the root, and the
@@ -35,6 +35,13 @@ hot-update (`/hot-update/`): `index` (what it does, install, sizes), `how-it-wor
 CLI, the release folder, `@tv-stack/hot-update/node`), `keys`, `channels` (rollout, kill switch,
 what needs a store update), `launch`, `verification`, `signatures`, `storage`, `platforms`,
 `store-policies`, `old-engines`, `statuses` (statuses and error codes), `limits`.
+
+api (`/api/`): `index` (what it is, any JavaScript project, install, sizes, a plain-JS and a
+TypeScript example), `requests` (`fetchApi`, `ApiConfig`, `ApiOptions`, timeouts and
+cancellation), `clients` (`createApiClient`, a custom `fetch`), `errors` (`ApiError` kinds and
+fields), `auth` (`createAuth`, the shared refresh, options, other schemes), `solid`
+(`useFetchData`, `useMutateData`, `createApiHooks`, query keys), `runtimes` (runtimes, old TV
+engines, other frameworks), `limits`. It is on the homepage's stack card like the other two.
 
 ## Change the docs with the code
 

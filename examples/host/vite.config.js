@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig } from "vite";
-import { microFederation } from "@tv-stack/micro/vite";
+import { microFederation } from "@js-stack/micro/vite";
 import { solidJsx } from "../../rolldown.shared.js";
 import { serveCdn } from "./scripts/cdn.mjs";
 
@@ -33,7 +33,7 @@ export default defineConfig({
   define: {
     __HOT_UPDATE_KEYS__: JSON.stringify(keys ? { [keys.keyId]: keys.jwk } : {}),
   },
-  plugins: [solidJsx(), microFederation({ name: "shell" }), cdn],
+  plugins: [solidJsx(), microFederation({ name: "shell", preset: "tv" }), cdn],
   server: { port: 5180 },
   preview: { port: 5180 },
 });

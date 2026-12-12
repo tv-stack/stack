@@ -1,4 +1,8 @@
 {
+  "plain-api": {
+    "min": 3479,
+    "gzip": 1654
+  },
   "plain-focus": {
     "min": 7299,
     "gzip": 2949

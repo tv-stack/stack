@@ -1,14 +1,14 @@
 ---
 name: stack-opt-in-and-legacy
-description: Keep tv-stack packages small and runnable on old TV engines - optional parts as subpath exports that the root entry never imports, the bundle-size check (scripts/size-check.mjs, scripts/size/*.ts, the baseline), and the Chromium 68 legacy check (scripts/legacy-check.mjs, LEGACY_POLYFILLS, build targets). Use when adding a subpath or a dependency, when pnpm size or pnpm legacy fails, or when asked about which TV engines are supported.
+description: Keep tv-stack packages small and runnable on old TV engines - optional parts as subpath exports that the root entry never imports, the bundle-size check (scripts/size-check.mjs, scripts/size/*.ts, the baseline), and the Chromium 68 legacy check (scripts/legacy-check.mjs, LEGACY_POLYFILLS, the TV preset of microFederation). Use when adding a subpath or a dependency, when pnpm size or pnpm legacy fails, or when asked about which TV engines are supported.
 ---
 
 # Opt-in parts and old engines
 
 ## Opt-in: an app pays only for what it imports
 
-- Each optional part is a subpath export (`@tv-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`,
-  `@tv-stack/renderer/animation`), built from its own
+- Each optional part is a subpath export (`@js-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`,
+  `@js-stack/api/auth`, `@js-stack/api/solid`, `@tv-stack/renderer/animation`), built from its own
   `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
   subpath. Types may be shared through a types-only file (`src/types.ts`).
 - Packages are `"sideEffects": false` and built one file per module (`preserveModules` in
@@ -18,24 +18,26 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 ## The size check
 
 `scripts/size-check.mjs` bundles each app in `scripts/size/` with rolldown (minified, from the
-built `dist`, with `solid-js`, `@solidjs/*` and `@module-federation/*` external) and gzips it.
+built `dist`, with `solid-js`, `@solidjs/*`, `@module-federation/*` and `@tanstack/*` external)
+and gzips it.
 
 - **Plain apps** (`plain-*.ts`): must hold no module matching `OPT_IN`; `plain-remote` must also
   hold none of the host side (`HOST_SIDE`: micro's host modules and all of hot-update), and
   `plain-host` nothing of hot-update, `plain-renderer` nothing of focus, `plain-focus` nothing of
-  the renderer. They must not grow more than 1% (at least 8 bytes) past
-  `scripts/size-baseline.json`. `plain-hot-update` is the host with `createHotUpdate`;
-  `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine with a rail.
-- Every app must hold at least one module of a built `@tv-stack` package (else: build first).
+  the renderer. `plain-api` (the `@js-stack/api` client alone) holds nothing of micro or
+  hot-update, and the other plain apps nothing of api. They must not grow more than 1% (at least
+  8 bytes) past `scripts/size-baseline.json`. `plain-hot-update` is the host with
+  `createHotUpdate`; `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine
+  with a rail.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
   (`// vs: plain-remote`), else `plain-host`.
 
 Adding an opt-in subpath:
 
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
-2. Add its dist module to `OPT_IN` (micro's `solid` and `vite`, hot-update's `js-crypto`, `node`
-   and `node/*`, renderer's `animation`, `virtual`, `stats`, `solid` and `solid/jsx-runtime`
-   today).
+2. Add its dist module to `OPT_IN` (micro's `solid`, `vite` and `polyfills`, hot-update's
+   `js-crypto`, `node` and `node/*`, api's `auth` and `solid`, renderer's `animation`, `virtual`,
+   `stats`, `solid` and `solid/jsx-runtime` today).
 3. `pnpm build && pnpm size`.
 
 When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit
@@ -43,13 +45,15 @@ When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit
 
 ## Old engines: Chromium 68
 
-The engines of webOS and Tizen TVs of recent years are Chromium 68 or newer.
+The engines of webOS and Tizen TVs of recent years are Chromium 68 or newer. `@js-stack/micro`'s
+preset is generic by default: an app opts in to the TV output with
+`microFederation({ preset: "tv" })` (the examples do; the legacy check relies on it).
 
 - Syntax is lowered by the builds: `transform.target: "chrome68"` in `packageConfig`
-  (`rolldown.shared.js`) and `build.target: "chrome68"` from the preset (`TV_TARGET`), which also
+  (`rolldown.shared.js`) and `build.target: "chrome68"` from the TV preset (`TV_TARGET`), which also
   lowers the federation plugin's plain `.js` assets.
-- Built-ins are not polyfilled by the builds. `LEGACY_POLYFILLS` (`packages/micro/src/vite.ts`),
-  the first script of every host page, defines the ones Solid 2 and the federation runtime need:
+- Built-ins are not polyfilled by the builds. `LEGACY_POLYFILLS` (`packages/micro/src/polyfills.ts`,
+  the `./polyfills` subpath), which the TV preset puts first in every page it builds, defines the ones Solid 2 and the federation runtime need:
   `globalThis`, `queueMicrotask`, `Array.prototype.flat`/`flatMap`, `Object.fromEntries`. Package
   code avoids built-ins newer than Chromium 68 altogether.
 

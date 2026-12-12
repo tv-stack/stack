@@ -1,6 +1,6 @@
-// @tv-stack/micro: the host side of mini apps on Module Federation. Optional parts are subpaths:
-// `@tv-stack/micro/remote` (defineMiniApp, for a mini app), `@tv-stack/micro/solid` (MiniApp, a
-// Solid component that renders one) and `@tv-stack/micro/vite` (the build preset, Node only).
+// @js-stack/micro: the host side of mini apps on Module Federation. Optional parts are subpaths:
+// `@js-stack/micro/remote` (defineMiniApp, for a mini app), `@js-stack/micro/solid` (MiniApp, a
+// Solid component that renders one) and `@js-stack/micro/vite` (the build preset, Node only).
 export { createMicroHost } from "./host";
 export type { CompatMode, Federation, MicroHost, MicroHostOptions, MountedMiniApp } from "./host";
 export { checkShared, satisfies } from "./compat";

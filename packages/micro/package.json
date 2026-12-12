@@ -1,7 +1,7 @@
 {
-  "name": "@tv-stack/micro",
+  "name": "@js-stack/micro",
   "version": "0.0.0",
-  "description": "A small layer on Module Federation for TV apps: a host loads mini apps (remotes) by name and manifest URL, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.",
+  "description": "Micro-frontends on Module Federation for any JavaScript app: a host loads mini apps (remotes) by name and manifest URL, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins. A Vite preset builds the host and mini apps, with an opt-in preset for TVs and old engines.",
   "type": "module",
   "sideEffects": false,
   "files": [
@@ -21,6 +21,10 @@
     "./solid": {
       "types": "./dist/solid.d.ts",
       "import": "./dist/solid.js"
+    },
+    "./polyfills": {
+      "types": "./dist/polyfills.d.ts",
+      "import": "./dist/polyfills.js"
     },
     "./vite": {
       "types": "./dist/vite.d.ts",

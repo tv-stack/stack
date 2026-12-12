@@ -1,25 +1,28 @@
-// The build preset, for Node (vite.config): import { microFederation } from "@tv-stack/micro/vite".
+// The build preset, for Node (vite.config): import { microFederation } from "@js-stack/micro/vite".
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { federation, type ModuleFederationOptions } from "@module-federation/vite";
 import { transformWithOxc } from "vite";
 
-/** The JavaScript target the preset builds for: Chromium 68, the engine of older webOS and Tizen TVs. */
+/** The JavaScript target of the TV preset: Chromium 68, the engine of older webOS and Tizen TVs. */
 export const TV_TARGET = "chrome68";
 
 /**
  * Packages shared as singletons by default, when the app depends on them: one copy for the host
- * and every mini app. A trailing `*` matches a scope.
+ * and every mini app. Framework runtimes only. A trailing `*` matches a scope.
  */
-export const DEFAULT_SINGLETONS = [
-  "solid-js",
-  "@solidjs/web",
-  "@solidjs/universal",
-  "@solidtv/solid",
-  "@solidtv/renderer",
-  "@tvui-kit/*",
-];
+export const DEFAULT_SINGLETONS = ["solid-js", "@solidjs/*", "react", "react-dom", "vue"];
+
+/** Singletons the TV preset adds to {@link DEFAULT_SINGLETONS}: the Solid TV renderer and its UI kit. */
+export const TV_SINGLETONS = ["@solidtv/solid", "@solidtv/renderer", "@tvui-kit/*"];
+
+/**
+ * A preset of defaults for a kind of app. `"tv"`: build for Chromium 68 ({@link TV_TARGET}), put
+ * the legacy polyfills (`@js-stack/micro/polyfills`) first in index.html, and share
+ * {@link TV_SINGLETONS} too.
+ */
+export type MicroPreset = "tv";
 
 type SharedConfig = Exclude<NonNullable<ModuleFederationOptions["shared"]>, string[]>;
 
@@ -27,8 +30,18 @@ type SharedConfig = Exclude<NonNullable<ModuleFederationOptions["shared"]>, stri
 export interface SharedSingletonsOptions {
   /** The folder of the app's package.json. Default: the current directory. */
   root?: string;
-  /** Package names or `@scope/*` patterns to share as singletons. Default {@link DEFAULT_SINGLETONS}. */
+  /**
+   * Package names or `@scope/*` patterns to share as singletons. Default {@link DEFAULT_SINGLETONS},
+   * and {@link TV_SINGLETONS} with `preset: "tv"`.
+   */
   singletons?: string[];
+  /** A preset of defaults ({@link MicroPreset}); only its singletons matter here. Default none. */
+  preset?: MicroPreset;
+}
+
+function singletonList(preset: MicroPreset | undefined, singletons: string[] | undefined): string[] {
+  if (singletons) return singletons;
+  return preset === "tv" ? DEFAULT_SINGLETONS.concat(TV_SINGLETONS) : DEFAULT_SINGLETONS;
 }
 
 /**
@@ -39,7 +52,7 @@ export interface SharedSingletonsOptions {
  */
 export function sharedSingletons(options: SharedSingletonsOptions = {}): SharedConfig {
   const root = options.root ?? process.cwd();
-  const patterns = options.singletons ?? DEFAULT_SINGLETONS;
+  const patterns = singletonList(options.preset, options.singletons);
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const deps: Record<string, string> = { ...pkg.peerDependencies, ...pkg.dependencies };
   const require = createRequire(join(root, "package.json"));
@@ -64,64 +77,58 @@ function installed(require: NodeJS.Require, name: string): string | undefined {
   }
 }
 
-/**
- * Built-ins that Solid 2 and the federation runtime call and Chromium 68 lacks, as a classic
- * script for the page's `<head>`: `globalThis` (Chromium 71), `queueMicrotask` (71),
- * `Array.prototype.flat` and `flatMap` (69), `Object.fromEntries` (73). Each is defined only when
- * missing. The preset puts it first in the host's index.html; a mini app runs on the host's page.
- */
-export const LEGACY_POLYFILLS = `(function (g) {
-  if (typeof globalThis === "undefined") g.globalThis = g;
-  if (typeof g.queueMicrotask !== "function")
-    g.queueMicrotask = function (cb) {
-      Promise.resolve().then(cb).catch(function (e) { setTimeout(function () { throw e; }); });
-    };
-  function def(o, k, v) { if (!o[k]) Object.defineProperty(o, k, { value: v, configurable: true, writable: true }); }
-  function flat(a, d) {
-    return a.reduce(function (r, x) { return r.concat(Array.isArray(x) && d > 0 ? flat(x, d - 1) : [x]); }, []);
-  }
-  def(Array.prototype, "flat", function (d) { return flat(this, d === undefined ? 1 : Number(d)); });
-  def(Array.prototype, "flatMap", function (f, t) { return flat(this.map(f, t), 1); });
-  def(Object, "fromEntries", function (it) {
-    var o = {};
-    Array.from(it, function (e) { o[e[0]] = e[1]; });
-    return o;
-  });
-})(typeof self !== "undefined" ? self : window);`;
-
 /** Options of {@link microFederation}: Module Federation's own, plus the preset's. */
 export interface MicroFederationOptions extends ModuleFederationOptions {
-  /** Package names or `@scope/*` patterns to share as singletons. Default {@link DEFAULT_SINGLETONS}. */
+  /**
+   * A preset of defaults ({@link MicroPreset}). `"tv"` sets `buildTarget`, `polyfills` and
+   * `singletons` for TV engines; an option set here wins over the preset. Default none.
+   */
+  preset?: MicroPreset;
+  /**
+   * Package names or `@scope/*` patterns to share as singletons. Default {@link DEFAULT_SINGLETONS},
+   * plus {@link TV_SINGLETONS} with `preset: "tv"`.
+   */
   singletons?: string[];
   /** The folder of the app's package.json. Default: the current directory. */
   root?: string;
-  /** Vite's `build.target` when the config sets none. Default {@link TV_TARGET}; `false` leaves Vite's default. */
+  /**
+   * Vite's `build.target` when the config sets none. `false` leaves Vite's default. Default `false`,
+   * and {@link TV_TARGET} with `preset: "tv"`.
+   */
   buildTarget?: string | false;
-  /** Put {@link LEGACY_POLYFILLS} first in index.html. Default `true` (a mini app's index.html too, for running it alone). */
+  /**
+   * Put the legacy polyfills (`LEGACY_POLYFILLS` of `@js-stack/micro/polyfills`) first in
+   * index.html (a mini app's index.html too, for running it alone). Default `false`, and `true`
+   * with `preset: "tv"`.
+   */
   polyfills?: boolean;
 }
 
 /**
- * `@module-federation/vite` with the tv-stack defaults: the app's singletons shared (see
+ * `@module-federation/vite` with the js-stack defaults: the app's framework singletons shared (see
  * {@link sharedSingletons}; entries in `shared` win), `mf-manifest.json` emitted, type generation
- * off, `remoteEntry.js` as the entry file name, and a build for Chromium 68 unless the Vite
- * config sets `build.target`. Use it for the host and for every mini app.
+ * off, and `remoteEntry.js` as the entry file name. Use it for the host and for every mini app.
+ * `preset: "tv"` also builds for Chromium 68 and adds the legacy polyfills and the TV singletons.
  *
  * ```js
  * // vite.config.js of a mini app
  * plugins: [microFederation({ name: "news", exposes: { "./entry": "./src/entry.tsx" } })]
  * // vite.config.js of the host
  * plugins: [microFederation({ name: "shell" })]
+ * // a host for TVs
+ * plugins: [microFederation({ name: "shell", preset: "tv" })]
  * ```
  */
 export function microFederation(options: MicroFederationOptions): any[] {
-  const { singletons, root, buildTarget, polyfills, shared, ...mf } = options;
-  const defaults = sharedSingletons({ root, singletons });
+  const { preset, singletons, root, buildTarget, polyfills, shared, ...mf } = options;
+  const tv = preset === "tv";
+  const defaults = sharedSingletons({ root, singletons: singletonList(preset, singletons) });
   const own = Array.isArray(shared) ? Object.fromEntries(shared.map((name) => [name, {}])) : shared;
-  const target = buildTarget === undefined ? TV_TARGET : buildTarget;
+  const target = buildTarget !== undefined ? buildTarget : tv ? TV_TARGET : false;
+  const withPolyfills = polyfills !== undefined ? polyfills : tv;
   let resolvedTarget: unknown = target;
-  const legacy = {
-    name: "tv-stack-micro:legacy",
+  const build = {
+    name: "js-stack-micro:build",
     enforce: "post" as const,
     config(config: { build?: { target?: unknown } }) {
       if (target && !(config.build && config.build.target)) return { build: { target } };
@@ -129,8 +136,10 @@ export function microFederation(options: MicroFederationOptions): any[] {
     configResolved(config: { build: { target: unknown } }) {
       resolvedTarget = config.build.target;
     },
-    transformIndexHtml() {
-      if (polyfills === false) return [];
+    async transformIndexHtml() {
+      if (!withPolyfills) return [];
+      // Loaded only when asked for, so a config without the polyfills never reads them.
+      const { LEGACY_POLYFILLS } = await import("./polyfills");
       return [{ tag: "script", children: LEGACY_POLYFILLS, injectTo: "head-prepend" as const }];
     },
     // The federation plugin emits some scripts (the host's bootstrap) as plain assets, which Vite
@@ -157,6 +166,6 @@ export function microFederation(options: MicroFederationOptions): any[] {
       ...mf,
       shared: { ...defaults, ...own },
     }),
-    legacy,
+    build,
   ];
 }

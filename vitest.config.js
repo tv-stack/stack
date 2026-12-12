@@ -7,11 +7,11 @@ export default defineConfig({
   resolve: {
     // Client builds of solid-js; the default node condition picks its server (non-reactive) build.
     conditions: ["browser", "development"],
-    // The workspace packages run from source: `@tv-stack/<pkg>` -> `packages/<pkg>/src/index.ts`,
-    // a subpath `@tv-stack/<pkg>/<sub>` -> `packages/<pkg>/src/<sub>.ts`.
+    // The workspace packages run from source: `@<scope>/<pkg>` -> `packages/<pkg>/src/index.ts`,
+    // a subpath `@<scope>/<pkg>/<sub>` -> `packages/<pkg>/src/<sub>.ts` (scopes `@tv-stack`, `@js-stack`).
     alias: [
-      { find: /^@tv-stack\/([^/]+)$/, replacement: src("packages/$1/src/index.ts") },
-      { find: /^@tv-stack\/([^/]+)\/(.+)$/, replacement: src("packages/$1/src/$2.ts") },
+      { find: /^@(?:tv|js)-stack\/([^/]+)$/, replacement: src("packages/$1/src/index.ts") },
+      { find: /^@(?:tv|js)-stack\/([^/]+)\/(.+)$/, replacement: src("packages/$1/src/$2.ts") },
     ],
   },
   ssr: { resolve: { conditions: ["browser", "development"] } },

@@ -1,21 +1,27 @@
 ---
 name: stack-new-package
-description: Add a new package to the tv-stack monorepo - packages/<name> with package.json exports, the shared rolldown build, tsconfig files, Vitest from source, size-check apps, the Chromium 68 legacy check, a full README and the AGENTS.md entry. Use when asked to create a new @tv-stack/* package or to split code into one.
+description: Add a new package to the tv-stack monorepo - packages/<name> with package.json exports, the shared rolldown build, tsconfig files, Vitest from source, size-check apps, the Chromium 68 legacy check, a full README and the AGENTS.md entry. Use when asked to create a new @tv-stack/* or @js-stack/* package or to split code into one.
 ---
 
 # Add a package
 
 Read `AGENTS.md` first. `packages/micro` is the complete example: copy its shape.
 `packages/hot-update` shows the rest: a package that depends on another workspace package, a
-Node-only subpath with its own folder (`src/node/`), and a CLI (`bin/`).
-`packages/renderer` shows a nested subpath (`./solid/jsx-runtime` from `src/solid/jsx-runtime.ts`)
-and an optional workspace peer (`@tv-stack/focus`, imported only as a type).
+Node-only subpath with its own folder (`src/node/`), and a CLI (`bin/`). `packages/api` is a
+`@js-stack` package: no dependency, a framework-free root entry, and a framework integration as an
+opt-in subpath with optional peers. `packages/renderer` shows a nested subpath
+(`./solid/jsx-runtime` from `src/solid/jsx-runtime.ts`) and an optional workspace peer
+(`@tv-stack/focus`, imported only as a type).
+
+The scope: `@tv-stack/<name>` for a package made for TV apps; `@js-stack/<name>` for one that works
+in any JavaScript project (browsers, Node 18+, Deno, Bun, workers) and whose root entry imports no
+framework. The folder is `packages/<name>` either way.
 
 ## Files
 
 ```text
 packages/<name>/
-  package.json          name @tv-stack/<name>, "type": "module", "sideEffects": false, exports
+  package.json          name @tv-stack/<name> (or @js-stack/<name>), "type": "module", "sideEffects": false, exports
   rolldown.config.js    export default packageConfig(import.meta.dirname)
   tsconfig.json         extends ../../tsconfig.base.json, include ["src", "test"]
   tsconfig.build.json   rootDir src, outDir dist, include ["src"], excludes tests
@@ -40,15 +46,16 @@ packages/<name>/
 
 Then:
 
-1. Add the package to the root `package.json` `devDependencies` as `"@tv-stack/<name>": "workspace:*"`
+1. Add the package to the root `package.json` `devDependencies` as `"@tv-stack/<name>": "workspace:*"` (or `@js-stack/<name>`)
    (the size check bundles from the root) and run `pnpm install`.
-2. Vitest and the size check need no config: `vitest.config.js` maps `@tv-stack/<name>` and
-   `@tv-stack/<name>/<sub>` to `src` by name.
+2. Vitest and the size check need no config: `vitest.config.js` maps `@tv-stack/<name>`,
+   `@js-stack/<name>` and their `/<sub>` to `src` by name.
 3. Add size apps in `scripts/size/` (a `plain-<name>.ts` for the root entry, one app per opt-in
    subpath) and extend `OPT_IN` (and `HOST_SIDE` for host-only code) in `scripts/size-check.mjs`;
-   then `node scripts/size-check.mjs --write`. Every size app must contain a module of a built
-   `@tv-stack` package: add the new package's folder to that regex in `scripts/size-check.mjs`
-   (it is how the check sees that the packages are built).
+   then `node scripts/size-check.mjs --write`. Every size app must contain a module of some
+   package's `dist` (the check uses it to see that the packages are built). A package that has
+   nothing to do with micro gets its own plain app and the rule that keeps the two apart (as
+   `plain-api` and the TV plain apps).
    See the `stack-opt-in-and-legacy` skill.
 4. If the package has Node-only modules (a Vite plugin, release tooling), name the subpath `vite`
    or `node` and put helper modules in `src/node/`: `NODE_ONLY` in `scripts/legacy-check.mjs`

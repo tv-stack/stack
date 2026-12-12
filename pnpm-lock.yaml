@@ -8,6 +8,12 @@ importers:
 
   .:
     devDependencies:
+      '@js-stack/api':
+        specifier: workspace:*
+        version: link:packages/api
+      '@js-stack/micro':
+        specifier: workspace:*
+        version: link:packages/micro
       '@solidjs/compiler':
         specifier: ^2.0.4
         version: 2.0.4
@@ -20,9 +26,6 @@ importers:
       '@tv-stack/hot-update':
         specifier: workspace:*
         version: link:packages/hot-update
-      '@tv-stack/micro':
-        specifier: workspace:*
-        version: link:packages/micro
       '@tv-stack/renderer':
         specifier: workspace:*
         version: link:packages/renderer
@@ -56,12 +59,12 @@ importers:
 
   examples/hello:
     dependencies:
+      '@js-stack/micro':
+        specifier: workspace:*
+        version: link:../../packages/micro
       '@solidjs/web':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
-      '@tv-stack/micro':
-        specifier: workspace:*
-        version: link:../../packages/micro
       solid-js:
         specifier: ^2.0.5
         version: 2.0.5
@@ -72,15 +75,15 @@ importers:
 
   examples/host:
     dependencies:
+      '@js-stack/micro':
+        specifier: workspace:*
+        version: link:../../packages/micro
       '@solidjs/web':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
       '@tv-stack/hot-update':
         specifier: workspace:*
         version: link:../../packages/hot-update
-      '@tv-stack/micro':
-        specifier: workspace:*
-        version: link:../../packages/micro
       solid-js:
         specifier: ^2.0.5
         version: 2.0.5
@@ -113,12 +116,12 @@ importers:
         specifier: ^2.0.5
         version: 2.0.5
     devDependencies:
+      '@js-stack/micro':
+        specifier: workspace:*
+        version: link:../../packages/micro
       '@solidjs/compiler':
         specifier: ^2.0.4
         version: 2.0.4
-      '@tv-stack/micro':
-        specifier: workspace:*
-        version: link:../../packages/micro
       playwright-core:
         specifier: ^1.66.0
         version: 1.66.0
@@ -129,6 +132,21 @@ importers:
         specifier: ^8.3.4
         version: 8.4.2(@types/node@22.20.8)
 
+  packages/api:
+    devDependencies:
+      '@solidjs/web':
+        specifier: ^2.0.5
+        version: 2.0.5(solid-js@2.0.5)
+      '@tanstack/solid-query':
+        specifier: 6.0.0-rc.6
+        version: 6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      solid-js:
+        specifier: ^2.0.5
+        version: 2.0.5
+
   packages/focus:
     devDependencies:
       '@types/node':
@@ -137,7 +155,7 @@ importers:
 
   packages/hot-update:
     dependencies:
-      '@tv-stack/micro':
+      '@js-stack/micro':
         specifier: workspace:*
         version: link:../micro
       acorn:
@@ -505,6 +523,15 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@tanstack/query-core@5.107.1':
+    resolution: {integrity: sha512-PSyAik11oQBEVOiVy5hjZWHmoUqOXqK1WYy4v55mcxozEfKaQgpUMsgnXhWjuESzSht8JfzqMS1m6M/9CpNgvg==}
+
+  '@tanstack/solid-query@6.0.0-rc.6':
+    resolution: {integrity: sha512-fz0LCD4douutprI6ASNR6BftNw1+yrrISSC4teDUpS7ZmsPi3BJ9sDJSNrikljPrikH0fvAUcxUWEKGM5925bA==}
+    peerDependencies:
+      '@solidjs/web': ^2.0.0
+      solid-js: ^2.0.0
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -1128,6 +1155,14 @@ snapshots:
       solid-js: 2.0.5
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@tanstack/query-core@5.107.1': {}
+
+  '@tanstack/solid-query@6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
+    dependencies:
+      '@solidjs/web': 2.0.5(solid-js@2.0.5)
+      '@tanstack/query-core': 5.107.1
+      solid-js: 2.0.5
 
   '@tybys/wasm-util@0.10.5':
     dependencies:

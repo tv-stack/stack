@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@solidjs/compiler": "^2.0.4",
-    "@tv-stack/micro": "workspace:*",
+    "@js-stack/micro": "workspace:*",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.2",
     "vite": "^8.3.4"

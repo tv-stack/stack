@@ -1,0 +1,48 @@
+{
+  "name": "@js-stack/api",
+  "version": "0.0.0",
+  "description": "HTTP requests for TV apps on fetch: one config object per request, timeouts, cancellation, typed errors, opt-in auth with a shared token refresh, and opt-in Solid hooks on @tanstack/solid-query.",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js"
+    },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "import": "./dist/solid.js"
+    }
+  },
+  "scripts": {
+    "build": "rolldown -c rolldown.config.js && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@solidjs/web": "^2.0.5",
+    "@tanstack/solid-query": "6.0.0-rc.6",
+    "@types/node": "^22.0.0",
+    "solid-js": "^2.0.5"
+  },
+  "peerDependencies": {
+    "@tanstack/solid-query": "^6.0.0-rc.6",
+    "solid-js": "^2.0.5"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/solid-query": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  }
+}

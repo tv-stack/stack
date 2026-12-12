@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { LEGACY_POLYFILLS } from "@tv-stack/micro/vite";
+import { LEGACY_POLYFILLS } from "@js-stack/micro/polyfills";
 
 const page = (name) => fileURLToPath(new URL(`./${name}.html`, import.meta.url));
 

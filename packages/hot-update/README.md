@@ -5,7 +5,7 @@ https://tv-stack.github.io/vi/hot-update/ (Vietnamese): this README in long form
 per topic, with diagrams.
 
 Updates the **web part** of a TV app (its JavaScript, CSS and assets) without a store release. It is
-a plugin of the [`@tv-stack/micro`](../micro/README.md) host: each mini app (a Module Federation
+a plugin of the [`@js-stack/micro`](../micro/README.md) host: each mini app (a Module Federation
 remote) can get new versions from a static CDN, while the shell that the store installed stays the
 same.
 
@@ -40,7 +40,7 @@ Each optional part is its own subpath, so an app pays only for what it imports:
 
 | Import                           | For                                             | Size (min+gzip)                                   |
 | -------------------------------- | ----------------------------------------------- | ------------------------------------------------- |
-| `@tv-stack/hot-update`           | the shell (host)                                | about 6.4 KB on top of the `@tv-stack/micro` host |
+| `@tv-stack/hot-update`           | the shell (host)                                | about 6.4 KB on top of the `@js-stack/micro` host |
 | `@tv-stack/hot-update/js-crypto` | engines or pages without `crypto.subtle`        | about 1.9 KB more                                 |
 | `@tv-stack/hot-update/node`      | release scripts and the `hot-update` CLI (Node) | not shipped to the browser                        |
 
@@ -49,7 +49,7 @@ Each optional part is its own subpath, so an app pays only for what it imports:
 ## Install
 
 ```bash
-pnpm add @tv-stack/hot-update @tv-stack/micro
+pnpm add @tv-stack/hot-update @js-stack/micro
 ```
 
 The `hot-update` CLI comes with the package (`pnpm exec hot-update --help`).
@@ -84,7 +84,7 @@ On the docs site: https://tv-stack.github.io/hot-update/how-it-works
 On the docs site: https://tv-stack.github.io/hot-update/shell
 
 ```ts
-import { createMicroHost } from "@tv-stack/micro";
+import { createMicroHost } from "@js-stack/micro";
 import { createHotUpdate, webCrypto } from "@tv-stack/hot-update";
 import { jsCrypto } from "@tv-stack/hot-update/js-crypto";
 
@@ -137,7 +137,7 @@ export default defineConfig({
     modulePreload: false, // no <link rel="modulepreload"> to URLs outside the verified modules
     cssCodeSplit: false, // one CSS file, loaded by the remote entry through new URL(…, import.meta.url)
   },
-  plugins: [microFederation({ name: "news", exposes: { "./entry": "./src/entry.tsx" } })],
+  plugins: [microFederation({ name: "news", preset: "tv", exposes: { "./entry": "./src/entry.tsx" } })],
 });
 ```
 
@@ -244,7 +244,7 @@ On the docs site: https://tv-stack.github.io/hot-update/statuses
 | `UNVERIFIED_LOAD` | The federation runtime asked for a file of the release by URL (a classic script or a link) instead of the verified modules.                   |
 
 When the mini app itself fails to load, the host's usual `MicroError` handling applies
-(`LOAD_FAILED`, the fallbacks of `@tv-stack/micro`).
+(`LOAD_FAILED`, the fallbacks of `@js-stack/micro`).
 
 ## Choosing the version at launch
 
@@ -291,7 +291,7 @@ Before downloading, a release is checked against the shell:
 
 - `minShell` (the CLI's `--min-shell`): the shell's `shellVersion` must be at least this.
 - `shared`: the shared dependencies the mini app was built against (from its `mf-manifest.json`),
-  checked with the rules of `@tv-stack/micro` (`checkShared`): a singleton the shell provides must
+  checked with the rules of `@js-stack/micro` (`checkShared`): a singleton the shell provides must
   be in the mini app's `requiredVersion`.
 
 When either fails, the status is `needs-store-update` with the reason, nothing is downloaded,
@@ -451,7 +451,7 @@ The store package must ship with settings that let it reach the CDN and run `blo
 cannot be changed by a hot update. Templates are in this package's `templates/` folder.
 
 `hot-update csp --cdn https://cdn.example.com --html dist/index.html` prints the policy, with a
-hash for each inline script of the shell's page (the legacy polyfills of `@tv-stack/micro/vite`):
+hash for each inline script of the shell's page (the legacy polyfills that `microFederation({ preset: "tv" })` of `@js-stack/micro/vite` adds):
 
 ```text
 default-src 'self'; script-src 'self' blob: 'sha256-…'; style-src 'self' 'unsafe-inline' blob:;
@@ -501,7 +501,7 @@ matter, as their policies read at the time of writing:
 
 On the docs site: https://tv-stack.github.io/hot-update/old-engines
 
-The target is Chromium 68 and newer, like `@tv-stack/micro`:
+The target is Chromium 68 and newer, like `@js-stack/micro`:
 
 - The package ships syntax Chromium 68 runs and calls no built-in newer than it (`pnpm legacy`).
 - `blob:` module scripts, `import()` of a `blob:` URL, IndexedDB `getAllKeys`, `TextDecoder` and

@@ -1,15 +1,19 @@
 # tv-stack
 
-Shared packages for TV apps (webOS, Tizen and other TV web engines, Chromium 68 and newer), in
-one pnpm workspace. Published under the `@tv-stack` scope.
+Shared packages for JavaScript apps and for TV apps (webOS, Tizen and other TV web engines,
+Chromium 68 and newer), in one pnpm workspace. Packages that work in any JavaScript project
+(browsers, Node, Deno, Bun, workers) are published under the `@js-stack` scope, TV-specific ones
+under `@tv-stack`.
 
-Docs: https://tv-stack.github.io/micro/ and https://tv-stack.github.io/hot-update/ (English), and
-https://tv-stack.github.io/vi/micro/ and https://tv-stack.github.io/vi/hot-update/ (Vietnamese).
+Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/ and
+https://tv-stack.github.io/api/ (English), and https://tv-stack.github.io/vi/micro/,
+https://tv-stack.github.io/vi/hot-update/ and https://tv-stack.github.io/vi/api/ (Vietnamese).
 
 | Package                                                 | What it is                                                                                                                                                                                                                                           |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@tv-stack/micro`](packages/micro/README.md)           | Mini apps on Module Federation: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.                      |
+| [`@js-stack/micro`](packages/micro/README.md)           | Micro-frontends on Module Federation for any JS app: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes hooks to plugins. TV preset opt-in.        |
 | [`@tv-stack/hot-update`](packages/hot-update/README.md) | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases.  |
+| [`@js-stack/api`](packages/api/README.md)               | A small HTTP client on `fetch` for any JavaScript project: one config object per request, timeouts, cancellation, one error type; opt-in auth with one shared token refresh (`./auth`) and Solid hooks on `@tanstack/solid-query` (`./solid`).       |
 | [`@tv-stack/renderer`](packages/renderer/README.md)     | A WebGL1 renderer for TV apps (step 0): a retained node tree drawn on demand by a small program per kind of quad, image and text atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay and Solid 2 JSX. |
 | [`@tv-stack/focus`](packages/focus/README.md)           | A focus engine in plain TypeScript: groups (row, column, grid, spatial), scopes, focus history, a spatial fallback and remote keys as typed actions; every move says which rule decided it.                                                          |
 

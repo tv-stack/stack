@@ -1,7 +1,7 @@
 import { Errored, Loading, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-import { createMicroHost, type MicroError, type MicroPlugin } from "@tv-stack/micro";
-import { MiniApp } from "@tv-stack/micro/solid";
+import { createMicroHost, type MicroError, type MicroPlugin } from "@js-stack/micro";
+import { MiniApp } from "@js-stack/micro/solid";
 import { createHotUpdate, webCrypto, type HotUpdateStatus, type Launch } from "@tv-stack/hot-update";
 import { jsCrypto } from "@tv-stack/hot-update/js-crypto";
 
