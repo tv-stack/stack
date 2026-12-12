@@ -1,4 +1,4 @@
-import type { MicroPlugin } from "@tv-stack/micro";
+import type { MicroPlugin } from "@js-stack/micro";
 
 /** A mini app served by {@link fakeRemotes}: its manifest's shared list and the module it exposes. */
 export interface FakeRemote {

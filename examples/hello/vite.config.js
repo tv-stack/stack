@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
-import { microFederation } from "@tv-stack/micro/vite";
+import { microFederation } from "@js-stack/micro/vite";
 import { solidJsx } from "../../rolldown.shared.js";
 
 // The mini app: exposes ./entry, shares solid-js and @solidjs/web with the host (the preset's

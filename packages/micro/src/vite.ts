@@ -1,4 +1,4 @@
-// The build preset, for Node (vite.config): import { microFederation } from "@tv-stack/micro/vite".
+// The build preset, for Node (vite.config): import { microFederation } from "@js-stack/micro/vite".
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -102,7 +102,7 @@ export interface MicroFederationOptions extends ModuleFederationOptions {
 }
 
 /**
- * `@module-federation/vite` with the tv-stack defaults: the app's singletons shared (see
+ * `@module-federation/vite` with the js-stack defaults: the app's singletons shared (see
  * {@link sharedSingletons}; entries in `shared` win), `mf-manifest.json` emitted, type generation
  * off, `remoteEntry.js` as the entry file name, and a build for Chromium 68 unless the Vite
  * config sets `build.target`. Use it for the host and for every mini app.
@@ -121,7 +121,7 @@ export function microFederation(options: MicroFederationOptions): any[] {
   const target = buildTarget === undefined ? TV_TARGET : buildTarget;
   let resolvedTarget: unknown = target;
   const legacy = {
-    name: "tv-stack-micro:legacy",
+    name: "js-stack-micro:legacy",
     enforce: "post" as const,
     config(config: { build?: { target?: unknown } }) {
       if (target && !(config.build && config.build.target)) return { build: { target } };

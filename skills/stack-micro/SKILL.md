@@ -1,9 +1,9 @@
 ---
 name: stack-micro
-description: Work on @tv-stack/micro - the Module Federation host API (createMicroHost - register, update, load, mount), MicroPlugin hooks and the federation runtime hooks they pass through, the shared-dependency compat check, fallbacks and MicroError codes, the Solid MiniApp helper, defineMiniApp, the Vite preset (microFederation, singletons, Chromium 68 target, polyfills), the example host and mini app, and Module Federation version upgrades. Use when changing packages/micro or examples/, or when a mini app fails to load in the example.
+description: Work on @js-stack/micro - the Module Federation host API (createMicroHost - register, update, load, mount), MicroPlugin hooks and the federation runtime hooks they pass through, the shared-dependency compat check, fallbacks and MicroError codes, the Solid MiniApp helper, defineMiniApp, the Vite preset (microFederation, singletons, Chromium 68 target, polyfills), the example host and mini app, and Module Federation version upgrades. Use when changing packages/micro or examples/, or when a mini app fails to load in the example.
 ---
 
-# @tv-stack/micro
+# @js-stack/micro
 
 Read `AGENTS.md` and `packages/micro/README.md` (the user docs) first. The long form of those
 docs is https://tv-stack.github.io/micro/.
@@ -26,7 +26,7 @@ docs is https://tv-stack.github.io/micro/.
 
 `host.load(name)`: plugins' `beforeLoadApp` (may change the manifest URL) → `registerRemotes`
 (with `force` when the URL changed) → `federation.loadRemote("<name>/entry")`: `beforeRequest` →
-`fetch` (manifest) → `loadRemoteSnapshot` (the compat plugin `tv-stack-micro:compat` throws
+`fetch` (manifest) → `loadRemoteSnapshot` (the compat plugin `js-stack-micro:compat` throws
 `MicroCompatError` here) → `loadEntry` → `import()` of the entry → module. Then `asEntry` (default
 export or the module itself), `afterLoadApp`. Failures go through `toMicroError` and `recover`:
 plugins' `loadAppError`, the app's `fallback`, the host's `fallback`, else reject. A successful

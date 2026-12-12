@@ -13,7 +13,7 @@ Node-only subpath with its own folder (`src/node/`), and a CLI (`bin/`).
 
 ```text
 packages/<name>/
-  package.json          name @tv-stack/<name>, "type": "module", "sideEffects": false, exports
+  package.json          name @tv-stack/<name> (or @js-stack/<name>), "type": "module", "sideEffects": false, exports
   rolldown.config.js    export default packageConfig(import.meta.dirname)
   tsconfig.json         extends ../../tsconfig.base.json, include ["src", "test"]
   tsconfig.build.json   rootDir src, outDir dist, include ["src"], excludes tests
@@ -40,11 +40,11 @@ Then:
 
 1. Add the package to the root `package.json` `devDependencies` as `"@tv-stack/<name>": "workspace:*"`
    (the size check bundles from the root) and run `pnpm install`.
-2. Vitest and the size check need no config: `vitest.config.js` maps `@tv-stack/<name>` and
-   `@tv-stack/<name>/<sub>` to `src` by name.
+2. Vitest and the size check need no config: `vitest.config.js` maps `@tv-stack/<name>`,
+   `@js-stack/<name>` and their `/<sub>` paths to `src` by name.
 3. Add size apps in `scripts/size/` (a `plain-<name>.ts` for the root entry, one app per opt-in
    subpath) and extend `OPT_IN` (and `HOST_SIDE` for host-only code) in `scripts/size-check.mjs`;
-   then `node scripts/size-check.mjs --write`. Every size app must contain a `@tv-stack/micro`
+   then `node scripts/size-check.mjs --write`. Every size app must contain a `@js-stack/micro`
    module (the check uses it to see that the packages are built).
    See the `stack-opt-in-and-legacy` skill.
 4. If the package has Node-only modules (a Vite plugin, release tooling), name the subpath `vite`

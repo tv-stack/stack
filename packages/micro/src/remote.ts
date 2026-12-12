@@ -1,5 +1,5 @@
-// The mini app side: import { defineMiniApp } from "@tv-stack/micro/remote". Expose the result as
-// `./entry` in the mini app's build (see @tv-stack/micro/vite) and the host can load and mount it.
+// The mini app side: import { defineMiniApp } from "@js-stack/micro/remote". Expose the result as
+// `./entry` in the mini app's build (see @js-stack/micro/vite) and the host can load and mount it.
 import type { MiniAppEntry } from "./types";
 
 export type { MiniAppEntry, MiniAppMeta, MountContext, Unmount } from "./types";

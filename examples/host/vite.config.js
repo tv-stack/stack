@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { defineConfig } from "vite";
-import { microFederation } from "@tv-stack/micro/vite";
+import { microFederation } from "@js-stack/micro/vite";
 import { solidJsx } from "../../rolldown.shared.js";
 import { serveCdn } from "./scripts/cdn.mjs";
 

@@ -1,4 +1,4 @@
-import type { HostShared, MicroPlugin } from "@tv-stack/micro";
+import type { HostShared, MicroPlugin } from "@js-stack/micro";
 import { webCrypto, type HotCrypto } from "./crypto";
 import { HotUpdateError } from "./errors";
 import { browserEnv, createModules, type ModuleEnv, type ReleaseModules } from "./loader";

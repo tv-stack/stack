@@ -1,7 +1,7 @@
 import { createInstance } from "@module-federation/runtime";
 import { describe, expect, test, vi } from "vitest";
-import { MicroCompatError, MicroError, createMicroHost, type MicroHostOptions } from "@tv-stack/micro";
-import { defineMiniApp } from "@tv-stack/micro/remote";
+import { MicroCompatError, MicroError, createMicroHost, type MicroHostOptions } from "@js-stack/micro";
+import { defineMiniApp } from "@js-stack/micro/remote";
 import { failingModule, fakeRemotes, type FakeRemote } from "./fake-remote";
 
 let hosts = 0;

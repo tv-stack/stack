@@ -12,7 +12,7 @@
 export type MicroErrorCode =
   "NOT_REGISTERED" | "LOAD_FAILED" | "INCOMPATIBLE" | "INVALID_ENTRY" | "MOUNT_FAILED" | "NO_FEDERATION";
 
-/** An error of @tv-stack/micro. `code` says what failed, `app` which mini app, `cause` the original error. */
+/** An error of @js-stack/micro. `code` says what failed, `app` which mini app, `cause` the original error. */
 export class MicroError extends Error {
   // `declare`: set in the constructor, so the build emits no class field helpers.
   /** What failed. */

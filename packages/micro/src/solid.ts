@@ -1,5 +1,5 @@
-// Solid 2 helper, opt-in: import { MiniApp } from "@tv-stack/micro/solid". Needs solid-js as a
-// shared singleton (the preset in @tv-stack/micro/vite shares it).
+// Solid 2 helper, opt-in: import { MiniApp } from "@js-stack/micro/solid". Needs solid-js as a
+// shared singleton (the preset in @js-stack/micro/vite shares it).
 import { createComponent, createMemo, untrack, type Component } from "solid-js";
 import { MicroError } from "./errors";
 import type { MicroHost } from "./host";

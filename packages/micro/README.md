@@ -1,4 +1,4 @@
-# @tv-stack/micro
+# @js-stack/micro
 
 **Docs: https://tv-stack.github.io/micro/** (English) and
 https://tv-stack.github.io/vi/micro/ (Vietnamese): this README in long form, one page per
@@ -12,7 +12,7 @@ singletons (`solid-js`, `@solidjs/web`, `@tvui-kit/*`, ...).
 What it adds to the federation runtime:
 
 - **Host API**: register mini apps by name and manifest URL, load them, mount and unmount them
-  (framework-free), or render them inside a Solid tree (`@tv-stack/micro/solid`).
+  (framework-free), or render them inside a Solid tree (`@js-stack/micro/solid`).
 - **Compat check**: a mini app that needs newer shared singletons than the host has is refused
   with a clear error, before any of its code is fetched.
 - **Errors and fallbacks**: typed errors (`MicroError` with a `code`), a fallback entry per mini
@@ -21,18 +21,18 @@ What it adds to the federation runtime:
   federation runtime (`beforeRequest`, `fetch`, `loadEntry`, `createScript`, `errorLoadRemote`,
   ...), so a later package can rewrite URLs, serve from a local cache, verify signatures or roll
   back (see [Plugin hooks](#plugin-hooks); `@tv-stack/hot-update` is such a plugin).
-- **Mini app convention**: `defineMiniApp` and an exposed `./entry` (`@tv-stack/micro/remote`).
+- **Mini app convention**: `defineMiniApp` and an exposed `./entry` (`@js-stack/micro/remote`).
 - **Build preset**: `@module-federation/vite` with the singletons filled in from package.json, a
-  manifest, and output for Chromium 68 (`@tv-stack/micro/vite`).
+  manifest, and output for Chromium 68 (`@js-stack/micro/vite`).
 
 Each optional part is its own subpath, so an app pays only for what it imports:
 
 | Import                   | For                                     | Size (min+gzip, without the federation runtime) |
 | ------------------------ | --------------------------------------- | ----------------------------------------------- |
-| `@tv-stack/micro`        | the host                                | about 1.9 KB                                    |
-| `@tv-stack/micro/solid`  | the host, to render a mini app in Solid | about 80 B more                                 |
-| `@tv-stack/micro/remote` | a mini app's entry                      | about 130 B (nothing of the host side)          |
-| `@tv-stack/micro/vite`   | `vite.config.js` (Node only)            | not shipped to the browser                      |
+| `@js-stack/micro`        | the host                                | about 1.9 KB                                    |
+| `@js-stack/micro/solid`  | the host, to render a mini app in Solid | about 80 B more                                 |
+| `@js-stack/micro/remote` | a mini app's entry                      | about 130 B (nothing of the host side)          |
+| `@js-stack/micro/vite`   | `vite.config.js` (Node only)            | not shipped to the browser                      |
 
 The federation runtime (`@module-federation/runtime`, about 21 KB min+gzip) is in every host
 already: the build plugin puts it there. `pnpm size` in this repository measures the numbers above.
@@ -42,7 +42,7 @@ already: the build plugin puts it there. `pnpm size` in this repository measures
 Host:
 
 ```bash
-pnpm add @tv-stack/micro
+pnpm add @js-stack/micro
 pnpm add -D vite @module-federation/vite
 # Only for the Solid helper:
 pnpm add solid-js
@@ -51,11 +51,11 @@ pnpm add solid-js
 Mini app:
 
 ```bash
-pnpm add @tv-stack/micro
+pnpm add @js-stack/micro
 pnpm add -D vite @module-federation/vite
 ```
 
-`@module-federation/runtime` comes with `@tv-stack/micro` (pinned to the version the package is
+`@module-federation/runtime` comes with `@js-stack/micro` (pinned to the version the package is
 tested with). `@module-federation/vite`, `vite` and `solid-js` are optional peers: install the ones
 you use.
 
@@ -87,7 +87,7 @@ updated) without rebuilding the host.
 On the docs site: https://tv-stack.github.io/micro/host
 
 ```ts
-import { createMicroHost } from "@tv-stack/micro";
+import { createMicroHost } from "@js-stack/micro";
 
 const host = createMicroHost({
   apps: [{ name: "news", manifest: "https://cdn.example.com/news/1.4.0/mf-manifest.json" }],
@@ -159,12 +159,12 @@ error, when there is one):
 
 ### Solid: `MiniApp`
 
-`@tv-stack/micro/solid` renders a mini app's `component` inside the host's own Solid tree, so it
+`@js-stack/micro/solid` renders a mini app's `component` inside the host's own Solid tree, so it
 shares the host's owner, context and renderer:
 
 ```tsx
 import { Errored, Loading } from "solid-js";
-import { MiniApp } from "@tv-stack/micro/solid";
+import { MiniApp } from "@js-stack/micro/solid";
 
 <Errored fallback={(err) => <p>{String(err())}</p>}>
   <Loading fallback={<p>Loading…</p>}>
@@ -191,7 +191,7 @@ A mini app exposes one module, `./entry`, whose default export is its entry:
 ```tsx
 // src/entry.tsx
 import { render } from "@solidjs/web";
-import { defineMiniApp } from "@tv-stack/micro/remote";
+import { defineMiniApp } from "@js-stack/micro/remote";
 import { News } from "./News";
 
 export default defineMiniApp<{ city?: string }>({
@@ -230,13 +230,13 @@ Deploying a mini app:
 
 On the docs site: https://tv-stack.github.io/micro/build-preset
 
-`@tv-stack/micro/vite` is `@module-federation/vite` with the tv-stack defaults. Use it for the host
+`@js-stack/micro/vite` is `@module-federation/vite` with the js-stack defaults. Use it for the host
 and for each mini app:
 
 ```js
 // vite.config.js of the host
 import { defineConfig } from "vite";
-import { microFederation } from "@tv-stack/micro/vite";
+import { microFederation } from "@js-stack/micro/vite";
 
 export default defineConfig({
   plugins: [microFederation({ name: "shell" })],

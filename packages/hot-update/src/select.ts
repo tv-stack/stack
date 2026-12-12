@@ -1,4 +1,4 @@
-import { checkShared, satisfies, type CompatIssue, type HostShared } from "@tv-stack/micro";
+import { checkShared, satisfies, type CompatIssue, type HostShared } from "@js-stack/micro";
 import type { Release } from "./types";
 
 /** What hot-update keeps per mini app between launches (in the store). */
@@ -109,7 +109,7 @@ export function decideLaunch(
 export interface ShellInfo {
   /** The shell's (store package's) version. */
   version: string;
-  /** The shared dependencies the shell provides (`host.shared()` of @tv-stack/micro). */
+  /** The shared dependencies the shell provides (`host.shared()` of @js-stack/micro). */
   shared: Record<string, HostShared>;
 }
 
@@ -123,7 +123,7 @@ export interface StoreUpdateReason {
 
 /**
  * Checks a release against the shell: its `minShell` and its shared dependencies (the same rules
- * as the compat check of @tv-stack/micro). Returns `undefined` when it can run, else what needs a
+ * as the compat check of @js-stack/micro). Returns `undefined` when it can run, else what needs a
  * store update.
  */
 export function needsStoreUpdate(release: Release, shell: ShellInfo): StoreUpdateReason | undefined {
