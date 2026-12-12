@@ -1,0 +1,322 @@
+import { createInstance } from "@module-federation/runtime";
+import { describe, expect, it } from "vitest";
+import { createMicroHost } from "@tv-stack/micro";
+import { createHotUpdate, type HotUpdateOptions, type HotUpdateStatus } from "@tv-stack/hot-update";
+import { jsCrypto } from "@tv-stack/hot-update/js-crypto";
+import { fakeModules, fakeTv, releaseSetup, until } from "./fixtures";
+
+let run = 0;
+
+/**
+ * One launch of the app on a TV: a micro host on a real federation instance, hot-update as its
+ * plugin, the TV's IndexedDB (fake-indexeddb), and the release folders as the network.
+ */
+function launch(
+  setup: ReturnType<typeof releaseSetup>,
+  tv: ReturnType<typeof fakeTv>,
+  over: Partial<HotUpdateOptions> = {},
+) {
+  const statuses: HotUpdateStatus[] = [];
+  const { env, made } = fakeModules();
+  const reloads: number[] = [];
+  const updates = createHotUpdate({
+    app: "hello",
+    url: setup.cdnUrl,
+    builtin: setup.builtinUrl,
+    publicKeys: setup.key.publicKeys,
+    shellVersion: "1.0.0",
+    shared: { "solid-js": { version: "2.0.5", singleton: true } },
+    deviceId: "tv-1",
+    readyTimeout: 0,
+    checkOnStart: false,
+    store: tv.store(),
+    read: setup.read,
+    moduleEnv: env,
+    reload: () => reloads.push(1),
+    onStatus: (s) => statuses.push(s),
+    ...over,
+  });
+  const host = createMicroHost({
+    federation: createInstance({ name: `hot-update-test-${++run}`, remotes: [], shared: {} }),
+    apps: [{ name: "hello", manifest: "hot-update:hello" }],
+    plugins: [updates.plugin],
+  });
+  const version = async () => (await host.load("hello")).meta!.version;
+  return { updates, host, statuses, made, reloads, version };
+}
+
+describe("createHotUpdate", () => {
+  it("runs the built-in copy first, downloads a new version, and runs it from the store at the next launch", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+
+    const first = launch(setup, tv);
+    expect(await first.version()).toBe("1.0.0");
+    expect(first.updates.launch()).toEqual({ version: "1.0.0", source: "builtin" });
+    expect(await first.updates.check()).toEqual({ state: "ready", version: "2.0.0" });
+    expect(first.statuses.map((s) => s.state)).toEqual([
+      "checking",
+      "downloading",
+      ...first.statuses.slice(2, -1).map(() => "downloading"),
+      "ready",
+    ]);
+
+    setup.reads.length = 0;
+    const second = launch(setup, tv);
+    expect(await second.version()).toBe("2.0.0");
+    expect(second.updates.launch()).toEqual({ version: "2.0.0", source: "stored", applied: "2.0.0" });
+    expect(setup.reads.filter((u) => u.startsWith(setup.cdnUrl))).toEqual([]);
+    expect(await second.updates.check()).toEqual({ state: "up-to-date", version: "2.0.0" });
+  });
+
+  it("loads every file of the version from verified bytes: the entry's imports lead to other blobs", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv).updates.check();
+    const next = launch(setup, tv);
+    await next.version();
+    const entry = next.made.find((m) => m.text.includes("export async function init"))!;
+    expect(entry.text).toMatch(/import \{ part \} from "blob:test\/\d+";/);
+    expect(entry.text).toContain(`export const version = "2.0.0"`);
+    expect(next.made.map((m) => m.type).sort()).toContain("text/css");
+  });
+
+  it("downloads only the files it does not have", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv).updates.check();
+    // 2.0.1 changes its four code files; its image and mf-manifest.json are the same bytes as
+    // 2.0.0's (same SHA-256), so they are not downloaded again.
+    setup.publish("2.0.1");
+    setup.reads.length = 0;
+    const l = launch(setup, tv);
+    await l.updates.check();
+    const files = setup.reads.filter((u) => u.includes("/files/"));
+    expect(files.length).toBe(4);
+    expect(files.some((u) => u.endsWith(".png") || u.endsWith(".json"))).toBe(false);
+  });
+
+  it("starts offline on the stored version and reports the failed check", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv).updates.check();
+    setup.setOffline(true);
+    const l = launch(setup, tv);
+    expect(await l.version()).toBe("2.0.0");
+    const s = await l.updates.check();
+    expect(s.state === "error" && s.error.code).toBe("DOWNLOAD_FAILED");
+  });
+
+  it("refuses a manifest changed after signing and a file that does not match", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    setup.tamper("production.json", (t) => t.replace('\\"rollout\\":100', '\\"rollout\\":50'));
+    let s = await launch(setup, tv).updates.check();
+    expect(s.state === "error" && s.error.code).toBe("BAD_SIGNATURE");
+
+    const release = JSON.parse(setup.publish("2.0.0").payload);
+    const css = release.files.find((f: { path: string }) => f.path === "assets/style.css");
+    setup.tamper(`files/${css.sha256}.css`, (t) => t + "body{display:none}");
+    s = await launch(setup, tv).updates.check();
+    expect(s.state === "error" && s.error.code).toBe("BAD_FILE");
+    expect(s.state === "error" && s.error.message).toBe(
+      `Mini app "hello": "assets/style.css" has ${css.size + 18} bytes; the manifest says ${css.size}.`,
+    );
+    // Nothing became pending: the next launch still runs the built-in copy.
+    expect(await launch(setup, tv).version()).toBe("1.0.0");
+  });
+
+  it("refuses an older signed manifest served again (seq)", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    const old = JSON.stringify(setup.publish("2.0.0"));
+    setup.publish("2.0.1");
+    await launch(setup, tv).updates.check();
+    setup.tamper("production.json", () => old);
+    const s = await launch(setup, tv).updates.check();
+    expect(s.state === "error" && s.error.code).toBe("STALE");
+  });
+
+  it("rolls back when a version never calls markReady within the timeout", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv).updates.check();
+    const good = launch(setup, tv);
+    expect(await good.version()).toBe("2.0.0");
+    await good.updates.markReady();
+
+    setup.publish("3.0.0");
+    await launch(setup, tv).updates.check();
+    const broken = launch(setup, tv, { readyTimeout: 20 });
+    expect(await broken.version()).toBe("3.0.0");
+    await until(() => broken.statuses.some((s) => s.state === "not-ready"));
+
+    const after = launch(setup, tv);
+    expect(await after.version()).toBe("2.0.0");
+    expect(after.updates.launch()!.rolledBack).toEqual({ from: "3.0.0", to: "2.0.0", reason: "not-ready" });
+    expect(await after.updates.check()).toEqual({ state: "rejected", version: "3.0.0" });
+  });
+
+  it("rolls back after 2 launches in a row without markReady, to the built-in copy when there is no good one", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv).updates.check();
+    expect(await launch(setup, tv).version()).toBe("2.0.0"); // crashes before markReady
+    expect(await launch(setup, tv).version()).toBe("2.0.0"); // again
+    const third = launch(setup, tv);
+    expect(await third.version()).toBe("1.0.0");
+    expect(third.updates.launch()).toMatchObject({
+      source: "builtin",
+      rolledBack: { from: "2.0.0", reason: "failed-starts" },
+    });
+  });
+
+  it("falls back to the built-in copy in the same launch when a stored file is corrupted", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv).updates.check();
+    const store = tv.store();
+    const release = JSON.parse(JSON.parse((await store.getRelease("hello", "2.0.0"))!.manifest).payload);
+    await store.putFile(release.files[0].sha256, new Uint8Array([1, 2, 3]));
+    const l = launch(setup, tv);
+    expect(await l.version()).toBe("1.0.0");
+    expect(l.updates.launch()).toMatchObject({
+      source: "builtin",
+      rolledBack: { from: "2.0.0", reason: "load-failed" },
+    });
+    expect((await tv.store().getState("hello"))!.bad).toEqual(["2.0.0"]);
+  });
+
+  it("keeps the current version and reports a store update when the shell is too old", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.1.0", "production", { minShell: "9.0.0" });
+    const s = await launch(setup, tv).updates.check();
+    expect(s).toEqual({ state: "needs-store-update", version: "2.1.0", reason: { minShell: "9.0.0", issues: [] } });
+    expect(setup.reads.filter((u) => u.includes("/files/") && u.startsWith(setup.cdnUrl))).toEqual([]);
+  });
+
+  it("keeps the current version when the release needs newer shared singletons", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.2.0", "production", { solid: "^2.9.0" });
+    const s = await launch(setup, tv).updates.check();
+    expect(s).toEqual({
+      state: "needs-store-update",
+      version: "2.2.0",
+      reason: { issues: [{ name: "solid-js", required: "^2.9.0", host: "2.0.5" }] },
+    });
+  });
+
+  it("follows the rollout percent and the kill switch", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0", "production", { rollout: 0 });
+    expect(await launch(setup, tv).updates.check()).toEqual({ state: "not-in-rollout", version: "2.0.0" });
+    setup.publish("2.0.0", "production", { rollout: 100 });
+    expect(await launch(setup, tv).updates.check()).toEqual({ state: "ready", version: "2.0.0" });
+    expect(await launch(setup, tv).version()).toBe("2.0.0");
+
+    setup.publish("2.0.0", "production", { killSwitch: true });
+    expect(await launch(setup, tv).updates.check()).toEqual({ state: "killed" });
+    const killed = launch(setup, tv);
+    expect(await killed.version()).toBe("1.0.0");
+    expect(killed.updates.launch()!.rolledBack).toMatchObject({ from: "2.0.0", reason: "killed" });
+
+    // Kill switch off again: the stored files are reused.
+    setup.publish("2.0.0", "production");
+    setup.reads.length = 0;
+    expect(await launch(setup, tv).updates.check()).toEqual({ state: "ready", version: "2.0.0" });
+    expect(setup.reads.filter((u) => u.includes("/files/"))).toEqual([]);
+  });
+
+  it("follows the channel it is given", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    setup.publish("3.0.0", "beta");
+    expect(await launch(setup, tv, { channel: "beta" }).updates.check()).toEqual({ state: "ready", version: "3.0.0" });
+  });
+
+  it("applyNow reloads only when a version is waiting", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    const l = launch(setup, tv);
+    expect(await l.updates.applyNow()).toBe(false);
+    await l.updates.check();
+    expect(await l.updates.applyNow()).toBe(true);
+    expect(l.reloads).toEqual([1]);
+  });
+
+  it("checks in the background after start when checkOnStart is on", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    const l = launch(setup, tv, { checkOnStart: true });
+    await l.updates.start();
+    await until(() => l.updates.status().state === "ready");
+  });
+
+  it("keeps only the versions it may run, and their files", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    for (const v of ["2.0.0", "2.0.1", "2.0.2"]) {
+      setup.publish(v);
+      await launch(setup, tv).updates.check();
+      const l = launch(setup, tv);
+      await l.version();
+      await l.updates.markReady();
+    }
+    const store = tv.store();
+    expect((await store.releases()).map((r) => r.version)).toEqual(["2.0.2"]);
+    const used = JSON.parse(JSON.parse((await store.getRelease("hello", "2.0.2"))!.manifest).payload).files.map(
+      (f: { sha256: string }) => f.sha256,
+    );
+    expect((await store.files()).sort()).toEqual([...new Set<string>(used)].sort());
+  });
+
+  it("does not delete files a running check has just downloaded (markReady during a check)", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv).updates.check();
+    const l = launch(setup, tv);
+    expect(await l.version()).toBe("2.0.0");
+    setup.publish("2.0.1");
+    await Promise.all([l.updates.check(), l.updates.markReady()]);
+    expect(await launch(setup, tv).version()).toBe("2.0.1");
+  });
+
+  it("works with the JavaScript crypto", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    setup.publish("2.0.0");
+    await launch(setup, tv, { crypto: jsCrypto }).updates.check();
+    expect(await launch(setup, tv, { crypto: jsCrypto }).version()).toBe("2.0.0");
+  });
+
+  it("refuses a load by URL of a file of the release (createScript)", async () => {
+    const setup = releaseSetup();
+    const tv = fakeTv();
+    const l = launch(setup, tv);
+    await l.version();
+    const base = (l.host.federation.options.remotes.find((r) => r.name === "hello") as { entry: string }).entry.replace(
+      /mf-manifest\.json$/,
+      "",
+    );
+    expect(base).toMatch(/^http:\/\/hello-1-0-0-\d+\.hot-update\.invalid\/$/);
+    const createScript = l.updates.plugin.createScript as (a: { url: string }) => unknown;
+    expect(() => createScript({ url: base + "assets/part.js" })).toThrow(/UNVERIFIED|asked for .* by URL/);
+    expect(createScript({ url: "https://other.test/x.js" })).toBeUndefined();
+  });
+});

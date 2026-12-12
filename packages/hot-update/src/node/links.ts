@@ -1,0 +1,173 @@
+import { posix } from "node:path";
+import { parse } from "acorn";
+import type { Link } from "../types";
+
+/** What {@link findLinks} found in one file. */
+export interface FoundLinks {
+  links: Link[];
+  /** Problems that make the release unsafe or broken (the build fails on them). */
+  errors: string[];
+  /** Things worth knowing that do not stop the build (computed `import()` specifiers). */
+  warnings: string[];
+}
+
+/** How {@link findLinks} maps a specifier to a file of the release. */
+export interface ResolveContext {
+  /** Every path of the release. */
+  paths: Set<string>;
+  /** The mini app's absolute public path when it was built with one (`http://.../`): specifiers under it are files too. */
+  publicPath?: string;
+}
+
+interface Node {
+  type: string;
+  start: number;
+  end: number;
+  [key: string]: unknown;
+}
+
+/**
+ * Finds where a JavaScript (ES module) or CSS file of a release points at other files: static
+ * and dynamic imports, `new URL(x, import.meta.url)`, `import.meta`, CSS `url()`. JavaScript is
+ * parsed (acorn), not scanned, so strings and comments that look like imports are left alone.
+ */
+export function findLinks(path: string, text: string, ctx: ResolveContext): FoundLinks {
+  if (/\.css$/i.test(path)) return cssLinks(path, text, ctx);
+  const out: FoundLinks = { links: [], errors: [], warnings: [] };
+  let ast: Node;
+  try {
+    ast = parse(text, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true }) as unknown as Node;
+  } catch (error) {
+    out.errors.push(`${path}: not an ES module the CLI can parse (${(error as Error).message})`);
+    return out;
+  }
+  const target = (spec: string, kind: string, at: number): string | undefined => {
+    const t = resolve(path, spec, ctx);
+    if (t.path) return t.path;
+    out.errors.push(`${path}:${line(text, at)}: ${kind} of ${JSON.stringify(spec)}: ${t.error}`);
+    return undefined;
+  };
+  const literal = (n: Node | undefined): string | undefined => {
+    if (!n) return undefined;
+    if (n.type === "Literal" && typeof n.value === "string") return n.value;
+    if (n.type === "TemplateLiteral" && (n.expressions as Node[]).length === 0) {
+      return ((n.quasis as { value: { cooked: string } }[])[0] || { value: { cooked: "" } }).value.cooked;
+    }
+    return undefined;
+  };
+  const isMetaUrl = (n: Node | undefined) =>
+    !!n &&
+    n.type === "MemberExpression" &&
+    (n.object as Node).type === "MetaProperty" &&
+    !n.computed &&
+    (n.property as { name?: string }).name === "url";
+
+  const visit = (n: Node): void => {
+    switch (n.type) {
+      case "ImportDeclaration":
+      case "ExportNamedDeclaration":
+      case "ExportAllDeclaration": {
+        const source = n.source as Node | null;
+        if (source) {
+          const t = target(literal(source) as string, "import", source.start);
+          if (t) out.links.push(["s", source.start, source.end, t]);
+        }
+        if (n.declaration) visit(n.declaration as Node);
+        return;
+      }
+      case "ImportExpression": {
+        const source = n.source as Node;
+        const spec = literal(source);
+        if (spec === undefined) {
+          out.warnings.push(
+            `${path}:${line(text, n.start)}: import() with a computed specifier is left as it is ` +
+              `(it cannot reach a file of the release: those are only reachable through rewritten imports)`,
+          );
+          visit(source);
+          return;
+        }
+        const t = target(spec, "import()", source.start);
+        if (t) out.links.push(["d", source.start, source.end, t]);
+        return;
+      }
+      case "NewExpression": {
+        const args = n.arguments as Node[];
+        if ((n.callee as { name?: string }).name === "URL" && args.length === 2 && isMetaUrl(args[1])) {
+          const inner = findIn(args[0]);
+          if (inner.length === 0) {
+            out.links.push(["u", n.start, n.end, "", args[0].start, args[0].end]);
+            return;
+          }
+        }
+        break;
+      }
+      case "MetaProperty":
+        if ((n.meta as { name: string }).name === "import") out.links.push(["m", n.start, n.end]);
+        return;
+    }
+    for (const key of Object.keys(n)) {
+      const v = n[key];
+      if (Array.isArray(v)) {
+        for (const c of v) if (c && typeof c.type === "string") visit(c);
+      } else if (v && typeof v === "object" && typeof (v as Node).type === "string") visit(v as Node);
+    }
+  };
+  // Whether a subtree holds anything that would be a link (then `new URL` is not rewritten as one).
+  const findIn = (n: Node): Node[] => {
+    const hits: Node[] = [];
+    const walk = (x: Node) => {
+      if (x.type === "MetaProperty" || x.type === "ImportExpression") hits.push(x);
+      for (const key of Object.keys(x)) {
+        const v = x[key];
+        if (Array.isArray(v)) {
+          for (const c of v) if (c && typeof c.type === "string") walk(c);
+        } else if (v && typeof v === "object" && typeof (v as Node).type === "string") walk(v as Node);
+      }
+    };
+    walk(n);
+    return hits;
+  };
+  visit(ast);
+  out.links.sort((a, b) => a[1] - b[1]);
+  return out;
+}
+
+const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]*))\s*\)/g;
+
+function cssLinks(path: string, text: string, ctx: ResolveContext): FoundLinks {
+  const out: FoundLinks = { links: [], errors: [], warnings: [] };
+  CSS_URL.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = CSS_URL.exec(text))) {
+    const spec = m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3];
+    if (!spec || /^(data:|blob:|#)/i.test(spec)) continue;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(spec) && !(ctx.publicPath && spec.indexOf(ctx.publicPath) === 0)) continue;
+    // In CSS a plain name is relative to the file (no bare specifiers).
+    const rel = /^(\.{1,2}\/|\/|[a-z][a-z0-9+.-]*:)/i.test(spec) ? spec : "./" + spec;
+    const t = resolve(path, rel, ctx);
+    if (t.path) out.links.push(["c", m.index, m.index + m[0].length, t.path]);
+    else out.errors.push(`${path}:${line(text, m.index)}: url(${spec}): ${t.error}`);
+  }
+  return out;
+}
+
+/** Maps a specifier written in `from` to a path of the release. */
+export function resolve(from: string, spec: string, ctx: ResolveContext): { path?: string; error?: string } {
+  let rel: string | undefined;
+  if (ctx.publicPath && spec.indexOf(ctx.publicPath) === 0) rel = spec.slice(ctx.publicPath.length);
+  else if (/^\.{1,2}\//.test(spec)) rel = posix.join(posix.dirname(from), spec);
+  else if (spec.charAt(0) === "/") rel = spec.slice(1);
+  else if (/^[a-z][a-z0-9+.-]*:/i.test(spec)) {
+    return { error: "an absolute URL outside the release: its code would not be verified" };
+  } else return { error: "a bare specifier: the release must be fully bundled" };
+  const clean = posix.normalize(rel.split(/[?#]/)[0]);
+  if (clean.indexOf("../") === 0 || clean === "..") return { error: "a path outside the release folder" };
+  if (!ctx.paths.has(clean)) return { error: `"${clean}" is not a file of the release` };
+  return { path: clean };
+}
+
+function line(text: string, at: number) {
+  let n = 1;
+  for (let i = 0; i < at && i < text.length; i++) if (text.charCodeAt(i) === 10) n++;
+  return n;
+}

@@ -39,8 +39,18 @@ Present the review in this order:
 
 - [ ] Federation hooks are passed through as they are; host hooks have names the runtime does not
       use.
-- [ ] Errors are `MicroError` with the right `code`; the fallback order (plugins, app, host) holds.
+- [ ] Errors are the package's error class (`MicroError`, `HotUpdateError`) with the right `code`;
+      the fallback order (plugins, app, host) holds.
 - [ ] Nothing is fetched or run for a mini app the compat check refuses.
+
+### Hot updates (see `stack-hot-update`)
+
+- [ ] No file of a release is loaded by URL; a new reference pattern has a link kind, a test and
+      an example check; what is not rewritten fails closed.
+- [ ] The signature is checked on the payload string; a field the client acts on is inside it.
+- [ ] Launch choice changes are in `decideLaunch` with tests; rollback still reaches the last
+      good or the built-in version.
+- [ ] No private key or `.keys/` folder in the diff.
 
 ### Tests (see `stack-testing`)
 

@@ -1,0 +1,503 @@
+# @tv-stack/hot-update
+
+Updates the **web part** of a TV app (its JavaScript, CSS and assets) without a store release. It is
+a plugin of the [`@tv-stack/micro`](../micro/README.md) host: each mini app (a Module Federation
+remote) can get new versions from a static CDN, while the shell that the store installed stays the
+same.
+
+What it does:
+
+- **Offline first.** The store package ships a full **built-in copy** of each mini app. A new
+  version is downloaded in the background, verified, kept in IndexedDB, and runs from the **next
+  launch** (or at once with `applyNow()`). With no network, or a broken CDN, the app starts on the
+  stored or built-in version.
+- **Signed releases.** A release is a manifest (version, channel, minimum shell version, shared
+  dependencies, every file with its SHA-256 and size) signed with ECDSA P-256. The app holds the
+  public keys; the private key stays with the release job.
+- **Every chunk verified.** Not only the remote entry: every JavaScript module, CSS file and asset
+  of the mini app runs from bytes whose hash was checked against the signed manifest (see
+  [How every chunk is verified](#how-every-chunk-is-verified)).
+- **Rollback.** A new version must call `markReady()` within a time limit. If it does not, or
+  after 2 launches in a row without it, the next launch goes back to the last good version, else
+  to the built-in one, and that version is never taken again.
+- **Compat.** A release that needs a newer shell, or newer shared singletons than the shell has,
+  is not downloaded: the app reports "needs a store update" and keeps its version.
+- **Channels, staged rollout, kill switch**, all in the signed manifest.
+- **A CLI** (`hot-update`) that builds, signs and checks releases into a folder you upload to any
+  static host, and prints the CSP the store package needs.
+
+What it does **not** update: the native shell (the store package's own code: the host page, its
+federation runtime and shared singletons such as `solid-js`), the app's config (Tizen
+`config.xml`, webOS `appinfo.json`, the Android manifest), its CSP and its permissions. Those
+change only with a store update. Plan the shell's CSP and the CDN origin up front (see
+[Platforms](#platforms)).
+
+Each optional part is its own subpath, so an app pays only for what it imports:
+
+| Import                           | For                                             | Size (min+gzip)                                   |
+| -------------------------------- | ----------------------------------------------- | ------------------------------------------------- |
+| `@tv-stack/hot-update`           | the shell (host)                                | about 6.4 KB on top of the `@tv-stack/micro` host |
+| `@tv-stack/hot-update/js-crypto` | engines or pages without `crypto.subtle`        | about 1.9 KB more                                 |
+| `@tv-stack/hot-update/node`      | release scripts and the `hot-update` CLI (Node) | not shipped to the browser                        |
+
+`pnpm size` in this repository measures the numbers above.
+
+## Install
+
+```bash
+pnpm add @tv-stack/hot-update @tv-stack/micro
+```
+
+The `hot-update` CLI comes with the package (`pnpm exec hot-update --help`).
+
+## How it fits together
+
+```text
+ store package (installed by the TV's store)          static CDN (any host, CORS on)
+ +-------------------------------------------+        +------------------------------------+
+ | index.html, shell code (host + hot-update)|        | news/production.json  (signed)     |
+ | builtin/news/builtin.json + files/        | <----- | news/beta.json        (signed)     |
+ |   (the built-in copy, 1.0.0)              |  fetch | news/files/<sha256>.js|.css|.png ...|
+ | config: CSP allows blob: and the CDN      |        | news/versions/<version>.json       |
+ +-------------------------------------------+        +------------------------------------+
+            |                                                        ^
+            | IndexedDB: stored versions, files by SHA-256           | hot-update build / publish
+            v                                                        |   (CI, with the private key)
+ launch:  1. choose: pending -> active, roll back a failed one, else built-in
+          2. load the chosen version's files, check SHA-256 (and the signature) again
+          3. make blob: modules from them, the federation runtime imports the entry
+ later:   4. fetch <channel>.json, verify, check rollout / kill switch / compat
+          5. download missing files, verify each, store; "ready" for the next launch
+          6. the mini app calls markReady() -> it becomes the last good version
+```
+
+## Usage
+
+### The shell
+
+```ts
+import { createMicroHost } from "@tv-stack/micro";
+import { createHotUpdate, webCrypto } from "@tv-stack/hot-update";
+import { jsCrypto } from "@tv-stack/hot-update/js-crypto";
+
+const updates = createHotUpdate({
+  app: "news", // the mini app's federation name
+  url: "https://cdn.example.com/news/", // its release folder on the CDN
+  channel: "production",
+  builtin: "./builtin/news/", // its built-in copy in the store package
+  publicKeys: { "2026-01": { kty: "EC", crv: "P-256", x: "…", y: "…" } },
+  shellVersion: "1.4.0", // this store package's version
+  shared: () => host.shared(), // the shell's shared singletons, for the compat check
+  crypto: webCrypto() || jsCrypto, // only if some of your engines lack crypto.subtle
+  onStatus: (status) => console.log("update:", status.state),
+});
+
+const host = createMicroHost({
+  // The manifest URL is chosen by hot-update: any placeholder works here.
+  apps: [{ name: "news", manifest: "hot-update:news" }],
+  plugins: [updates.plugin],
+});
+
+const news = await host.mount("news", document.getElementById("slot"), {
+  // The mini app calls this once it works (its first screen is drawn, its data loaded).
+  onReady: () => updates.markReady(),
+});
+```
+
+`markReady()` is the app's statement that the version works: call it when the mini app has drawn
+its first real screen, from the shell (after `mount` and a first render) or from the mini app
+through a prop as above. A version that never calls it is rolled back.
+
+Apply a downloaded version at a calm moment instead of the next launch:
+
+```ts
+if (updates.status().state === "ready" && userIsOnTheHomeScreen) await updates.applyNow(); // reloads
+```
+
+### The mini app's build
+
+Build the mini app with the micro preset as usual, with three settings that let every file be
+loaded from verified bytes:
+
+```js
+// vite.config.js of the mini app, for releases
+export default defineConfig({
+  base: "./", // relative URLs: resolved against each module, which hot-update rewrites
+  build: {
+    modulePreload: false, // no <link rel="modulepreload"> to URLs outside the verified modules
+    cssCodeSplit: false, // one CSS file, loaded by the remote entry through new URL(…, import.meta.url)
+  },
+  plugins: [microFederation({ name: "news", exposes: { "./entry": "./src/entry.tsx" } })],
+});
+```
+
+The remote entry must be an ES module (the preset's default). The CLI refuses a build it cannot
+verify (a static import cycle between chunks, an import of a URL outside the release, a bare
+specifier) and says why.
+
+### A release
+
+```bash
+# Once: a key pair (keep the private key out of git; give it to CI as a secret).
+pnpm exec hot-update keygen --out ~/keys --key-id 2026-01
+
+# Each release, in CI: build the mini app, then build, sign and publish it on a channel.
+vite build
+HOT_UPDATE_PRIVATE_KEY="$(cat ~/keys/2026-01.private.pem)" HOT_UPDATE_KEY_ID=2026-01 \
+  pnpm exec hot-update build --dir dist --out release/news --version 1.5.0 --channel beta
+pnpm exec hot-update verify --out release/news --channel beta --public-key ~/keys/2026-01.public.json
+# Upload release/news/ to the CDN (keep the files already there).
+
+# Later: promote to production for 10% of devices, then everyone.
+pnpm exec hot-update publish --out release/news --channel production --version 1.5.0 --rollout 10
+pnpm exec hot-update publish --out release/news --channel production --version 1.5.0
+```
+
+The **built-in copy** is a release folder too, published on the channel `builtin` and shipped in
+the store package (for example in Vite's `public/builtin/news/`):
+
+```bash
+pnpm exec hot-update build --dir dist --out public/builtin/news --version 1.4.0 --channel builtin
+```
+
+## `createHotUpdate(options)`
+
+| Option            | Type                                  | What it does                                                                                                                                     |
+| ----------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app`             | `string`                              | The mini app's federation name, as registered in the host. Required.                                                                             |
+| `url`             | `string`                              | Its release folder on the CDN: `<url><channel>.json` and `<url>files/…`. Required.                                                               |
+| `builtin`         | `string`                              | Its built-in release folder in the store package (relative to the page or absolute): `<builtin>builtin.json` and `<builtin>files/…`. Required.   |
+| `publicKeys`      | `Record<string, PublicKeyJwk>`        | The keys releases may be signed with, by key id. Two during a [key rotation](#keys). Required.                                                   |
+| `shellVersion`    | `string`                              | This store package's version, compared with a release's `minShell` (semver). Required.                                                           |
+| `channel`         | `string`                              | The channel to follow. Default `"production"`.                                                                                                   |
+| `shared`          | record or `() => record`              | The shell's shared dependencies (`() => host.shared()`), for the compat check. Default: none (only `minShell` is checked).                       |
+| `deviceId`        | `string` or `() => string \| Promise` | The id staged rollouts hash. Default: a random id made once and stored.                                                                          |
+| `readyTimeout`    | `number`                              | Milliseconds a stored version has to call `markReady()`; if it does not, the next launch rolls back. Default `30000`; `0` turns the timer off.   |
+| `maxFailedStarts` | `number`                              | Launches in a row without `markReady()` after which a stored version is rolled back. Default `2`.                                                |
+| `checkOnStart`    | `boolean \| number`                   | Check for an update right after `start()` (`true`), that many milliseconds after it, or only when you call `check()` (`false`). Default `true`.  |
+| `crypto`          | `HotCrypto`                           | SHA-256 and signature checks. Default `webCrypto()` (the engine's `crypto.subtle`); `jsCrypto` from `@tv-stack/hot-update/js-crypto` without it. |
+| `store`           | `HotStore`                            | Where versions are kept. Default `indexedDbStore()` (database `tv-stack-hot-update`).                                                            |
+| `read`            | `(url) => Promise<Uint8Array>`        | Reads a URL. Default `readUrl`: `fetch` (`cache: "no-store"`), or `XMLHttpRequest` for `file:` URLs (packaged apps).                             |
+| `verifyOnLaunch`  | `boolean`                             | Hash every stored file again at each launch before it runs (catches a corrupted store). Default `true`.                                          |
+| `reload`          | `() => void`                          | How `applyNow()` restarts the app. Default `location.reload()`.                                                                                  |
+| `onStatus`        | `(status: HotUpdateStatus) => void`   | Called at every status change.                                                                                                                   |
+| `moduleEnv`       | `ModuleEnv`                           | How modules are made from verified bytes. Default `blob:` URLs and `import()`. For tests.                                                        |
+
+### The `HotUpdate` object
+
+| Member        | What it does                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin`      | The micro host plugin. Pass it in `plugins`.                                                                                                                 |
+| `start()`     | Chooses the version of this launch and starts the update check. Runs once (the plugin calls it at the mini app's first load); resolves with the `Launch`.    |
+| `check()`     | Fetches the channel's manifest, checks it, downloads a new version. Resolves with the resulting status. One check runs at a time.                            |
+| `markReady()` | The running version works: it becomes the last good version, its failed-start count is reset, and versions and files nothing points at any more are deleted. |
+| `applyNow()`  | When a downloaded version is waiting, reloads the app (it runs at once) and resolves `true`; else resolves `false`.                                          |
+| `status()`    | The current `HotUpdateStatus`.                                                                                                                               |
+| `launch()`    | What runs in this launch: `{ version, source: "builtin" \| "stored", rolledBack?: { from, to, reason }, applied? }`.                                         |
+
+### Statuses
+
+`onStatus` and `status()` give `{ state, ... }`:
+
+| `state`              | Meaning                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `idle`               | No check yet.                                                                                                 |
+| `checking`           | Fetching the channel's manifest.                                                                              |
+| `downloading`        | Fetching files: `version`, `done` and `total` bytes.                                                          |
+| `ready`              | `version` is stored and runs at the next launch (or at `applyNow()`).                                         |
+| `up-to-date`         | The channel's `version` runs already.                                                                         |
+| `needs-store-update` | The channel's `version` needs a newer shell (`reason.minShell`) or newer shared singletons (`reason.issues`). |
+| `not-in-rollout`     | The device is outside the release's rollout percent.                                                          |
+| `rejected`           | The channel's `version` failed to start on this device before: it is not taken again.                         |
+| `killed`             | The kill switch is on: the built-in version runs from the next launch.                                        |
+| `not-ready`          | The running stored `version` missed its `readyTimeout`: the next launch rolls back.                           |
+| `error`              | The check failed (`error` is a `HotUpdateError`); nothing changed.                                            |
+
+### Errors
+
+`HotUpdateError` has a `code`, the `app` and the `cause`:
+
+| Code              | When                                                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BAD_MANIFEST`    | The manifest is not JSON, has another `format`, misses a field, has an unsafe path, or is for another app or channel.                         |
+| `BAD_SIGNATURE`   | The signature does not match, or its key id is not in `publicKeys`.                                                                           |
+| `STALE`           | The manifest's `seq` is lower than one the device accepted on that channel (an old manifest served again).                                    |
+| `BAD_FILE`        | A file's size or SHA-256 differs from the manifest (on download, or at launch with `verifyOnLaunch`).                                         |
+| `DOWNLOAD_FAILED` | The manifest or a file did not load (offline, HTTP error, CORS).                                                                              |
+| `NO_CRYPTO`       | No `crypto.subtle` and no `crypto` option. Updates are off; the built-in copy runs without checks.                                            |
+| `STORE_FAILED`    | IndexedDB failed (missing, full, broken). Updates are off; the built-in copy runs.                                                            |
+| `LOAD_FAILED`     | A stored version could not be made into modules (a file missing from the store). It is marked bad; the built-in copy runs in the same launch. |
+| `UNVERIFIED_LOAD` | The federation runtime asked for a file of the release by URL (a classic script or a link) instead of the verified modules.                   |
+
+When the mini app itself fails to load, the host's usual `MicroError` handling applies
+(`LOAD_FAILED`, the fallbacks of `@tv-stack/micro`).
+
+## Choosing the version at launch
+
+At each launch, before the mini app loads (`decideLaunch`, exported and pure):
+
+1. **Kill switch on** (seen in the last manifest): the built-in version.
+2. **A pending version** (downloaded in an earlier launch) becomes the active one, with 0 failed
+   starts.
+3. **The active version failed**: it missed its `readyTimeout` in the last launch, or was launched
+   `maxFailedStarts` times (2) in a row without `markReady()` (the app crashed, hung or was
+   closed before it worked). It is marked bad, and the last good version runs if it is still
+   stored, else the built-in one.
+4. The launch of a stored version is counted until `markReady()`.
+
+At load, the stored version's manifest signature and every file's SHA-256 are checked again; if
+that fails (a corrupted store), the version is marked bad and the built-in copy runs in the same
+launch.
+
+A version marked bad is never activated or downloaded again on that device. Publish a fixed
+build under a new version.
+
+## Channels, rollout and kill switch
+
+Each channel is one signed file, `<url><channel>.json`. Its payload is the release plus:
+
+| Field        | Meaning                                                                                                                                             |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `channel`    | The channel it is for. A device refuses a manifest of another channel (it cannot be copied from `beta.json` to `production.json`).                  |
+| `seq`        | Grows with each publish (the CLI uses the time in ms). A device refuses one lower than it saw: an old signed manifest cannot be replayed.           |
+| `rollout`    | Percent of devices (0 to 100, two decimals). A device's bucket is a hash of its id, the app and the version: raising the percent only adds devices. |
+| `killSwitch` | `true`: devices stop updating and run the built-in version from their next launch, until a manifest without it is published.                        |
+
+A device follows one channel (`channel` option): let your app pick it (a settings screen, a
+list of beta device ids). Pointing a channel at the built-in version's number sends devices back to
+the built-in copy without the kill switch.
+
+## Compat: what needs a store update
+
+Before downloading, a release is checked against the shell:
+
+- `minShell` (the CLI's `--min-shell`): the shell's `shellVersion` must be at least this.
+- `shared`: the shared dependencies the mini app was built against (from its `mf-manifest.json`),
+  checked with the rules of `@tv-stack/micro` (`checkShared`): a singleton the shell provides must
+  be in the mini app's `requiredVersion`.
+
+When either fails, the status is `needs-store-update` with the reason, nothing is downloaded,
+and the current version stays. The micro host's own compat check still runs at load.
+
+## How every chunk is verified
+
+A Vite build of a mini app is many ES modules: the remote entry imports chunks, which import more
+chunks, statically and with `import()`. The federation runtime has hooks for the manifest
+(`fetch`) and the remote entry (`loadEntry`), and `createScript`/`createLink` for classic scripts
+and links. But the browser imports the remote entry's chunks itself: **no federation hook sees
+them**. A plugin that only checked the entry would let every other chunk load unverified from the
+network. (Import maps or a service worker could redirect them, but import maps need Chromium 89
+and service workers are not an option on these TVs: see [Storage](#storage).)
+
+So hot-update does not let the browser fetch any file of the release:
+
+1. **At build time** the CLI parses every JavaScript file (with acorn, not a text scan) and every
+   CSS file, and records where each one points at another file of the release: static imports,
+   `import("…")` with a constant specifier, `new URL("…", import.meta.url)`, other uses of
+   `import.meta`, CSS `url()`. These **links** (kind, offsets, target) are part of the signed
+   manifest. It refuses a release it cannot load this way (see below).
+2. **At launch** hot-update has the bytes of every file, each checked against its SHA-256 in the
+   signed manifest. It makes a `blob:` URL for each file, leaves first: each link is replaced in
+   the text before the `blob:` URL is made: a static import gets the target's `blob:` URL, a
+   dynamic import or `new URL(…, import.meta.url)` gets a call that looks the target's `blob:` URL
+   up when it runs, a CSS `url()` gets the image's or font's `blob:` URL.
+3. **The federation runtime** gets the mini app's `mf-manifest.json` from the plugin's `fetch`
+   hook (from the verified bytes, with its `publicPath` set to a virtual URL on the `.invalid`
+   domain), and the remote entry from the plugin's `loadEntry` hook: `import()` of its `blob:`
+   URL. Every module it reaches is another verified `blob:`.
+4. **Fail closed.** A URL the CLI could not rewrite resolves against the virtual `.invalid` base
+   (or against a `blob:` URL, which cannot be a base): it fails to load instead of fetching an
+   unverified copy. `createScript` and `createLink` refuse a URL of the release
+   (`UNVERIFIED_LOAD`).
+
+What each hook covers:
+
+| What is loaded                           | Through                              | Verified by                                          |
+| ---------------------------------------- | ------------------------------------ | ---------------------------------------------------- |
+| the mini app's `mf-manifest.json`        | federation `fetch` hook              | served from the verified bytes                       |
+| `remoteEntry.js`                         | federation `loadEntry` hook          | `import()` of its verified `blob:`                   |
+| chunks imported by other chunks          | no hook: the browser's module loader | rewritten to verified `blob:` URLs (links)           |
+| CSS of an expose, assets by `new URL(…)` | no hook                              | rewritten (links)                                    |
+| a classic-script entry, preloads by URL  | `createScript`, `createLink`         | refused (`UNVERIFIED_LOAD`): ES module releases only |
+
+What a release must be (the CLI checks all of it):
+
+- An ES module remote entry (`remoteEntry.type: "module"`, the preset's default).
+- **No static import cycle between chunks**: a module's `blob:` URL is made after the URLs of
+  what it imports. Rolldown rarely makes one; if the CLI reports one, change the chunking
+  (`build.rollupOptions.output.manualChunks` or `advancedChunks`). Dynamic imports may form
+  cycles.
+- No static or constant dynamic import of a URL outside the release, and no bare specifier.
+- `base: "./"`, `build.modulePreload: false`, `build.cssCodeSplit: false` (see above). With an
+  absolute `base` the CLI warns: imports under it are rewritten, but preload URLs Vite computes at
+  run time would point at the network.
+
+An `import()` with a computed specifier is left as it is (the federation runtime has some, for
+other remotes); it cannot reach a file of the release unverified, for the reason in step 4. The CLI
+lists them as warnings.
+
+## Signatures and hashes
+
+- Releases are signed with **ECDSA P-256 / SHA-256**: the signature is `r` and `s` (64 bytes,
+  base64url) over the UTF-8 bytes of the payload string.
+- In the app, `webCrypto()` uses `crypto.subtle`. Chromium has it only in **secure contexts**:
+  `https:`, `localhost`, and `file:` pages. Older engines, or pages served over plain `http:`
+  from a LAN, may not have it: pass `crypto: jsCrypto` from `@tv-stack/hot-update/js-crypto`
+  (SHA-256 and P-256 verification in JavaScript, about 1.9 KB; it needs `BigInt`, which Chromium
+  67 and newer have). `webCrypto() || jsCrypto` takes the engine's when there is one.
+- Without any crypto, the built-in copy still runs (it comes with the store package), unchecked,
+  and updates are off (`NO_CRYPTO`).
+- Every file's SHA-256 and size are checked when it is downloaded and, by default, at each launch.
+
+## Keys
+
+```bash
+pnpm exec hot-update keygen --out ~/keys --key-id 2026-01
+# ~/keys/2026-01.private.pem   (mode 600: the signing key)
+# ~/keys/2026-01.public.json   ({ keyId, jwk }: put the jwk in publicKeys)
+```
+
+- **Never commit the private key.** Keep it in your CI's secret store and pass it as
+  `HOT_UPDATE_PRIVATE_KEY` (the PEM text, or its base64), or as a file (`--key-file`,
+  `HOT_UPDATE_PRIVATE_KEY_FILE`) that the job writes and deletes. The key id comes from
+  `--key-id` or `HOT_UPDATE_KEY_ID`.
+- The public key goes in the shell's code (`publicKeys`), so it ships with the store package.
+
+**Rotation** (yearly, or when someone with access leaves):
+
+1. `hot-update keygen --key-id 2027-01`.
+2. Ship a store update whose `publicKeys` has both `2026-01` and `2027-01`.
+3. Once most devices run it, sign new releases with `2027-01`. Devices on older shells keep the
+   versions they have (they refuse the new key's manifests with `BAD_SIGNATURE`).
+4. In a later store update, remove `2026-01`.
+
+**If a private key leaks**: ship a store update without it as fast as the store allows, and
+until then keep the channels signed with the old key pointing at known good versions (a leaked
+key can sign anything those devices accept). Shells that trust only new keys are safe.
+
+## The CLI
+
+```text
+hot-update keygen  --out <dir> [--key-id <id>]
+hot-update build   --dir <built mini app> --out <release folder> --version <v>
+                   [--channel <name>] [--rollout <0-100>] [--kill-switch] [--min-shell <v>]
+                   [--app <name>] [--key-id <id>] [--key-file <file>]
+hot-update publish --out <release folder> --channel <name> --version <v>
+                   [--rollout <0-100>] [--kill-switch] [--key-id <id>] [--key-file <file>]
+hot-update verify  --out <release folder> --channel <name> --public-key <file>
+hot-update csp     --cdn <origin> [--html <built index.html>]
+```
+
+The release folder (upload it as it is; keep old `files/`, devices may still need them):
+
+```text
+<out>/files/<sha256>.<ext>      every file by content: cache forever (immutable)
+<out>/versions/<version>.json   each built version, unsigned (publish signs it for a channel)
+<out>/<channel>.json            the signed channel manifests: short cache (no-cache)
+```
+
+Serve it with **CORS** (`Access-Control-Allow-Origin`) for the shell's origin (`file://` and
+packaged apps send `Origin: null`; `*` is simplest, the files are public). The same functions
+are in `@tv-stack/hot-update/node` for your own scripts: `buildRelease`, `publishChannel`,
+`signPayload`, `generateKeys`, `writeKeys`, `loadPrivateKey`, `findLinks`,
+`contentSecurityPolicy`, `main`.
+
+## Storage
+
+Versions are kept in **IndexedDB** (one database, `tv-stack-hot-update`; files by SHA-256, so
+versions share their common files). Not in Cache Storage or a service worker:
+
+- webOS clears Cache Storage and service worker registrations when an app is closed; IndexedDB
+  stays.
+- Packaged Tizen apps run from `file:` URLs, where service workers cannot be registered.
+
+After `markReady()` and after each download, versions that are not active, pending or last good
+are deleted, then files no stored version uses. A TV usually has some tens of MB for an app's
+storage; keep releases small (a mini app is often a few hundred KB).
+
+## Platforms
+
+The store package must ship with settings that let it reach the CDN and run `blob:` modules. They
+cannot be changed by a hot update. Templates are in this package's `templates/` folder.
+
+`hot-update csp --cdn https://cdn.example.com --html dist/index.html` prints the policy, with a
+hash for each inline script of the shell's page (the legacy polyfills of `@tv-stack/micro/vite`):
+
+```text
+default-src 'self'; script-src 'self' blob: 'sha256-…'; style-src 'self' 'unsafe-inline' blob:;
+img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob:;
+connect-src 'self' https://cdn.example.com
+```
+
+### Samsung Tizen
+
+`templates/tizen/config.xml`: the `http://tizen.org/privilege/internet` privilege, `<access
+origin="https://cdn.example.com">` for the CDN, and the policy above in
+`<tizen:content-security-policy>`. The shell and the built-in copy are read from the package
+over `file:` (hot-update reads `file:` URLs with `XMLHttpRequest`).
+
+### LG webOS
+
+`templates/webos/appinfo.json` (a `"type": "web"` app) and `templates/webos/csp-meta.html`: webOS
+has no CSP setting in `appinfo.json`, so the policy is a `<meta http-equiv>` tag first in the
+shell's `index.html`.
+
+### Android TV (WebView)
+
+`templates/android/HotUpdateWebView.kt`: serve the shell from the APK's assets with
+`WebViewAssetLoader` (`https://appassets.androidplatform.net`: a secure context, so
+`crypto.subtle` works), JavaScript and DOM storage on, file access off, mixed content never.
+`templates/android/network_security_config.xml`: HTTPS only to the CDN. Add the `INTERNET`
+permission. The CSP is the same `<meta>` tag in the shell's `index.html`.
+
+### Store policies
+
+Check the current rules of each store before you rely on hot updates; these are the points that
+matter, as their policies read at the time of writing:
+
+- **Samsung (Tizen)** generally does not accept **hosted apps** (apps that download their code at
+  runtime) in its store, except in special cases agreed with the **Samsung Content Manager** for
+  your account. Tizen device APIs are not available to hosted apps. Talk to Samsung before you
+  plan on hot updates for a Tizen app; the built-in copy keeps the app working when they are off.
+- **LG (webOS)** has an official **hosted web app** type, where the app's web content comes from
+  a server; packaged apps with downloaded code fall under its review rules too.
+- **Google Play (Android TV)** allows an app to download **JavaScript that runs in a WebView**;
+  it does not allow downloading **native code** (dex, `.so`) or updating the APK itself outside
+  Play. hot-update only ever runs JavaScript, CSS and assets in the WebView.
+
+## Old TV engines
+
+The target is Chromium 68 and newer, like `@tv-stack/micro`:
+
+- The package ships syntax Chromium 68 runs and calls no built-in newer than it (`pnpm legacy`).
+- `blob:` module scripts, `import()` of a `blob:` URL, IndexedDB `getAllKeys`, `TextDecoder` and
+  WebCrypto ECDSA are in Chromium 68. `jsCrypto` needs `BigInt` (Chromium 67).
+
+What is tested in this repository's CI: unit tests (Vitest, fake IndexedDB) for manifest
+verification, signatures (WebCrypto and the JavaScript fallback against Node's signatures),
+version selection, rollout, rollback, compat refusal, the CLI and the link rewriting; and the
+example in headless Chrome (current version): built-in copy, download, restart on the stored
+version from `blob:` modules with no file fetched, offline start, tampered manifest and file
+refused, rollback of a version that never calls `markReady()`, "needs store update", kill switch,
+the JavaScript crypto, and both versions under the CSP of `hot-update csp`.
+
+What only a real device can confirm: `blob:` module loading and `import()` of `blob:` URLs on
+each platform's engine, `crypto.subtle` in `file:` pages (Tizen) and in webOS apps, IndexedDB
+persistence across app closes and its quota, `XMLHttpRequest` of the built-in copy from the
+package, the `config.xml`/`appinfo.json`/WebView settings above, and the time to hash and verify
+a release on a slow TV.
+
+## Limits
+
+- **Mini apps only.** The shell (host page, federation runtime, shared singletons) is updated by
+  the store; so are the app's config, CSP and permissions.
+- **ES module releases only**, built with `base: "./"`, no module preload and one CSS file; no
+  static import cycle between chunks (the CLI checks).
+- **Memory**: each launch keeps the release's files as `blob:` URLs for the page's life, and
+  hashes them all before they run (`verifyOnLaunch`).
+- **One version per launch**: a new version runs after a reload (`applyNow()` or the next
+  launch), never next to the old one.
+- **The built-in version is trusted**: it comes with the store package. It is still checked
+  against its signed manifest when crypto is there.
+- **Device-side clocks are not used**: rollout and replay protection rely on hashes and `seq`, not
+  the TV's time.

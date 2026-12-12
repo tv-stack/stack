@@ -20,8 +20,8 @@ import { parse } from "acorn";
 import { simple } from "acorn-walk";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-// Modules that run in Node only (the Vite preset).
-const NODE_ONLY = /\/packages\/[^/]+\/dist\/vite\.js$/;
+// Modules that run in Node only (the Vite preset, the hot-update CLI and release tooling).
+const NODE_ONLY = /\/packages\/[^/]+\/dist\/(vite\.js|node\.js|node\/)/;
 // Built-ins newer than Chromium 68, with the version that added them.
 const APIS = [
   [/\.matchAll\(/, "String.prototype.matchAll (Chromium 73)"],

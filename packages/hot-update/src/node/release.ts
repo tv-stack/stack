@@ -1,0 +1,361 @@
+import { createHash, createPrivateKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import type { RemoteShared } from "@tv-stack/micro";
+import { loadOrder } from "../loader";
+import { storedName } from "../manifest";
+import {
+  MANIFEST_FORMAT,
+  type ChannelRelease,
+  type PublicKeyJwk,
+  type Release,
+  type ReleaseFile,
+  type SignedManifest,
+} from "../types";
+import { findLinks } from "./links";
+
+/** Files of a built mini app that are not part of a release: its own page, build stats, source maps. */
+export const SKIPPED = [/^index\.html$/, /^mf-stats\.json$/, /^\.vite\//, /\.map$/, /(^|\/)\./];
+
+const TYPES: Record<string, string> = {
+  js: "text/javascript",
+  mjs: "text/javascript",
+  css: "text/css",
+  json: "application/json",
+  html: "text/html",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  mp3: "audio/mpeg",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  txt: "text/plain",
+  wasm: "application/wasm",
+};
+
+/** The MIME type of a path, by its extension. */
+export function mimeType(path: string): string {
+  const m = /\.([A-Za-z0-9]+)$/.exec(path);
+  return (m && TYPES[m[1].toLowerCase()]) || "application/octet-stream";
+}
+
+/** Options of {@link buildRelease}. */
+export interface BuildReleaseOptions {
+  /** The built mini app (Vite's `dist`, with `mf-manifest.json`). */
+  dir: string;
+  /** The release folder to write into (kept between builds: files already there are not written again). */
+  out: string;
+  /** The release's version. */
+  version: string;
+  /** The mini app's name. Default: `name` of its `mf-manifest.json` (they must match when both are given). */
+  app?: string;
+  /** The lowest shell version that can run it. */
+  minShell?: string;
+  /** Also publish it on this channel (see {@link publishChannel}). */
+  channel?: string;
+  /** Rollout percent when publishing. Default `100`. */
+  rollout?: number;
+  /** The kill switch when publishing. Default `false`. */
+  killSwitch?: boolean;
+  /** The private key to sign with (when publishing). */
+  privateKey?: KeyObject | string;
+  /** The id of that key, as the apps know it. */
+  keyId?: string;
+}
+
+/** What {@link buildRelease} made. */
+export interface BuiltRelease {
+  release: Release;
+  /** Files written to `files/` (the others were there already). */
+  written: string[];
+  /** Notes that did not stop the build. */
+  warnings: string[];
+  /** The signed channel manifest, when a channel was given. */
+  signed?: SignedManifest;
+}
+
+/**
+ * Builds a release from a built mini app: hashes every file, finds the links of its JavaScript
+ * and CSS, checks that it can be loaded from verified files (ES module remote, no static import
+ * cycle, no import outside the release), and writes the release folder:
+ *
+ * ```text
+ * <out>/files/<sha256>.<ext>     every file, by content (upload once, cache forever)
+ * <out>/versions/<version>.json  the release (unsigned; `publishChannel` signs it for a channel)
+ * <out>/<channel>.json           the signed channel manifest, when `channel` is given
+ * ```
+ *
+ * Throws with every problem found when the release is not safe to load.
+ */
+export function buildRelease(options: BuildReleaseOptions): BuiltRelease {
+  const dir = options.dir;
+  const manifestPath = join(dir, "mf-manifest.json");
+  if (!existsSync(manifestPath)) {
+    throw new Error(`${dir} has no mf-manifest.json: build the mini app with microFederation (manifest: true) first.`);
+  }
+  const mf = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const app = options.app || mf.name;
+  if (options.app && mf.name && options.app !== mf.name) {
+    throw new Error(`--app is "${options.app}" but the mini app in ${dir} is named "${mf.name}".`);
+  }
+  const remote = (mf.metaData && mf.metaData.remoteEntry) || {};
+  if (remote.type !== "module") {
+    throw new Error(
+      `The remote entry of "${app}" is of type ${JSON.stringify(remote.type)}: hot-update loads ES module ` +
+        `remote entries only (the default of the Vite build).`,
+    );
+  }
+  const remoteEntry = [remote.path, remote.name]
+    .filter(Boolean)
+    .join("/")
+    .replace(/^\.?\//, "");
+  const publicPath: string | undefined =
+    mf.metaData && /^[a-z][a-z0-9+.-]*:\/\//i.test(mf.metaData.publicPath || "") ? mf.metaData.publicPath : undefined;
+
+  const paths = listFiles(dir).filter((p) => !SKIPPED.some((re) => re.test(p)));
+  const pathSet = new Set(paths);
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (publicPath) {
+    warnings.push(
+      `"${app}" was built with the absolute base ${publicPath}. Imports under it are rewritten, but ` +
+        `preloads Vite computes at runtime would go there; build releases with base "./", ` +
+        `build.modulePreload false and build.cssCodeSplit false.`,
+    );
+  }
+  const files: ReleaseFile[] = [];
+  const data: Record<string, Buffer> = {};
+  for (const path of paths) {
+    const bytes = readFileSync(join(dir, path));
+    data[path] = bytes;
+    const file: ReleaseFile = {
+      path,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      size: bytes.length,
+      type: mimeType(path),
+    };
+    if (/\.(m?js|css)$/i.test(path)) {
+      const found = findLinks(path, bytes.toString("utf8"), { paths: pathSet, publicPath });
+      errors.push(...found.errors);
+      warnings.push(...found.warnings);
+      if (found.links.length) file.links = found.links;
+    }
+    files.push(file);
+  }
+  if (!pathSet.has(remoteEntry)) errors.push(`the remote entry "${remoteEntry}" is not in ${dir}`);
+  try {
+    loadOrder(files);
+  } catch (error) {
+    errors.push(
+      `${(error as Error).message}. Modules made from verified bytes cannot import each other in a ` +
+        `cycle; change the chunking (build.rollupOptions.output.manualChunks / advancedChunks) to break it.`,
+    );
+  }
+  if (errors.length) throw new Error(`The release of "${app}" cannot be verified:\n  ${errors.join("\n  ")}`);
+
+  const shared: RemoteShared[] = (mf.shared || []).map((s: RemoteShared & { version?: string }) => ({
+    name: s.name,
+    requiredVersion: s.requiredVersion,
+    singleton: s.singleton,
+  }));
+  const release: Release = {
+    app,
+    version: options.version,
+    builtAt: new Date().toISOString(),
+    entry: "mf-manifest.json",
+    remoteEntry,
+    ...(options.minShell ? { minShell: options.minShell } : {}),
+    shared,
+    files,
+  };
+  mkdirSync(join(options.out, "files"), { recursive: true });
+  mkdirSync(join(options.out, "versions"), { recursive: true });
+  const written: string[] = [];
+  for (const f of files) {
+    const target = join(options.out, "files", storedName(f));
+    if (existsSync(target)) continue;
+    writeFileSync(target, data[f.path]);
+    written.push(storedName(f));
+  }
+  writeFileSync(
+    join(options.out, "versions", `${safe(options.version)}.json`),
+    JSON.stringify(release, null, 2) + "\n",
+  );
+  const out: BuiltRelease = { release, written, warnings };
+  if (options.channel) {
+    out.signed = publishChannel({
+      out: options.out,
+      channel: options.channel,
+      version: options.version,
+      rollout: options.rollout,
+      killSwitch: options.killSwitch,
+      privateKey: need(options.privateKey),
+      keyId: options.keyId,
+    });
+  }
+  return out;
+}
+
+/** Options of {@link publishChannel}. */
+export interface PublishChannelOptions {
+  /** The release folder. */
+  out: string;
+  /** The channel to publish on (`production`, `beta`; `builtin` for the copy in the store package). */
+  channel: string;
+  /** A version built into this folder (`versions/<version>.json`). */
+  version: string;
+  /** Percent of devices that take it. Default `100`. */
+  rollout?: number;
+  /** The kill switch. Default `false`. */
+  killSwitch?: boolean;
+  /** The private key to sign with. */
+  privateKey: KeyObject | string;
+  /** The id of that key, as the apps know it. Default `"default"`. */
+  keyId?: string;
+}
+
+/**
+ * Signs a built version for a channel and writes `<out>/<channel>.json`. Use it to promote a
+ * version (beta to production), change its rollout percent, or turn the kill switch on or off,
+ * without building again. Its `seq` is the time in milliseconds, and always above the channel's
+ * previous one.
+ */
+export function publishChannel(options: PublishChannelOptions): SignedManifest {
+  const versionFile = join(options.out, "versions", `${safe(options.version)}.json`);
+  if (!existsSync(versionFile)) throw new Error(`Version ${options.version} is not built in ${options.out}.`);
+  const release: Release = JSON.parse(readFileSync(versionFile, "utf8"));
+  const rollout = options.rollout === undefined ? 100 : options.rollout;
+  if (!(rollout >= 0 && rollout <= 100)) throw new Error(`The rollout must be 0 to 100 (got ${options.rollout}).`);
+  const channelFile = join(options.out, `${safe(options.channel)}.json`);
+  let seq = Date.now();
+  if (existsSync(channelFile)) {
+    try {
+      const previous = JSON.parse(JSON.parse(readFileSync(channelFile, "utf8")).payload) as ChannelRelease;
+      if (previous.seq >= seq) seq = previous.seq + 1;
+    } catch {}
+  }
+  const payload: ChannelRelease = {
+    ...release,
+    channel: options.channel,
+    seq,
+    rollout: Math.round(rollout * 100) / 100,
+    killSwitch: !!options.killSwitch,
+  };
+  const signed = signPayload(JSON.stringify(payload), options.privateKey, options.keyId || "default");
+  writeFileSync(channelFile, JSON.stringify(signed, null, 2) + "\n");
+  return signed;
+}
+
+/** Signs a payload (a JSON string) into a {@link SignedManifest}: ECDSA P-256 / SHA-256, `r` and `s` in base64url. */
+export function signPayload(payload: string, privateKey: KeyObject | string, keyId: string): SignedManifest {
+  const key = typeof privateKey === "string" ? createPrivateKey(privateKey) : privateKey;
+  if (
+    key.asymmetricKeyType !== "ec" ||
+    (key.asymmetricKeyDetails && key.asymmetricKeyDetails.namedCurve !== "prime256v1")
+  ) {
+    throw new Error("The private key is not an ECDSA P-256 key: make one with `hot-update keygen`.");
+  }
+  const signature = sign("sha256", Buffer.from(payload, "utf8"), { key, dsaEncoding: "ieee-p1363" });
+  return { format: MANIFEST_FORMAT, keyId, signature: signature.toString("base64url"), payload };
+}
+
+/** A new ECDSA P-256 key pair: the private key as PKCS#8 PEM (keep it secret), the public one as a JWK (ship it in the app). */
+export function generateKeys(): { privateKey: string; publicKey: PublicKeyJwk } {
+  const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = pair.publicKey.export({ format: "jwk" }) as { x: string; y: string };
+  return {
+    privateKey: pair.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    publicKey: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y },
+  };
+}
+
+/**
+ * Writes a new key pair into `dir`: `<keyId>.private.pem` (file mode 600) and
+ * `<keyId>.public.json` (`{ keyId, jwk }`). Refuses to overwrite a private key.
+ */
+export function writeKeys(
+  dir: string,
+  keyId: string,
+): { privateFile: string; publicFile: string; publicKey: PublicKeyJwk } {
+  const privateFile = join(dir, `${safe(keyId)}.private.pem`);
+  const publicFile = join(dir, `${safe(keyId)}.public.json`);
+  if (existsSync(privateFile)) throw new Error(`${privateFile} exists: pick another --key-id, or move it away first.`);
+  mkdirSync(dir, { recursive: true });
+  const { privateKey, publicKey } = generateKeys();
+  writeFileSync(privateFile, privateKey, { mode: 0o600 });
+  chmodSync(privateFile, 0o600);
+  writeFileSync(publicFile, JSON.stringify({ keyId, jwk: publicKey }, null, 2) + "\n");
+  return { privateFile, publicFile, publicKey };
+}
+
+/**
+ * The private key to sign with: the PEM in the environment variable `HOT_UPDATE_PRIVATE_KEY`, else
+ * the file `file` (or the one named by `HOT_UPDATE_PRIVATE_KEY_FILE`). Never commit either.
+ */
+export function loadPrivateKey(file?: string, env: NodeJS.ProcessEnv = process.env): KeyObject {
+  const pem = env.HOT_UPDATE_PRIVATE_KEY;
+  if (pem) return createPrivateKey(pem.indexOf("-----BEGIN") >= 0 ? pem : Buffer.from(pem, "base64").toString());
+  const path = file || env.HOT_UPDATE_PRIVATE_KEY_FILE;
+  if (!path) {
+    throw new Error(
+      "No private key: set HOT_UPDATE_PRIVATE_KEY (PEM), or pass --key-file (or HOT_UPDATE_PRIVATE_KEY_FILE).",
+    );
+  }
+  return createPrivateKey(readFileSync(path, "utf8"));
+}
+
+/**
+ * The Content-Security-Policy a shell with hot updates needs: `connect-src` the CDN (manifests
+ * and files are fetched), `blob:` for scripts, styles, images, fonts and media (verified files
+ * run from `blob:` URLs), and the hash of each inline script of the shell's built `index.html`
+ * (the legacy polyfills of @tv-stack/micro/vite). `cdn` is an origin (`https://cdn.example.com`).
+ */
+export function contentSecurityPolicy(cdn: string, html?: string): string {
+  const origin = new URL(cdn).origin;
+  const hashes: string[] = [];
+  const inline = /<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while (html && (m = inline.exec(html))) {
+    if (m[1].trim()) hashes.push(`'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
+  }
+  return [
+    "default-src 'self'",
+    ["script-src 'self' blob:", ...hashes].join(" "),
+    "style-src 'self' 'unsafe-inline' blob:",
+    "img-src 'self' blob: data:",
+    "font-src 'self' blob: data:",
+    "media-src 'self' blob:",
+    `connect-src 'self' ${origin}`,
+  ].join("; ");
+}
+
+function need(key: KeyObject | string | undefined): KeyObject | string {
+  if (!key) throw new Error("A channel was given but no private key to sign it with.");
+  return key;
+}
+
+function safe(name: string): string {
+  if (!/^[A-Za-z0-9._+-]+$/.test(name) || name === "." || name === "..") {
+    throw new Error(`"${name}" cannot be used in a file name (letters, digits, . _ + - only).`);
+  }
+  return name;
+}
+
+function listFiles(dir: string, root = dir): string[] {
+  let out: string[] = [];
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out = out.concat(listFiles(path, root));
+    else out.push(relative(root, path).split(sep).join("/"));
+  }
+  return out;
+}

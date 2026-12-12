@@ -3,6 +3,10 @@
     "min": 4336,
     "gzip": 1953
   },
+  "plain-hot-update": {
+    "min": 22234,
+    "gzip": 8345
+  },
   "plain-remote": {
     "min": 126,
     "gzip": 126
