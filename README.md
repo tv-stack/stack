@@ -1,16 +1,18 @@
 # tv-stack
 
 Shared packages for TV apps (webOS, Tizen and other TV web engines, Chromium 68 and newer), in
-one pnpm workspace. Published under the `@tv-stack` scope, and under `@js-stack`
-for packages usable in any JavaScript project.
+one pnpm workspace. Published under the `@tv-stack` scope, and under `@js-stack` for the packages
+that work in any JavaScript project (browsers, Node, Deno, Bun, workers), not only on TVs.
 
-Docs: https://tv-stack.github.io/micro/ and https://tv-stack.github.io/hot-update/ (English), and
-https://tv-stack.github.io/vi/micro/ and https://tv-stack.github.io/vi/hot-update/ (Vietnamese).
+Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/ and
+https://tv-stack.github.io/api/ (English), and https://tv-stack.github.io/vi/micro/,
+https://tv-stack.github.io/vi/hot-update/ and https://tv-stack.github.io/vi/api/ (Vietnamese).
 
 | Package                                                 | What it is                                                                                                                                                                                                                                          |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`@js-stack/micro`](packages/micro/README.md)           | Mini apps on Module Federation: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.                     |
 | [`@tv-stack/hot-update`](packages/hot-update/README.md) | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases. |
+| [`@js-stack/api`](packages/api/README.md)               | A small HTTP client on `fetch` for any JavaScript project: one config object per request, timeouts, cancellation, one error type; opt-in auth with one shared token refresh (`./auth`) and Solid hooks on `@tanstack/solid-query` (`./solid`).      |
 
 ## Try the example
 

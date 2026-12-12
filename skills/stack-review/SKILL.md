@@ -39,7 +39,8 @@ Present the review in this order:
 
 - [ ] Federation hooks are passed through as they are; host hooks have names the runtime does not
       use.
-- [ ] Errors are the package's error class (`MicroError`, `HotUpdateError`) with the right `code`;
+- [ ] Errors are the package's error class (`MicroError`, `HotUpdateError`; `ApiError` with its
+      `kind`) with the right `code`;
       the fallback order (plugins, app, host) holds.
 - [ ] Nothing is fetched or run for a mini app the compat check refuses.
 

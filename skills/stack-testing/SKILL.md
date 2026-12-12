@@ -12,7 +12,8 @@ pnpm typecheck                                       # types, tests included
 pnpm build && pnpm example:check                     # the built example in headless Chrome
 ```
 
-`vitest.config.js` maps `@tv-stack/<pkg>`, `@js-stack/<pkg>` and their `/<sub>` paths to `src`, and uses Solid's
+`vitest.config.js` maps `@tv-stack/<pkg>` and `@tv-stack/<pkg>/<sub>` (and the same names under
+`@js-stack`) to `src`, and uses Solid's
 client build (`browser` condition), so tests need no build.
 
 ## Unit tests of @js-stack/micro
@@ -66,6 +67,25 @@ The runtime logs its own warnings to stderr in failing-load tests; that is expec
 What each change needs: launch choice and rollback in `select.test.ts` (pure) and a flow in
 `hot-update.test.ts`; manifest rules in `manifest.test.ts`; crypto in `crypto.test.ts` (against
 Node's signatures); link kinds, the CLI and `buildRelease` in `release.test.ts`.
+
+## Unit tests of @js-stack/api
+
+`packages/api/test/fake-fetch.ts`: `fakeFetch(route)` returns `{ fetch, requests }`. `route(req)`
+answers a `Response`, a promise of one, or `"hang"` (no answer until the request's signal
+aborts, which rejects with an `AbortError` as the real `fetch` does). `json(value, status)` makes a
+JSON response. Pass the fake as the `fetch` option; nothing touches the network.
+
+- `fetch-api.test.ts`: URLs, bodies, response types, each `ApiError` kind and its message.
+  Timeouts use `vi.useFakeTimers()` and `vi.advanceTimersByTimeAsync`; end with
+  `expect(vi.getTimerCount()).toBe(0)` to prove the timer was cleared.
+- `auth.test.ts`: `setup()` is a server whose valid token changes with `expire()` and whose
+  `/refresh` answers after `release()`, so requests can be sent while a refresh is in flight.
+  Count `refreshToken` and `onAuthError` calls and the headers each request was sent with.
+- `solid.test.ts`: hooks run in `createRoot` with a `QueryClient` (retries off) passed as
+  `queryClient`, no provider. Change a signal, `flush()`, then `vi.waitFor` the data. Dispose the
+  roots after each test.
+- `node.test.ts`: the root entry and auth on Node's own `fetch` against a `node:http` server on
+  a random port, with no fake.
 
 ## The example check
 

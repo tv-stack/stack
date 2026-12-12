@@ -7,13 +7,15 @@ Keep project rules here; `CLAUDE.md` imports this file.
 
 tv-stack is a pnpm monorepo of shared packages for TV apps: web apps that run on the engines of
 webOS and Tizen TVs (Chromium 68 and newer) and similar devices, usually written with Solid 2
-(`solid-js` ^2.0.5). Packages are published under the `@tv-stack` scope, and those usable in any JavaScript
-project under `@js-stack` (not published yet: do not publish to npm from an agent).
+(`solid-js` ^2.0.5). Packages are published under the `@tv-stack` scope; a package that works in
+any JavaScript project (browsers, Node 18+, Deno, Bun, workers; no framework in its root entry) is
+published under `@js-stack` instead (not published yet: do not publish to npm from an agent).
 
 | Package                | Folder                | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@js-stack/micro`      | `packages/micro`      | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only). Docs: `packages/micro/README.md`.                                                                                                                                                                                                                                                                                                                                           |
 | `@tv-stack/hot-update` | `packages/hot-update` | Updates of mini apps without a store release, as a micro host plugin. Root: `createHotUpdate` (`src/hot-update.ts`: launch choice, check, download, `markReady`, the plugin), `decideLaunch`/`needsStoreUpdate` (`src/select.ts`), the signed manifest (`src/manifest.ts`, `src/types.ts`), rollout (`src/rollout.ts`), IndexedDB (`src/store.ts`), `blob:` modules from verified bytes (`src/loader.ts`), WebCrypto (`src/crypto.ts`), errors (`src/errors.ts`). Opt-in subpaths: `./js-crypto` (SHA-256 and P-256 in JavaScript), `./node` (release tooling and the CLI, Node only: `src/node/*`). Bin: `bin/hot-update.js`. Platform templates: `templates/`. Docs: `packages/hot-update/README.md`. |
+| `@js-stack/api`        | `packages/api`        | An HTTP client on `fetch` for any JavaScript project, with no dependencies. Root: `fetchApi`, `createApiClient`, `buildUrl` (`src/fetch-api.ts`: config, timeout, signal, reading the body), `ApiError`/`isApiError` (`src/errors.ts`), types (`src/types.ts`, incl. `ApiAuth`, the interface auth implements). Opt-in subpaths: `./auth` (`createAuth`: token header, one shared refresh on 401, retry once), `./solid` (`useFetchData`, `useMutateData`, `apiQueryKey`, `createApiHooks` on `@tanstack/solid-query` 6; it and `solid-js` are optional peers). Docs: `packages/api/README.md`.                                                                                                         |
 
 Other folders:
 
@@ -110,15 +112,19 @@ does not cover it.
 
 ### Packages and exports
 
-- A package is `packages/<name>`, named `@tv-stack/<name>` (`@js-stack/<name>` when usable in any JavaScript project), ESM only, `"sideEffects": false`,
+- A package is `packages/<name>`, named `@tv-stack/<name>` (or `@js-stack/<name>`, see above), ESM only, `"sideEffects": false`,
   built by `rolldown -c rolldown.config.js` (which calls `packageConfig`) and
   `tsc -p tsconfig.build.json --emitDeclarationOnly`.
 - Every entry point is an export in `package.json`: `"./<sub>": { "types": "./dist/<sub>.d.ts",
 "import": "./dist/<sub>.js" }`, built from `src/<sub>.ts`. **Adding a subpath is adding one entry
   to `exports`**: the build, Vitest and the size check find it from there and from the file name.
 - Optional parts are their own subpath and are never imported by the root entry: `@js-stack/micro`
-  must not import `./solid`, `./remote` or `./vite`. A subpath's file starts with a comment that
-  says how to import it.
+  must not import `./solid`, `./remote` or `./vite`; `@js-stack/api` must not import `./auth` or
+  `./solid`. A subpath's file starts with a comment that says how to import it.
+- A `@js-stack` package's root entry imports no framework; a framework integration is its own
+  subpath (`./solid`) with the framework as an optional peer. In `@js-stack/api`, the root entry
+  and `./auth` also use only what every runtime has (`fetch`, `AbortController`, `Response`,
+  timers). Another framework gets another subpath; the core does not change for it.
 - Node-only code (Vite plugins, release tooling) is its own subpath (`@js-stack/micro/vite`,
   `@tv-stack/hot-update/node` with its modules in `src/node/`); it may import `node:*`, `vite`,
   `@module-federation/vite` (peers) and `acorn`. Browser code must not. A CLI is a small file in
@@ -151,7 +157,9 @@ does not cover it.
 - Every exported function, type and option has a JSDoc comment in plain sentences.
 - Errors are a package error class with a `code` from its code union: `MicroError`/`MicroErrorCode`
   in micro, `HotUpdateError`/`HotUpdateErrorCode` in hot-update. Messages name the mini app
-  (`Mini app "news" ...`) and say what to do when there is something to do.
+  (`Mini app "news" ...`) and say what to do when there is something to do. In api the error is
+  `ApiError` and its union is `ApiErrorKind` on `kind` (`timeout`, `network`, `http`, `abort`,
+  `parse`); messages name the request (`Request GET /users/9 failed with HTTP 404.`).
 - Prettier (`.prettierrc.json`, print width 120) formats everything; CI fails on unformatted files.
 
 ### Module Federation
@@ -185,7 +193,10 @@ code as `src/**/*.test.ts`). `@js-stack/micro` tests run a real federation insta
 (`createInstance`) with fake mini apps served by a plugin (`packages/micro/test/fake-remote.ts`):
 no network. `@tv-stack/hot-update` tests build real releases from fake mini app builds into temp
 folders, read them through the `read` option, and keep versions in `fake-indexeddb`
-(`packages/hot-update/test/fixtures.ts`). See the `stack-testing` skill.
+(`packages/hot-update/test/fixtures.ts`). `@js-stack/api` tests send requests through a fake
+`fetch` (`packages/api/test/fake-fetch.ts`), run the Solid hooks on a real `QueryClient`, and run
+the core and auth on Node's own `fetch` against a local HTTP server (`test/node.test.ts`). See the
+`stack-testing` skill.
 
 ## Docs
 
@@ -193,8 +204,9 @@ folders, read them through the `read` option, and keep versions in `fake-indexed
   every entry point, options tables, hooks, rules, what is tested on old engines, limits. The root
   `README.md` lists every package with one line and a link.
 - The docs website is the long form of the READMEs, one page per topic, in English and
-  Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/ and
-  https://tv-stack.github.io/hot-update/ (Vietnamese under `/vi/`: `/vi/micro/`, `/vi/hot-update/`).
+  Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/,
+  https://tv-stack.github.io/hot-update/ and https://tv-stack.github.io/api/ (Vietnamese under
+  `/vi/`: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`).
   It is **not built in this repository**: its pages are Markdown in the
   `tv-stack/tv-stack.github.io` repository (`docs/en/<name>/` and `docs/vi/<name>/`), built by that
   repository's `node src/build.mjs` and served by its Pages. Each README links to its package's
@@ -236,6 +248,7 @@ Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
 - **stack-opt-in-and-legacy** (`skills/stack-opt-in-and-legacy/SKILL.md`): keep optional parts out of apps that do not import them (subpaths, size check) and keep the output running on Chromium 68 (legacy check, polyfills).
 - **stack-testing** (`skills/stack-testing/SKILL.md`): unit tests from source, fake mini apps on a real federation instance, Solid tests, the browser example check.
 - **stack-hot-update** (`skills/stack-hot-update/SKILL.md`): work on `@tv-stack/hot-update`: launch choice and rollback, the signed manifest, `blob:` module loading and the links the CLI records, IndexedDB, the CLI and keys, the example releases, platform templates.
+- **stack-api** (`skills/stack-api/SKILL.md`): work on `@js-stack/api`: `fetchApi` and clients, timeouts and signals, `ApiError` kinds, auth and the shared refresh, the Solid hooks, a new framework integration.
 - **stack-docs** (`skills/stack-docs/SKILL.md`): change the docs website pages of the packages (in `tv-stack/tv-stack.github.io`) to match the code, in English and Vietnamese, and check them.
 - **stack-review** (`skills/stack-review/SKILL.md`): review a PR against these rules.
 
