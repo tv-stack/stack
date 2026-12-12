@@ -14,12 +14,18 @@ importers:
       '@solidjs/web':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
+      '@tv-stack/focus':
+        specifier: workspace:*
+        version: link:packages/focus
       '@tv-stack/hot-update':
         specifier: workspace:*
         version: link:packages/hot-update
       '@tv-stack/micro':
         specifier: workspace:*
         version: link:packages/micro
+      '@tv-stack/renderer':
+        specifier: workspace:*
+        version: link:packages/renderer
       acorn:
         specifier: ^8.19.2
         version: 8.19.2
@@ -86,6 +92,49 @@ importers:
         specifier: ^8.3.4
         version: 8.4.2(@types/node@22.20.8)
 
+  examples/renderer-bench:
+    dependencies:
+      '@solidjs/universal':
+        specifier: ^2.0.5
+        version: 2.0.5(solid-js@2.0.5)
+      '@solidtv/renderer':
+        specifier: 2.1.0
+        version: 2.1.0
+      '@solidtv/solid':
+        specifier: 2.0.0-1
+        version: 2.0.0-1(@solidtv/renderer@2.1.0)(solid-js@2.0.5)
+      '@tv-stack/focus':
+        specifier: workspace:*
+        version: link:../../packages/focus
+      '@tv-stack/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
+      solid-js:
+        specifier: ^2.0.5
+        version: 2.0.5
+    devDependencies:
+      '@solidjs/compiler':
+        specifier: ^2.0.4
+        version: 2.0.4
+      '@tv-stack/micro':
+        specifier: workspace:*
+        version: link:../../packages/micro
+      playwright-core:
+        specifier: ^1.66.0
+        version: 1.66.0
+      prettier:
+        specifier: ^3.10.2
+        version: 3.10.2
+      vite:
+        specifier: ^8.3.4
+        version: 8.4.2(@types/node@22.20.8)
+
+  packages/focus:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+
   packages/hot-update:
     dependencies:
       '@tv-stack/micro':
@@ -123,6 +172,21 @@ importers:
       vite:
         specifier: ^8.3.4
         version: 8.4.2(@types/node@22.20.8)
+
+  packages/renderer:
+    devDependencies:
+      '@solidjs/universal':
+        specifier: ^2.0.5
+        version: 2.0.5(solid-js@2.0.5)
+      '@tv-stack/focus':
+        specifier: workspace:*
+        version: link:../focus
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+      solid-js:
+        specifier: ^2.0.5
+        version: 2.0.5
 
 packages:
 
@@ -413,11 +477,31 @@ packages:
     resolution: {integrity: sha512-oiqlo1pQYs6YjXqmdHv7Iw8K8LPUeez0JHrLCViZg7JfPGyF+0yTjPLoI9tsW6GIla6dPwFuVX+1ChSWpuGugQ==}
     engines: {node: '>=22.12.0'}
 
+  '@solidjs/universal@2.0.5':
+    resolution: {integrity: sha512-FzGxoxW5qUMtwL1+PDUv2Hw1zcsEHG74kn4UhBkKku1jca8NP0CND32SyhFbD7dlIwkX1OahodFlxaNKDlzIrQ==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      solid-js: ^2.0.5
+
   '@solidjs/web@2.0.5':
     resolution: {integrity: sha512-Ko6SGud0TeytNFpho1jw4O86cUjZkSUdOqY8OR150LSzqTu8e5CsA1fWZdcSwrH9hmqM3Ky9wRr/E+yG+LiDrg==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       solid-js: ^2.0.5
+
+  '@solidtv/renderer@2.1.0':
+    resolution: {integrity: sha512-QTUpe21zPUb/2b8TtnLKte4ZFvWgvmA9dRYm6fim+xXYAZCeN2HaOKprLnqCJwOqB4+bCuLeXacJ9nFjZMYLDw==}
+    engines: {node: '>= 18.0.0', npm: '>= 10.0.0', pnpm: '>= 10.17.0'}
+
+  '@solidtv/solid@2.0.0-1':
+    resolution: {integrity: sha512-yeMjpaOudOu5zjzEh261WTAcVIgdGqgWGFBIYpdWI9q6sQ1i+wS9kw+sGpWc73+N7wRLh9HGfCCe/eQv2VbZCQ==}
+    peerDependencies:
+      '@solidjs/router': ^2.0.1
+      '@solidtv/renderer': ^2.0.11
+      solid-js: ^2.0.5
+    peerDependenciesMeta:
+      '@solidjs/router':
+        optional: true
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -1024,11 +1108,23 @@ snapshots:
 
   '@solidjs/signals@2.0.5': {}
 
+  '@solidjs/universal@2.0.5(solid-js@2.0.5)':
+    dependencies:
+      solid-js: 2.0.5
+
   '@solidjs/web@2.0.5(solid-js@2.0.5)':
     dependencies:
       csstype: 3.2.4
       seroval: 1.9.1
       seroval-plugins: 1.9.0(seroval@1.9.1)
+      solid-js: 2.0.5
+
+  '@solidtv/renderer@2.1.0': {}
+
+  '@solidtv/solid@2.0.0-1(@solidtv/renderer@2.1.0)(solid-js@2.0.5)':
+    dependencies:
+      '@solidjs/universal': 2.0.5(solid-js@2.0.5)
+      '@solidtv/renderer': 2.1.0
       solid-js: 2.0.5
 
   '@standard-schema/spec@1.1.0': {}

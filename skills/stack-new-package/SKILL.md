@@ -8,6 +8,8 @@ description: Add a new package to the tv-stack monorepo - packages/<name> with p
 Read `AGENTS.md` first. `packages/micro` is the complete example: copy its shape.
 `packages/hot-update` shows the rest: a package that depends on another workspace package, a
 Node-only subpath with its own folder (`src/node/`), and a CLI (`bin/`).
+`packages/renderer` shows a nested subpath (`./solid/jsx-runtime` from `src/solid/jsx-runtime.ts`)
+and an optional workspace peer (`@tv-stack/focus`, imported only as a type).
 
 ## Files
 
@@ -44,8 +46,9 @@ Then:
    `@tv-stack/<name>/<sub>` to `src` by name.
 3. Add size apps in `scripts/size/` (a `plain-<name>.ts` for the root entry, one app per opt-in
    subpath) and extend `OPT_IN` (and `HOST_SIDE` for host-only code) in `scripts/size-check.mjs`;
-   then `node scripts/size-check.mjs --write`. Every size app must contain a `@tv-stack/micro`
-   module (the check uses it to see that the packages are built).
+   then `node scripts/size-check.mjs --write`. Every size app must contain a module of a built
+   `@tv-stack` package: add the new package's folder to that regex in `scripts/size-check.mjs`
+   (it is how the check sees that the packages are built).
    See the `stack-opt-in-and-legacy` skill.
 4. If the package has Node-only modules (a Vite plugin, release tooling), name the subpath `vite`
    or `node` and put helper modules in `src/node/`: `NODE_ONLY` in `scripts/legacy-check.mjs`

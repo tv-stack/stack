@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Renderer bench</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 48px;
+        background: #0b0b0f;
+        color: #e8e8ec;
+        font: 28px sans-serif;
+      }
+      a {
+        color: #fff;
+        display: block;
+        margin: 16px 0;
+      }
+      code {
+        color: #a0a0b0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Renderer bench</h1>
+    <p>
+      The same home screen on two renderers. Add <code>?run</code> to run the scripted keys and show the result,
+      <code>?fps</code> for a frame counter.
+    </p>
+    <a href="./tvstack.html?run">@tv-stack/renderer (run)</a>
+    <a href="./tvstack.html?fps&amp;stats">@tv-stack/renderer (play, with the fps overlays)</a>
+    <a href="./solidtv.html?run">@solidtv/renderer (run)</a>
+    <a href="./solidtv.html?fps">@solidtv/renderer (play, with the fps overlay)</a>
+  </body>
+</html>

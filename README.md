@@ -10,6 +10,8 @@ https://tv-stack.github.io/vi/micro/ and https://tv-stack.github.io/vi/hot-updat
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`@tv-stack/micro`](packages/micro/README.md)           | Mini apps on Module Federation: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.                     |
 | [`@tv-stack/hot-update`](packages/hot-update/README.md) | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases. |
+| [`@tv-stack/renderer`](packages/renderer/README.md)     | A WebGL1 renderer for TV apps (step 0): a retained node tree drawn on demand by one shader, image and text atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay and Solid 2 JSX.                      |
+| [`@tv-stack/focus`](packages/focus/README.md)           | A focus engine in plain TypeScript: groups (row, column, grid, spatial), scopes, focus history, a spatial fallback and remote keys as typed actions; every move says which rule decided it.                                                         |
 
 ## Try the example
 

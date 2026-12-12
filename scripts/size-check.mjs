@@ -1,11 +1,12 @@
-// Bundle-size check for the packages (@tv-stack/micro, @tv-stack/hot-update). Each app in scripts/size is bundled the way an app would be
-// (rolldown, minified, the built packages' dist) and gzipped. The Module Federation runtime and
+// Bundle-size check for the packages (@tv-stack/micro, @tv-stack/hot-update, @tv-stack/renderer,
+// @tv-stack/focus). Each app in scripts/size is bundled the way an app would be (rolldown, minified, the built packages' dist) and gzipped. The Module Federation runtime and
 // solid-js are left out (external): the federation build plugin puts the runtime in every host
 // anyway, and the check is about what the packages add.
 //
 // - The plain apps (plain-*.ts) must not contain any module of an opt-in subpath they do not
 //   import (OPT_IN), and must not grow past scripts/size-baseline.json by more than noise.
-//   plain-remote (a mini app's entry) must not contain the host side either.
+//   plain-remote (a mini app's entry) must not contain the host side either, plain-renderer nothing
+//   of focus, and plain-focus nothing of the renderer.
 // - Every other app shows what one subpath costs on top of the plain app its first comment names
 //   (`// vs: plain-remote`), or plain-host.
 //
@@ -19,7 +20,8 @@ const dir = fileURLToPath(new URL("./size/", import.meta.url));
 const baselineFile = fileURLToPath(new URL("./size-baseline.json", import.meta.url));
 const write = process.argv.includes("--write");
 // Modules of the opt-in subpaths, in the packages' dist.
-const OPT_IN = /\/(micro\/dist\/(solid|vite)|hot-update\/dist\/(js-crypto|node|node\/[\w-]+))\.js$/;
+const OPT_IN =
+  /\/(micro\/dist\/(solid|vite)|hot-update\/dist\/(js-crypto|node|node\/[\w-]+)|renderer\/dist\/(animation|virtual|stats|solid|solid\/jsx-runtime))\.js$/;
 // Modules of the host side, which a mini app's entry must not pull in.
 const HOST_SIDE = /\/(micro\/dist\/(host|compat|errors|index)|hot-update\/dist\/[\w/-]+)\.js$/;
 // Growth of a plain app that still counts as noise: 1% of its baseline, at least 8 bytes.
@@ -54,14 +56,16 @@ for (const file of apps) {
   const name = file.replace(/\.[jt]sx?$/, "");
   const r = await measure(file);
   results[name] = r;
-  if (!r.modules.some((m) => /\/micro\/dist\//.test(m)))
-    errors.push(`${name} contains no @tv-stack/micro module: is the package built?`);
+  if (!r.modules.some((m) => /\/(micro|hot-update|renderer|focus)\/dist\//.test(m)))
+    errors.push(`${name} contains no @tv-stack module: are the packages built?`);
   if (name.startsWith("plain-")) {
     const leaked = r.modules.filter(
       (m) =>
         OPT_IN.test(m) ||
         (name === "plain-remote" && HOST_SIDE.test(m)) ||
-        (name === "plain-host" && /\/hot-update\/dist\//.test(m)),
+        (name === "plain-host" && /\/hot-update\/dist\//.test(m)) ||
+        (name === "plain-renderer" && /\/focus\/dist\//.test(m)) ||
+        (name === "plain-focus" && /\/renderer\/dist\//.test(m)),
     );
     if (leaked.length) errors.push(`${name} contains modules it does not import:\n    ${leaked.join("\n    ")}`);
     const base = baseline[name];

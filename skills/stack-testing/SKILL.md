@@ -1,6 +1,6 @@
 ---
 name: stack-testing
-description: How to test tv-stack - Vitest from source, @tv-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, and the browser check of the built example (scripts/example-check.mjs). Use when writing or fixing tests, or deciding what a change needs tested.
+description: How to test tv-stack - Vitest from source, @tv-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
 ---
 
 # Testing
@@ -66,6 +66,21 @@ The runtime logs its own warnings to stderr in failing-load tests; that is expec
 What each change needs: launch choice and rollback in `select.test.ts` (pure) and a flow in
 `hot-update.test.ts`; manifest rules in `manifest.test.ts`; crypto in `crypto.test.ts` (against
 Node's signatures); link kinds, the CLI and `buildRelease` in `release.test.ts`.
+
+## Unit tests of @tv-stack/focus and @tv-stack/renderer
+
+The focus engine has no DOM: `packages/focus/test/engine.test.ts` builds trees with `add` and
+`rect` functions and asserts `move()`'s `to`, `rule` and `entry` (say which rule decided in the
+test name). A change to a move rule needs a case for that rule and one for the spatial fallback.
+
+The renderer's tests run without WebGL: they test what the CPU does, on `Node`s with no renderer
+attached (`node.test.ts`: dirty flags, tree, colors, `layoutText` with a fake `measure`),
+`layout.test.ts` (`layoutChildren`/`runLayout`, and how many containers were laid out again),
+`atlas.test.ts` (`ShelfPacker`, `TextureCache` with a fake backend: budget, LRU, the rule that a
+texture drawn in the last 2 frames is never evicted) and `animation.test.ts` (`createAnimator` and
+`createVirtualList` on a fake renderer whose `addTicker` you step by hand). What draws (`gl.ts`,
+`renderer.ts`) is checked in a browser by the benchmark example: run it and look at the page and
+its numbers (see the `stack-renderer` skill).
 
 ## The example check
 

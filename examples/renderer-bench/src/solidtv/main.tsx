@@ -1,0 +1,35 @@
+/** @jsxImportSource @solidtv/solid */
+// The home screen on @solidtv/solid 2.0.0-1 and @solidtv/renderer 2.1 (WebGL, MSDF text, the
+// default shaders for rounded corners, borders and shadows), set up as tvui's apps/ott does.
+import { mounted } from "../bench";
+import { Config, createRenderer, loadFonts } from "@solidtv/solid";
+import { useFocusManager } from "@solidtv/solid/primitives";
+import { registerDefaultShaders } from "@solidtv/solid/shaders";
+import { App } from "./App";
+import { FONT, STAGE } from "../data";
+
+Config.rendererOptions = {
+  appWidth: STAGE.width,
+  appHeight: STAGE.height,
+  deviceLogicalPixelRatio: 1,
+  clearColor: 0x0b0b0fff,
+};
+Config.fontSettings.fontFamily = FONT;
+const { renderer, render } = createRenderer(undefined, "app");
+registerDefaultShaders(renderer as unknown as Parameters<typeof registerDefaultShaders>[0]);
+
+loadFonts([
+  {
+    type: "msdf",
+    fontFamily: FONT,
+    atlasUrl: "./fonts/Roboto-Regular.png",
+    atlasDataUrl: "./fonts/Roboto-Regular.json",
+  },
+]).then(() => {
+  render(() => {
+    useFocusManager();
+    return <App />;
+  });
+  Object.assign(globalThis, { __renderer: renderer });
+  mounted("@solidtv/renderer");
+});

@@ -1,0 +1,1141 @@
+import { TextureCache, type Entry, type Page } from "./atlas";
+import { packColor, toRgba, type Color } from "./color";
+import {
+  GLBackend,
+  KIND_BOX,
+  KIND_IMAGE,
+  KIND_SHADOW,
+  KIND_TEXT,
+  MAX_UNITS,
+  QUAD_FLOATS,
+  VERTEX_FLOATS,
+  intersect,
+  type Batch,
+  type Scissor,
+} from "./gl";
+import { decodeImage, type Decoded } from "./images";
+import { runLayout } from "./layout";
+import {
+  DIRTY_ALPHA,
+  DIRTY_CHILD,
+  DIRTY_TEXT,
+  DIRTY_TRANSFORM,
+  DIRTY_VISUAL,
+  Node,
+  attachRoot,
+  type NodeOwner,
+  type NodeProps,
+} from "./node";
+import { CanvasText, layoutText, type TextLayout } from "./text";
+
+/** Options of {@link createRenderer}. */
+export interface RendererOptions {
+  /** The canvas to draw on. Default: a new one, appended to `target`. */
+  canvas?: HTMLCanvasElement;
+  /** Where a new canvas goes. Default `document.body`. */
+  target?: HTMLElement;
+  /** Stage width: the coordinate space of the nodes. Default 1920. */
+  width?: number;
+  /** Stage height. Default 1080. */
+  height?: number;
+  /** Canvas pixels per stage pixel (0.6667 draws a 1920 stage on a 1280x720 canvas). Default 1. */
+  ratio?: number;
+  /** Background. Default opaque black. */
+  clearColor?: Color;
+  /** Bytes of image textures to keep before evicting the least recently drawn. Default 96 MB. */
+  imageBudget?: number;
+  /** Bytes of text textures (one byte per texel). Default 16 MB. */
+  textBudget?: number;
+  /** Size of an atlas page. Default 2048 (lowered to the GPU's limit). */
+  atlasSize?: number;
+  /**
+   * Milliseconds per frame for texture uploads and text rasterising; the rest waits for the next
+   * frame so scrolling does not drop frames. At least one upload is done per frame. Default 4.
+   */
+  uploadBudget?: number;
+  /** Images this far outside the screen (stage pixels) are loaded ahead. Default 540. */
+  preloadMargin?: number;
+  /**
+   * Decodes images at the size they are drawn (`createImageBitmap`'s resize options), which saves
+   * texture memory but stalls frames in Chrome while it resizes. Off by default: serve images at
+   * the size they are shown, and the GPU scales the rest. Default `false`.
+   */
+  resizeImages?: boolean;
+  /**
+   * Redraws only the part of the screen that changed (needs a preserved drawing buffer, which
+   * costs a copy on some GPUs). Default `false`.
+   */
+  damage?: boolean;
+  /** Tries a WebGL2 context first (32-bit indices without an extension). Default `false`. */
+  webgl2?: boolean;
+  /** Extra context attributes. */
+  contextAttributes?: WebGLContextAttributes;
+}
+
+/** Counters of the last frame and totals, for overlays and benchmarks. */
+export interface RendererStats {
+  /** Frames drawn. */
+  frames: number;
+  /** Frames skipped because nothing changed (requests that found nothing dirty). */
+  idle: number;
+  /** Draw calls in the last frame. */
+  drawCalls: number;
+  /** Quads drawn in the last frame. */
+  quads: number;
+  /** Bytes uploaded to the GPU in the last frame (vertices, indices, textures). */
+  uploadBytes: number;
+  /** Bytes of textures held: images and text. */
+  textureBytes: number;
+  imageBytes: number;
+  textBytes: number;
+  /** Images waiting for upload. */
+  pendingUploads: number;
+  /** Milliseconds of the last frame's work (JavaScript and GL calls), and of its parts. */
+  frameMs: number;
+  layoutMs: number;
+  updateMs: number;
+  uploadMs: number;
+  drawMs: number;
+  /** Nodes whose quads were rewritten in the last frame. */
+  written: number;
+  /** Whether the last frame rebuilt the draw order. */
+  rebuilt: boolean;
+  /** Context losses recovered from. */
+  contextLosses: number;
+}
+
+/** The renderer: a scene of nodes drawn with WebGL on demand. */
+export interface Renderer {
+  /** The root node, the size of the stage. */
+  readonly root: Node;
+  readonly canvas: HTMLCanvasElement;
+  readonly width: number;
+  readonly height: number;
+  readonly ratio: number;
+  readonly stats: RendererStats;
+  /** A new node (not in the tree yet). */
+  createNode(props?: NodeProps): Node;
+  /** Asks for a frame. Nodes do it when they change; call it after changing something else. */
+  requestFrame(): void;
+  /**
+   * Runs `tick(now)` before each frame while it returns `true` (an animation). Returns a
+   * function that removes it.
+   */
+  addTicker(tick: (now: number) => boolean): () => void;
+  /** Runs `listener` after each drawn frame. Returns a function that removes it. */
+  onFrame(listener: (stats: RendererStats) => void): () => void;
+  /** Draws a frame now, if anything changed. */
+  flush(): void;
+  /** Lays text out with the renderer's measure (sync). */
+  measureText(
+    text: string,
+    style?: Partial<Pick<NodeProps, "fontSize" | "fontFamily" | "fontWeight" | "lineHeight" | "maxLines">> & {
+      maxWidth?: number;
+    },
+  ): TextLayout;
+  /** Stops drawing and frees the GL resources. */
+  destroy(): void;
+}
+
+interface DrawState {
+  shadow: number;
+  fill: number;
+  image: number;
+  text: number[];
+  imageKey: string | null;
+  imageEntry: Entry<WebGLTexture> | null;
+  textKeys: string[];
+  textEntries: (Entry<WebGLTexture> | null)[];
+  inView: boolean;
+  clip: Scissor | null;
+}
+
+interface Pending {
+  key: string;
+  users: Set<Node>;
+  decoded: Decoded | null;
+  failed: boolean;
+}
+
+const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+const raf: (cb: (t: number) => void) => unknown =
+  typeof requestAnimationFrame === "function"
+    ? (cb) => requestAnimationFrame(cb)
+    : (cb) => setTimeout(() => cb(now()), 16);
+
+/**
+ * Creates a renderer on a canvas. Nothing is drawn until something changes; then one frame does
+ * the layout of the dirty rows and columns, rewrites the quads of the dirty nodes (only their
+ * ranges of the vertex buffer are uploaded), rebuilds the draw order only when the tree or a
+ * node's kinds of quads changed, and draws with as few draw calls as textures and clips allow.
+ */
+export function createRenderer(options: RendererOptions = {}): Renderer {
+  const width = options.width || 1920;
+  const height = options.height || 1080;
+  const ratio = options.ratio || 1;
+  const canvas = options.canvas || document.createElement("canvas");
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  if (!options.canvas) (options.target || document.body).appendChild(canvas);
+  const damageOn = !!options.damage;
+  const attributes: WebGLContextAttributes = {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    premultipliedAlpha: true,
+    preserveDrawingBuffer: damageOn,
+    powerPreference: "high-performance",
+  };
+  if (options.contextAttributes)
+    for (const k in options.contextAttributes)
+      (attributes as Record<string, unknown>)[k] = (options.contextAttributes as Record<string, unknown>)[k];
+  const gl = new GLBackend(canvas, attributes, !!options.webgl2);
+  const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
+  const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
+  const units = Math.min(MAX_UNITS, gl.gl.getParameter(gl.gl.MAX_TEXTURE_IMAGE_UNITS) as number);
+  const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
+  const resizeImages = options.resizeImages === true;
+  const preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
+  const clearRgba = toRgba(options.clearColor === undefined ? 0x000000ff : options.clearColor);
+  const clear: [number, number, number, number] = [
+    (clearRgba >>> 24) / 255,
+    ((clearRgba >>> 16) & 0xff) / 255,
+    ((clearRgba >>> 8) & 0xff) / 255,
+    (clearRgba & 0xff) / 255,
+  ];
+
+  const textUnits = Math.max(1, Math.floor(units / 4));
+  const backend = (alpha: boolean) => ({
+    create: (w: number, h: number) => gl.createTexture(w, h, alpha),
+    delete: (t: WebGLTexture) => gl.deleteTexture(t),
+  });
+  const images = new TextureCache<WebGLTexture>(backend(false), {
+    pageSize,
+    budget: options.imageBudget === undefined ? 96 * 1024 * 1024 : options.imageBudget,
+    units: units - textUnits,
+    unitBase: 0,
+  });
+  const texts = new TextureCache<WebGLTexture>(backend(true), {
+    pageSize,
+    bytesPerPixel: 1,
+    budget: options.textBudget === undefined ? 16 * 1024 * 1024 : options.textBudget,
+    units: textUnits,
+    unitBase: units - textUnits,
+  });
+  const canvasText = new CanvasText();
+
+  // --- quads ---
+  let cap = 1024;
+  let data = new Float32Array(cap * QUAD_FLOATS);
+  let u32 = new Uint32Array(data.buffer);
+  let slotPage: (Page<WebGLTexture> | null)[] = [];
+  let slotEntry: (Entry<WebGLTexture> | null)[] = [];
+  let bounds = new Float32Array(cap * 4);
+  let used = 0;
+  const freeSlots: number[] = [];
+  let dirtySlots: number[] = [];
+  let indices: Uint16Array | Uint32Array = new Uint16Array(cap * 6);
+  let indexCount = 0;
+  let batches: Batch[] = [];
+  let batchCount = 0;
+  let displayDirty = true;
+  let damage: Scissor | null = null;
+  let listEntries: Entry<WebGLTexture>[] = [];
+
+  function grow(): void {
+    const next = cap * 2;
+    const d = new Float32Array(next * QUAD_FLOATS);
+    d.set(data);
+    data = d;
+    u32 = new Uint32Array(data.buffer);
+    const b = new Float32Array(next * 4);
+    b.set(bounds);
+    bounds = b;
+    cap = next;
+  }
+
+  function alloc(): number {
+    if (freeSlots.length) return freeSlots.pop()!;
+    if (used === cap) grow();
+    slotPage[used] = null;
+    slotEntry[used] = null;
+    return used++;
+  }
+
+  function addDamage(x: number, y: number, w: number, h: number): void {
+    if (!damageOn || w <= 0 || h <= 0) return;
+    if (!damage) damage = { x, y, w, h };
+    else {
+      const x0 = Math.min(damage.x, x);
+      const y0 = Math.min(damage.y, y);
+      damage = {
+        x: x0,
+        y: y0,
+        w: Math.max(damage.x + damage.w, x + w) - x0,
+        h: Math.max(damage.y + damage.h, y + h) - y0,
+      };
+    }
+  }
+
+  function release(slot: number): void {
+    if (slot < 0) return;
+    const b = slot * 4;
+    addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
+    slotPage[slot] = null;
+    slotEntry[slot] = null;
+    freeSlots.push(slot);
+  }
+
+  // Writes one quad: a box at x, y, w, h (canvas pixels) grown by `pad` on each side (shadows),
+  // with uv corners, the kind and unit, corner radius, border width, blur, and colors (c0 at the
+  // start of the gradient, c1 at its end; `horizontal` says which way).
+  function writeQuad(
+    slot: number,
+    kind: number,
+    unit: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    pad: number,
+    u0: number,
+    v0: number,
+    u1: number,
+    v1: number,
+    radius: number,
+    border: number,
+    blur: number,
+    c0: number,
+    c1: number,
+    horizontal: boolean,
+    borderColor: number,
+  ): void {
+    let o = slot * QUAD_FLOATS;
+    const x0 = x - pad;
+    const y0 = y - pad;
+    const x1 = x + w + pad;
+    const y1 = y + h + pad;
+    const params = kind * 16 + unit;
+    for (let v = 0; v < 4; v++) {
+      const right = v === 1 || v === 3;
+      const bottom = v >= 2;
+      data[o] = right ? x1 : x0;
+      data[o + 1] = bottom ? y1 : y0;
+      data[o + 2] = right ? w + pad : -pad;
+      data[o + 3] = bottom ? h + pad : -pad;
+      data[o + 4] = w;
+      data[o + 5] = h;
+      data[o + 6] = right ? u1 : u0;
+      data[o + 7] = bottom ? v1 : v0;
+      data[o + 8] = radius;
+      data[o + 9] = border;
+      data[o + 10] = blur;
+      data[o + 11] = params;
+      u32[o + 12] = (horizontal ? right : bottom) ? c1 : c0;
+      u32[o + 13] = borderColor;
+      o += 14;
+    }
+    const b = slot * 4;
+    if (damageOn) {
+      addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
+      addDamage(x0, y0, x1 - x0, y1 - y0);
+    }
+    bounds[b] = x0;
+    bounds[b + 1] = y0;
+    bounds[b + 2] = x1 - x0;
+    bounds[b + 3] = y1 - y0;
+    dirtySlots.push(slot);
+  }
+
+  // --- nodes ---
+  const imageUsers = new Map<string, Set<Node>>();
+  const textUsers = new Map<string, Set<Node>>();
+  const pending = new Map<string, Pending>();
+  const ready: Pending[] = [];
+  let frame = 0;
+  let budgetEnd = 0;
+  let written = 0;
+  const deferredText = new Set<Node>();
+
+  function state(node: Node): DrawState {
+    let st = node.draw as DrawState | undefined;
+    if (!st) {
+      st = {
+        shadow: -1,
+        fill: -1,
+        image: -1,
+        text: [],
+        imageKey: null,
+        imageEntry: null,
+        textKeys: [],
+        textEntries: [],
+        inView: false,
+        clip: null,
+      };
+      node.draw = st;
+    }
+    return st;
+  }
+
+  function use(map: Map<string, Set<Node>>, key: string, node: Node): void {
+    let set = map.get(key);
+    if (!set) map.set(key, (set = new Set()));
+    set.add(node);
+  }
+
+  function unuse(map: Map<string, Set<Node>>, key: string | null, node: Node): void {
+    if (key === null) return;
+    const set = map.get(key);
+    if (set) {
+      set.delete(node);
+      if (!set.size) map.delete(key);
+    }
+  }
+
+  function touchUsers(map: Map<string, Set<Node>>, key: string): void {
+    const set = map.get(key);
+    if (set) set.forEach((n) => n.mark(DIRTY_VISUAL));
+    displayDirty = true;
+  }
+
+  function requestImage(key: string, url: string, w: number, h: number): void {
+    if (pending.has(key)) return;
+    const p: Pending = { key, users: new Set(), decoded: null, failed: false };
+    pending.set(key, p);
+    decodeImage(url, w, h).then(
+      (d) => {
+        if (pending.get(key) !== p) return d.close();
+        p.decoded = d;
+        ready.push(p);
+        requestFrame();
+      },
+      () => {
+        p.failed = true;
+      },
+    );
+  }
+
+  function uploadReady(force: boolean): void {
+    while (ready.length && (force || now() < budgetEnd)) {
+      const p = ready.shift()!;
+      pending.delete(p.key);
+      const d = p.decoded!;
+      const entry = images.add(p.key, d.width, d.height, frame);
+      entry.onEvict = () => touchUsers(imageUsers, p.key);
+      gl.upload(entry.page.texture, entry.rect.x, entry.rect.y, d.source, false, d.width * d.height * 4);
+      d.close();
+      touchUsers(imageUsers, p.key);
+      force = false;
+    }
+  }
+
+  function textEntry(node: Node, key: string, line: string, t: TextLayout): Entry<WebGLTexture> | null {
+    let e = texts.get(key) || null;
+    if (e) return e;
+    if (frame > 1 && now() > budgetEnd) {
+      deferredText.add(node);
+      return null;
+    }
+    const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, ratio);
+    e = texts.add(key, r.w, r.h, frame);
+    e.onEvict = () => touchUsers(textUsers, key);
+    gl.upload(e.page.texture, e.rect.x, e.rect.y, r.canvas, true, r.w * r.h);
+    return e;
+  }
+
+  // Which quads a node has, to see when its draw order entry changes.
+  function kinds(st: DrawState): number {
+    let k = (st.shadow >= 0 ? 1 : 0) + (st.fill >= 0 ? 2 : 0) + (st.image >= 0 ? 4 : 0);
+    for (const t of st.text) k = k * 2 + (t >= 0 ? 1 : 0);
+    return k + st.text.length * 1e6;
+  }
+
+  // Rewrites a node's quads from its world transform and look.
+  function writeNode(node: Node): void {
+    const st = state(node);
+    written++;
+    const r = ratio;
+    const s = node.ws * r;
+    const x = node.wx * r;
+    const y = node.wy * r;
+    const w = node._w * s;
+    const h = node._h * s;
+    const a = node.wa;
+    const before = kinds(st);
+    const pageBefore = st.image >= 0 ? slotPage[st.image] : null;
+
+    // In view (with the preload margin for images)?
+    const clip = st.clip || screen;
+    let ext = 0;
+    const sh = node._shadow;
+    if (sh)
+      ext =
+        ((sh.blur === undefined ? 16 : sh.blur) +
+          (sh.spread || 0) +
+          Math.max(Math.abs(sh.x || 0), Math.abs(sh.y || 0))) *
+        s;
+    const inView =
+      x + w + ext > clip.x && x - ext < clip.x + clip.w && y + h + ext > clip.y && y - ext < clip.y + clip.h;
+    if (inView !== st.inView) {
+      st.inView = inView;
+      displayDirty = true;
+    }
+    const near =
+      x + w + preload > 0 && x - preload < canvas.width && y + h + preload > 0 && y - preload < canvas.height;
+
+    // Shadow.
+    if (sh && node._shadowColor & 0xff) {
+      if (st.shadow < 0) st.shadow = alloc();
+      const blur = (sh.blur === undefined ? 16 : sh.blur) * s;
+      const spread = (sh.spread || 0) * s;
+      const c = packColor(node._shadowColor, a);
+      writeQuad(
+        st.shadow,
+        KIND_SHADOW,
+        0,
+        x + (sh.x || 0) * s - spread,
+        y + (sh.y || 0) * s - spread,
+        w + 2 * spread,
+        h + 2 * spread,
+        blur,
+        0,
+        0,
+        0,
+        0,
+        node._radius * s + spread,
+        0,
+        blur,
+        c,
+        c,
+        false,
+        0,
+      );
+    } else if (st.shadow >= 0) {
+      release(st.shadow);
+      st.shadow = -1;
+    }
+
+    // Image (looked up first: the border goes on the top quad).
+    let entry: Entry<WebGLTexture> | null = null;
+    if (node._src !== null && w > 0 && h > 0) {
+      const dw = resizeImages ? Math.round(node._w * r) : 0;
+      const dh = resizeImages ? Math.round(node._h * r) : 0;
+      const key = resizeImages ? node._src + "|" + dw + "x" + dh : node._src;
+      if (key !== st.imageKey) {
+        unuse(imageUsers, st.imageKey, node);
+        st.imageKey = key;
+        st.imageEntry = null;
+        use(imageUsers, key, node);
+      }
+      entry = images.get(key) || null;
+      st.imageEntry = entry;
+      if (!entry && near) requestImage(key, node._src, dw, dh);
+    } else if (st.imageKey !== null) {
+      unuse(imageUsers, st.imageKey, node);
+      st.imageKey = null;
+      st.imageEntry = null;
+    }
+    const isText = node._text !== null;
+    const borderOnImage = entry !== null;
+
+    // Fill and border.
+    const fillAlpha = node._color & 0xff || (node._gradient ? node._colorEnd & 0xff : 0);
+    if (!isText && (fillAlpha || (node._borderWidth && !borderOnImage))) {
+      if (st.fill < 0) st.fill = alloc();
+      const c0 = packColor(node._color, a);
+      const c1 = node._gradient ? packColor(node._colorEnd, a) : c0;
+      const bw = borderOnImage ? 0 : node._borderWidth * s;
+      writeQuad(
+        st.fill,
+        KIND_BOX,
+        0,
+        x,
+        y,
+        w,
+        h,
+        0,
+        0,
+        0,
+        0,
+        0,
+        node._radius * s,
+        bw,
+        0,
+        c0,
+        c1,
+        node._gradient === 2,
+        packColor(node._borderColor, a),
+      );
+    } else if (st.fill >= 0) {
+      release(st.fill);
+      st.fill = -1;
+    }
+
+    if (entry) {
+      if (st.image < 0) st.image = alloc();
+      const p = entry.page;
+      const rc = entry.rect;
+      const tint = packColor(0xffffffff, a);
+      writeQuad(
+        st.image,
+        KIND_IMAGE,
+        p.unit,
+        x,
+        y,
+        w,
+        h,
+        0,
+        (rc.x + 0.5) / p.width,
+        (rc.y + 0.5) / p.height,
+        (rc.x + rc.w - 0.5) / p.width,
+        (rc.y + rc.h - 0.5) / p.height,
+        node._radius * s,
+        node._borderWidth * s,
+        0,
+        tint,
+        tint,
+        false,
+        packColor(node._borderColor, a),
+      );
+      slotPage[st.image] = p;
+      slotEntry[st.image] = entry;
+    } else if (st.image >= 0) {
+      release(st.image);
+      st.image = -1;
+    }
+
+    // Text lines.
+    const t = isText ? node.textLayout : undefined;
+    const lines = t ? t.lines : [];
+    const keys: string[] = [];
+    for (let i = 0; i < lines.length; i++)
+      keys.push(t!.font + "|" + node._fontSize * r + "|" + t!.lineHeight + "|" + lines[i]!.text);
+    for (const k of st.textKeys) if (keys.indexOf(k) < 0) unuse(textUsers, k, node);
+    for (const k of keys) use(textUsers, k, node);
+    st.textKeys = keys;
+    while (st.text.length > lines.length) release(st.text.pop()!);
+    while (st.text.length < lines.length) st.text.push(-1);
+    const color = node._color & 0xff ? node._color : 0xffffffff;
+    const tc = packColor(color, a);
+    st.textEntries.length = lines.length;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!;
+      const e = inView || near ? textEntry(node, keys[i]!, line.text, t!) : texts.get(keys[i]!) || null;
+      st.textEntries[i] = e;
+      if (!e) {
+        if (st.text[i]! >= 0) {
+          release(st.text[i]!);
+          st.text[i] = -1;
+        }
+        continue;
+      }
+      if (st.text[i]! < 0) st.text[i] = alloc();
+      const p = e.page;
+      const rc = e.rect;
+      const k = node.ws;
+      let lx = x + line.x * s - k;
+      let ly = y + line.y * s;
+      if (k === 1) {
+        lx = Math.round(lx);
+        ly = Math.round(ly);
+      }
+      writeQuad(
+        st.text[i]!,
+        KIND_TEXT,
+        p.unit,
+        lx,
+        ly,
+        rc.w * k,
+        rc.h * k,
+        0,
+        rc.x / p.width,
+        rc.y / p.height,
+        (rc.x + rc.w) / p.width,
+        (rc.y + rc.h) / p.height,
+        0,
+        0,
+        0,
+        tc,
+        tc,
+        false,
+        0,
+      );
+      slotPage[st.text[i]!] = p;
+      slotEntry[st.text[i]!] = e;
+    }
+    const after = kinds(st);
+    if (after !== before || (st.image >= 0 && slotPage[st.image] !== pageBefore)) displayDirty = true;
+  }
+
+  // Moves one quad by dx, dy (positions only).
+  function shiftSlot(slot: number, dx: number, dy: number): void {
+    if (dx === 0 && dy === 0) return;
+    const b = slot * 4;
+    if (damageOn) addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
+    let o = slot * QUAD_FLOATS;
+    for (let v = 0; v < 4; v++, o += VERTEX_FLOATS) {
+      data[o] = data[o]! + dx;
+      data[o + 1] = data[o + 1]! + dy;
+    }
+    bounds[b] = bounds[b]! + dx;
+    bounds[b + 1] = bounds[b + 1]! + dy;
+    if (damageOn) addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
+    dirtySlots.push(slot);
+  }
+
+  // The fast path of a node that only moved: its quads keep their size, look and texture, so
+  // only their positions change. Returns false when the node needs a full write (a texture to
+  // ask for now that it comes near the screen).
+  function shiftNode(node: Node, dx: number, dy: number): boolean {
+    const st = node.draw as DrawState | undefined;
+    if (!st) return false;
+    if (dx === 0 && dy === 0) return true;
+    const r = ratio;
+    const s = node.ws * r;
+    const x = node.wx * r;
+    const y = node.wy * r;
+    const w = node._w * s;
+    const h = node._h * s;
+    const near =
+      x + w + preload > 0 && x - preload < canvas.width && y + h + preload > 0 && y - preload < canvas.height;
+    if (near && st.imageKey !== null && !st.imageEntry) return false;
+    const t = node._text !== null ? node.textLayout : undefined;
+    const lines = t ? t.lines : null;
+    if (lines && near) for (let i = 0; i < lines.length; i++) if (!st.textEntries[i]) return false;
+    written++;
+    const clip = st.clip || screen;
+    let ext = 0;
+    const sh = node._shadow;
+    if (sh)
+      ext =
+        ((sh.blur === undefined ? 16 : sh.blur) +
+          (sh.spread || 0) +
+          Math.max(Math.abs(sh.x || 0), Math.abs(sh.y || 0))) *
+        s;
+    const inView =
+      x + w + ext > clip.x && x - ext < clip.x + clip.w && y + h + ext > clip.y && y - ext < clip.y + clip.h;
+    if (inView !== st.inView) {
+      st.inView = inView;
+      displayDirty = true;
+    }
+    if (st.shadow >= 0) shiftSlot(st.shadow, dx, dy);
+    if (st.fill >= 0) shiftSlot(st.fill, dx, dy);
+    if (st.image >= 0) shiftSlot(st.image, dx, dy);
+    if (lines) {
+      // Text snaps to whole pixels at scale 1, so its place is worked out again.
+      const k = node.ws;
+      for (let i = 0; i < st.text.length; i++) {
+        const slot = st.text[i]!;
+        if (slot < 0) continue;
+        const line = lines[i]!;
+        let lx = x + line.x * s - k;
+        let ly = y + line.y * s;
+        if (k === 1) {
+          lx = Math.round(lx);
+          ly = Math.round(ly);
+        }
+        shiftSlot(slot, lx - bounds[slot * 4]!, ly - bounds[slot * 4 + 1]!);
+      }
+    }
+    return true;
+  }
+
+  function freeNode(node: Node): void {
+    const st = node.draw as DrawState | undefined;
+    if (!st) return;
+    release(st.shadow);
+    release(st.fill);
+    release(st.image);
+    for (const s of st.text) release(s);
+    unuse(imageUsers, st.imageKey, node);
+    for (const k of st.textKeys) unuse(textUsers, k, node);
+    deferredText.delete(node);
+    node.draw = undefined;
+  }
+
+  // Walks the dirty parts of the tree: world transforms, alpha, quads.
+  function update(node: Node, parent: Node | null, force: boolean): void {
+    const f = node.flags;
+    node.flags = 0;
+    const moved = force || (f & (DIRTY_TRANSFORM | DIRTY_ALPHA)) !== 0;
+    const ows = node.ws;
+    const owa = node.wa;
+    const owx = node.wx;
+    const owy = node.wy;
+    if (moved) {
+      if (parent) {
+        const ps = parent.ws;
+        const sc = node._scale;
+        node.ws = ps * sc;
+        node.wx = parent.wx + ps * (node._x + node._w * (1 - sc) * node._pivotX);
+        node.wy = parent.wy + ps * (node._y + node._h * (1 - sc) * node._pivotY);
+        node.wa = parent.wa * node._alpha;
+      } else {
+        node.ws = node._scale;
+        node.wx = node._x;
+        node.wy = node._y;
+        node.wa = node._alpha;
+      }
+      if (node._clip) displayDirty = true;
+    }
+    if (f & DIRTY_TEXT) node.measure();
+    if (f & (DIRTY_VISUAL | DIRTY_TEXT)) writeNode(node);
+    else if (moved) {
+      // Only moved (same scale and alpha): shift the quads instead of writing them again.
+      if (node.ws !== ows || node.wa !== owa || !shiftNode(node, (node.wx - owx) * ratio, (node.wy - owy) * ratio))
+        writeNode(node);
+    }
+    if (moved || f & DIRTY_CHILD) for (const c of node.children) update(c, node, moved);
+  }
+
+  const screen: Scissor = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+
+  // The draw order: quads of the visible nodes, parents before children, and the batches.
+  let order: number[] = [];
+  let orderClip: (Scissor | null)[] = [];
+  function collect(node: Node, clip: Scissor | null): void {
+    if (node._hidden || node._alpha <= 0) return;
+    const st = node.draw as DrawState | undefined;
+    if (st) {
+      if (st.clip !== clip) {
+        st.clip = clip;
+        // In view against the new clip.
+        const c = clip || screen;
+        st.inView = slotIn(st.shadow, c) || slotIn(st.fill, c) || slotIn(st.image, c);
+        for (let i = 0; !st.inView && i < st.text.length; i++) st.inView = slotIn(st.text[i]!, c);
+      }
+      if (st.inView) {
+        if (st.shadow >= 0) push(st.shadow, clip);
+        if (st.fill >= 0) push(st.fill, clip);
+        if (st.image >= 0) push(st.image, clip);
+        for (const s of st.text) if (s >= 0) push(s, clip);
+      }
+    }
+    if (node._clip) {
+      const r = ratio * node.ws;
+      const box = {
+        x: Math.floor(node.wx * ratio),
+        y: Math.floor(node.wy * ratio),
+        w: Math.ceil(node._w * r),
+        h: Math.ceil(node._h * r),
+      };
+      clip = clip ? intersect(clip, box) : box;
+    }
+    for (const c of node.children) collect(c, clip);
+  }
+  function slotIn(slot: number, c: Scissor): boolean {
+    if (slot < 0) return false;
+    const o = slot * 4;
+    return (
+      bounds[o]! + bounds[o + 2]! > c.x &&
+      bounds[o]! < c.x + c.w &&
+      bounds[o + 1]! + bounds[o + 3]! > c.y &&
+      bounds[o + 1]! < c.y + c.h
+    );
+  }
+  function push(slot: number, clip: Scissor | null): void {
+    order.push(slot);
+    orderClip.push(clip);
+  }
+
+  function rebuild(): void {
+    order = [];
+    orderClip = [];
+    collect(root, null);
+    const n = order.length;
+    const need = n * 6;
+    const uint = used * 4 > 65535;
+    if (uint && !gl.uintIndices) throw new Error("More than 16383 quads needs OES_element_index_uint.");
+    if (indices.length < need || (uint && !(indices instanceof Uint32Array))) {
+      const size = Math.max(need, indices.length * 2);
+      indices = uint ? new Uint32Array(size) : new Uint16Array(size);
+    }
+    for (const e of listEntries) {
+      e.inList = false;
+      e.used = frame;
+    }
+    listEntries = [];
+    batchCount = 0;
+    let cur: Batch | undefined;
+    let curClip: Scissor | null | undefined;
+    for (let i = 0; i < n; i++) {
+      const slot = order[i]!;
+      const page = slotPage[slot];
+      const clip = orderClip[i]!;
+      const e = slotEntry[slot];
+      if (e) {
+        e.inList = true;
+        e.used = frame;
+        listEntries.push(e);
+      }
+      const tex = page ? page.texture : null;
+      const sameClip =
+        cur !== undefined &&
+        (clip === curClip ||
+          (clip &&
+            curClip &&
+            clip.x === curClip.x &&
+            clip.y === curClip.y &&
+            clip.w === curClip.w &&
+            clip.h === curClip.h));
+      const fits = cur !== undefined && (!tex || !cur.textures[page!.unit] || cur.textures[page!.unit] === tex);
+      if (!cur || !sameClip || !fits) {
+        if (batchCount === batches.length) batches.push({ start: 0, count: 0, textures: [], scissor: null });
+        cur = batches[batchCount++]!;
+        cur.start = i * 6;
+        cur.count = 0;
+        cur.textures.length = 0;
+        for (let u = 0; u < MAX_UNITS; u++) cur.textures.push(null);
+        cur.scissor = clip;
+        curClip = clip;
+      }
+      if (tex) cur.textures[page!.unit] = tex;
+      const v = slot * 4;
+      const o = i * 6;
+      indices[o] = v;
+      indices[o + 1] = v + 1;
+      indices[o + 2] = v + 2;
+      indices[o + 3] = v + 1;
+      indices[o + 4] = v + 3;
+      indices[o + 5] = v + 2;
+      cur.count += 6;
+    }
+    indexCount = need;
+    gl.uploadIndices(indices, indexCount);
+    displayDirty = false;
+    stats.rebuilt = true;
+    if (damageOn) addDamage(0, 0, canvas.width, canvas.height);
+  }
+
+  function flushVertices(): void {
+    if (!dirtySlots.length) return;
+    const ranges: number[] = [];
+    {
+      dirtySlots.sort((p, q) => p - q);
+      let a = dirtySlots[0]!;
+      let b = a + 1;
+      for (let i = 1; i < dirtySlots.length; i++) {
+        const s = dirtySlots[i]!;
+        if (s <= b + 16) b = Math.max(b, s + 1);
+        else {
+          ranges.push(a, b);
+          a = s;
+          b = s + 1;
+        }
+      }
+      ranges.push(a, b);
+    }
+    gl.uploadVertices(data, cap, ranges);
+    dirtySlots = [];
+  }
+
+  // --- the loop ---
+  let scheduled = false;
+  let lost = false;
+  let destroyed = false;
+  const tickers: ((t: number) => boolean)[] = [];
+  const listeners: ((s: RendererStats) => void)[] = [];
+  const stats: RendererStats = {
+    frames: 0,
+    idle: 0,
+    drawCalls: 0,
+    quads: 0,
+    uploadBytes: 0,
+    textureBytes: 0,
+    imageBytes: 0,
+    textBytes: 0,
+    pendingUploads: 0,
+    frameMs: 0,
+    layoutMs: 0,
+    updateMs: 0,
+    uploadMs: 0,
+    drawMs: 0,
+    written: 0,
+    rebuilt: false,
+    contextLosses: 0,
+  };
+
+  function requestFrame(): void {
+    if (scheduled || lost || destroyed) return;
+    scheduled = true;
+    raf(run);
+  }
+
+  function run(t: number): void {
+    scheduled = false;
+    renderFrame(t);
+  }
+
+  let first = true;
+  function renderFrame(t: number): void {
+    if (lost || destroyed) return;
+    const t0 = now();
+    budgetEnd = t0 + uploadBudget;
+    let again = false;
+    for (let i = 0; i < tickers.length; i++) {
+      if (!tickers[i]!(t)) tickers.splice(i--, 1);
+      else again = true;
+    }
+    const idle = !root.flags && !displayDirty && !ready.length && !deferredText.size;
+    if (idle) {
+      stats.idle++;
+      if (again) requestFrame();
+      return;
+    }
+    frame++;
+    gl.uploadBytes = 0;
+    gl.drawCalls = 0;
+    written = 0;
+    stats.rebuilt = false;
+    uploadReady(true);
+    const t1 = now();
+    runLayout(root);
+    const t2 = now();
+    if (deferredText.size) {
+      deferredText.forEach((n) => n.mark(DIRTY_VISUAL));
+      deferredText.clear();
+    }
+    update(root, null, first);
+    first = false;
+    images.trim(frame);
+    texts.trim(frame);
+    const t3 = now();
+    if (displayDirty) rebuild();
+    flushVertices();
+    if (damage || !damageOn || stats.rebuilt) {
+      const d = damageOn && damage ? clampToScreen(damage) : null;
+      gl.draw(batches, batchCount, clear, indices instanceof Uint32Array, d);
+    }
+    damage = null;
+    const t4 = now();
+    stats.frames++;
+    stats.drawCalls = gl.drawCalls;
+    stats.quads = indexCount / 6;
+    stats.uploadBytes = gl.uploadBytes;
+    stats.imageBytes = images.bytes;
+    stats.textBytes = texts.bytes;
+    stats.textureBytes = images.bytes + texts.bytes;
+    stats.pendingUploads = ready.length + pending.size;
+    stats.frameMs = t4 - t0;
+    stats.uploadMs = t1 - t0;
+    stats.layoutMs = t2 - t1;
+    stats.updateMs = t3 - t2;
+    stats.drawMs = t4 - t3;
+    stats.written = written;
+    for (const l of listeners) l(stats);
+    if (again || ready.length || deferredText.size || root.flags) requestFrame();
+  }
+
+  function clampToScreen(d: Scissor): Scissor {
+    const x = Math.max(0, Math.floor(d.x));
+    const y = Math.max(0, Math.floor(d.y));
+    return intersect({ x, y, w: Math.ceil(d.x + d.w) - x + 1, h: Math.ceil(d.y + d.h) - y + 1 }, screen);
+  }
+
+  // --- context loss: textures are described on the CPU (URLs, text lines) and made again ---
+  const onLost = (e: Event) => {
+    e.preventDefault();
+    lost = true;
+  };
+  const onRestored = () => {
+    lost = false;
+    stats.contextLosses++;
+    gl.init();
+    pending.clear();
+    ready.length = 0;
+    images.reset();
+    texts.reset();
+    // Every quad again: a full upload of the vertex buffer.
+    const all = (n: Node) => {
+      n.mark(DIRTY_VISUAL | DIRTY_TRANSFORM);
+      for (const c of n.children) all(c);
+    };
+    all(root);
+    gl.vboBytes = 0;
+    gl.iboBytes = 0;
+    displayDirty = true;
+    first = true;
+    requestFrame();
+  };
+  canvas.addEventListener("webglcontextlost", onLost, false);
+  canvas.addEventListener("webglcontextrestored", onRestored, false);
+
+  const owner: NodeOwner = {
+    requestFrame,
+    invalidateDisplay: () => {
+      displayDirty = true;
+      requestFrame();
+    },
+    attach: () => {},
+    detach: freeNode,
+    measureText: (node) =>
+      node._text === null
+        ? undefined
+        : layoutText(
+            node._text,
+            {
+              fontSize: node._fontSize,
+              fontFamily: node._fontFamily,
+              fontWeight: node._fontWeight,
+              lineHeight: node._lineHeight,
+              maxLines: node._maxLines,
+              maxWidth: node._userW ? node._w : 0,
+              align: node._textAlign,
+            },
+            canvasText.measure,
+          ),
+  };
+
+  const root = new Node({ w: width, h: height });
+  attachRoot(root, owner);
+
+  const renderer: Renderer = {
+    root,
+    canvas,
+    width,
+    height,
+    ratio,
+    stats,
+    createNode: (props) => new Node(props),
+    requestFrame,
+    addTicker(tick) {
+      tickers.push(tick);
+      requestFrame();
+      return () => {
+        const i = tickers.indexOf(tick);
+        if (i >= 0) tickers.splice(i, 1);
+      };
+    },
+    onFrame(listener) {
+      listeners.push(listener);
+      return () => {
+        const i = listeners.indexOf(listener);
+        if (i >= 0) listeners.splice(i, 1);
+      };
+    },
+    flush: () => renderFrame(now()),
+    measureText: (text, style = {}) =>
+      layoutText(
+        text,
+        {
+          fontSize: style.fontSize || 24,
+          fontFamily: style.fontFamily || "sans-serif",
+          fontWeight: String(style.fontWeight || "normal"),
+          lineHeight: style.lineHeight || 0,
+          maxLines: style.maxLines || 0,
+          maxWidth: style.maxWidth || 0,
+          align: "left",
+        },
+        canvasText.measure,
+      ),
+    destroy() {
+      destroyed = true;
+      canvas.removeEventListener("webglcontextlost", onLost, false);
+      canvas.removeEventListener("webglcontextrestored", onRestored, false);
+      images.reset();
+      texts.reset();
+    },
+  };
+  return renderer;
+}

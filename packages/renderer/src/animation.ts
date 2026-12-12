@@ -1,0 +1,232 @@
+// @tv-stack/renderer/animation: tweens (in milliseconds) and springs on x, y, scale and alpha,
+// driven by the renderer's frame loop (frames run only while something moves). Import it from
+// "@tv-stack/renderer/animation".
+import type { Node } from "./node";
+import type { Renderer } from "./renderer";
+
+/** The properties an animation can move: the cheap ones (a transform or alpha, no layout). */
+export type AnimatedProp = "x" | "y" | "scale" | "alpha";
+
+/** Maps time (0 to 1) to progress (0 to 1). */
+export type Easing = (t: number) => number;
+
+/** Common easings. */
+export const easings = {
+  linear: (t: number) => t,
+  easeOut: (t: number) => 1 - (1 - t) * (1 - t) * (1 - t),
+  easeIn: (t: number) => t * t * t,
+  easeInOut: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+};
+
+/** Options of a tween. */
+export interface TweenOptions {
+  /** Milliseconds. */
+  duration: number;
+  /** Milliseconds before it starts. Default 0. */
+  delay?: number;
+  /** Default `easings.easeOut`. */
+  easing?: Easing;
+}
+
+/** Options of a spring. */
+export interface SpringOptions {
+  /** Default 170. */
+  stiffness?: number;
+  /** Default 26. */
+  damping?: number;
+  /** Default 1. */
+  mass?: number;
+  /** It stops when it is this close and this slow. Default 0.01. */
+  precision?: number;
+}
+
+/** A running animation. */
+export interface Animation {
+  /** Resolves when it reaches its end (also when stopped or replaced). */
+  readonly finished: Promise<void>;
+  /** Stops it where it is. */
+  stop(): void;
+}
+
+/** Runs animations on a renderer's nodes. */
+export interface Animator {
+  /** Moves the properties to their values over `duration` ms. Replaces running animations of them. */
+  tween(node: Node, to: Partial<Record<AnimatedProp, number>>, options: TweenOptions): Animation;
+  /** Moves the properties with a spring; a running spring keeps its velocity. */
+  spring(node: Node, to: Partial<Record<AnimatedProp, number>>, options?: SpringOptions): Animation;
+  /** Stops the node's animations (of one property, or all). */
+  stop(node: Node, prop?: AnimatedProp): void;
+  /** Where a property is going: the end of its running animation, or its value. */
+  target(node: Node, prop: AnimatedProp): number;
+  /** Running animations. */
+  readonly running: number;
+}
+
+interface Track {
+  node: Node;
+  prop: AnimatedProp;
+  from: number;
+  to: number;
+  // tween
+  start: number;
+  delay: number;
+  duration: number;
+  easing: Easing;
+  // spring (duration < 0)
+  velocity: number;
+  stiffness: number;
+  damping: number;
+  mass: number;
+  precision: number;
+  last: number;
+  done: () => void;
+}
+
+/** Creates an animator on a renderer. Nothing runs (no frames) while no animation does. */
+export function createAnimator(renderer: Renderer): Animator {
+  const tracks: Track[] = [];
+  let ticking = false;
+
+  const find = (node: Node, prop: AnimatedProp) => {
+    for (let i = 0; i < tracks.length; i++) if (tracks[i]!.node === node && tracks[i]!.prop === prop) return i;
+    return -1;
+  };
+
+  function tick(t: number): boolean {
+    for (let i = 0; i < tracks.length; i++) {
+      const k = tracks[i]!;
+      let value: number;
+      let end = false;
+      if (k.duration >= 0) {
+        if (k.start < 0) k.start = t;
+        const p = k.duration > 0 ? (t - k.start - k.delay) / k.duration : 1;
+        if (p < 0) continue;
+        end = p >= 1;
+        value = end ? k.to : k.from + (k.to - k.from) * k.easing(p);
+      } else {
+        // Semi-implicit Euler in steps of at most 1/120 s.
+        if (k.last < 0) k.last = t - 16;
+        let dt = Math.min(0.1, (t - k.last) / 1000);
+        k.last = t;
+        let x = (k.node as unknown as Record<string, number>)[k.prop]!;
+        while (dt > 0) {
+          const h = Math.min(dt, 1 / 120);
+          const force = -k.stiffness * (x - k.to) - k.damping * k.velocity;
+          k.velocity += (force / k.mass) * h;
+          x += k.velocity * h;
+          dt -= h;
+        }
+        end = Math.abs(x - k.to) < k.precision && Math.abs(k.velocity) < k.precision;
+        value = end ? k.to : x;
+      }
+      (k.node as unknown as Record<string, number>)[k.prop] = value;
+      if (end) {
+        tracks.splice(i--, 1);
+        k.done();
+      }
+    }
+    ticking = tracks.length > 0;
+    return ticking;
+  }
+
+  function add(
+    node: Node,
+    to: Partial<Record<AnimatedProp, number>>,
+    make: (prop: AnimatedProp, from: number, to: number, velocity: number) => Track,
+  ): Animation {
+    const promises: Promise<void>[] = [];
+    const mine: Track[] = [];
+    for (const key in to) {
+      const prop = key as AnimatedProp;
+      const value = to[prop]!;
+      const i = find(node, prop);
+      let velocity = 0;
+      if (i >= 0) {
+        velocity = tracks[i]!.velocity;
+        tracks[i]!.done();
+        tracks.splice(i, 1);
+      }
+      const from = (node as unknown as Record<string, number>)[prop]!;
+      let done!: () => void;
+      promises.push(new Promise<void>((r) => (done = r)));
+      const track = make(prop, from, value, velocity);
+      track.done = done;
+      tracks.push(track);
+      mine.push(track);
+    }
+    if (!ticking && tracks.length) {
+      ticking = true;
+      renderer.addTicker(tick);
+    }
+    return {
+      finished: Promise.all(promises).then(() => {}),
+      stop() {
+        for (const k of mine) {
+          const i = tracks.indexOf(k);
+          if (i >= 0) {
+            tracks.splice(i, 1);
+            k.done();
+          }
+        }
+      },
+    };
+  }
+
+  const base = (node: Node, prop: AnimatedProp, from: number, to: number): Track => ({
+    node,
+    prop,
+    from,
+    to,
+    start: -1,
+    delay: 0,
+    duration: 0,
+    easing: easings.easeOut,
+    velocity: 0,
+    stiffness: 170,
+    damping: 26,
+    mass: 1,
+    precision: 0.01,
+    last: -1,
+    done: () => {},
+  });
+
+  return {
+    tween(node, to, options) {
+      return add(node, to, (prop, from, value) => {
+        const k = base(node, prop, from, value);
+        k.duration = Math.max(0, options.duration);
+        k.delay = options.delay || 0;
+        k.easing = options.easing || easings.easeOut;
+        return k;
+      });
+    },
+    spring(node, to, options = {}) {
+      return add(node, to, (prop, from, value, velocity) => {
+        const k = base(node, prop, from, value);
+        k.duration = -1;
+        k.velocity = velocity;
+        if (options.stiffness) k.stiffness = options.stiffness;
+        if (options.damping) k.damping = options.damping;
+        if (options.mass) k.mass = options.mass;
+        if (options.precision) k.precision = options.precision;
+        return k;
+      });
+    },
+    stop(node, prop) {
+      for (let i = 0; i < tracks.length; i++) {
+        const k = tracks[i]!;
+        if (k.node === node && (!prop || k.prop === prop)) {
+          tracks.splice(i--, 1);
+          k.done();
+        }
+      }
+    },
+    target(node, prop) {
+      const i = find(node, prop);
+      return i >= 0 ? tracks[i]!.to : (node as unknown as Record<string, number>)[prop]!;
+    },
+    get running() {
+      return tracks.length;
+    },
+  };
+}
