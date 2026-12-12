@@ -7,26 +7,14 @@
   },
   "sizes": {
     "tvstack": {
-      "min": 103880,
-      "gzip": 40253,
-      "chunks": {
-        "tvstack": 2489,
-        "data": 3357,
-        "tvstack-renderer": 15409,
-        "solid": 16118,
-        "tvstack-focus": 2880
-      }
+      "min": 109864,
+      "gzip": 42591,
+      "chunks": { "tvstack": 2495, "data": 3750, "tvstack-renderer": 17348, "solid": 16118, "tvstack-focus": 2880 }
     },
     "solidtv": {
-      "min": 312430,
-      "gzip": 103368,
-      "chunks": {
-        "solidtv": 2091,
-        "data": 3357,
-        "solidtv-solid": 16544,
-        "solid": 16118,
-        "solidtv-renderer": 65258
-      }
+      "min": 313228,
+      "gzip": 103760,
+      "chunks": { "solidtv": 2090, "data": 3750, "solidtv-solid": 16544, "solid": 16118, "solidtv-renderer": 65258 }
     }
   },
   "results": [
@@ -46,15 +34,15 @@
       "frameMax": 16.8,
       "drawCallsAvg": 1,
       "drawCallsMax": 1,
-      "textureBytes": 92688388,
-      "uploadBytes": 113706704,
-      "rafMsAvg": 0.39,
-      "rafMsP95": 1.3,
-      "keyMsAvg": 0.52,
-      "keyMsMax": 2.4,
-      "firstFrameMs": 45.3,
-      "settledMs": 9649.5,
-      "heapBytes": 3221716
+      "textureBytes": 42356740,
+      "uploadBytes": 41079672,
+      "rafMsAvg": 0.28,
+      "rafMsP95": 0.7,
+      "keyMsAvg": 0.48,
+      "keyMsMax": 2.7,
+      "firstFrameMs": 46,
+      "settledMs": 8769.4,
+      "heapBytes": 3232492
     },
     {
       "app": "tvstack",
@@ -63,24 +51,24 @@
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
       "frames": 617,
-      "durationMs": 10300,
+      "durationMs": 10283,
       "fpsAvg": 60,
       "fpsP1Low": 59.52,
       "dropped": 0,
       "frameP50": 16.7,
-      "frameP95": 16.8,
+      "frameP95": 16.7,
       "frameMax": 16.8,
       "drawCallsAvg": 1,
       "drawCallsMax": 1,
-      "textureBytes": 92688388,
-      "uploadBytes": 113533684,
-      "rafMsAvg": 0.21,
-      "rafMsP95": 1,
-      "keyMsAvg": 0.25,
-      "keyMsMax": 2.2,
-      "firstFrameMs": 118.3,
-      "settledMs": 9716.5,
-      "heapBytes": 3205572
+      "textureBytes": 42356740,
+      "uploadBytes": 40833484,
+      "rafMsAvg": 0.12,
+      "rafMsP95": 0.7,
+      "keyMsAvg": 0.22,
+      "keyMsMax": 2.6,
+      "firstFrameMs": 119.9,
+      "settledMs": 8714.7,
+      "heapBytes": 3252028
     },
     {
       "app": "tvstack",
@@ -98,15 +86,15 @@
       "frameMax": 16.8,
       "drawCallsAvg": 1,
       "drawCallsMax": 1,
-      "textureBytes": 92688388,
-      "uploadBytes": 113502280,
-      "rafMsAvg": 0.27,
-      "rafMsP95": 1.7,
+      "textureBytes": 42356740,
+      "uploadBytes": 40860028,
+      "rafMsAvg": 0.18,
+      "rafMsP95": 1.2,
       "keyMsAvg": 0.31,
-      "keyMsMax": 3.2,
-      "firstFrameMs": 178.3,
-      "settledMs": 9810.4,
-      "heapBytes": 3206796
+      "keyMsMax": 3,
+      "firstFrameMs": 176,
+      "settledMs": 8899.2,
+      "heapBytes": 3253604
     },
     {
       "app": "tvstack-all",
@@ -114,25 +102,25 @@
       "throttle": 1,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
-      "frames": 627,
-      "durationMs": 10450,
+      "frames": 628,
+      "durationMs": 10466,
       "fpsAvg": 60,
       "fpsP1Low": 59.52,
       "dropped": 0,
       "frameP50": 16.7,
-      "frameP95": 16.8,
+      "frameP95": 16.7,
       "frameMax": 16.8,
       "drawCallsAvg": 1,
       "drawCallsMax": 1,
-      "textureBytes": 92688388,
-      "uploadBytes": 116653400,
-      "rafMsAvg": 0.42,
-      "rafMsP95": 1.5,
-      "keyMsAvg": 0.25,
-      "keyMsMax": 2.4,
-      "firstFrameMs": 43.2,
-      "settledMs": 9612.5,
-      "heapBytes": 3315692
+      "textureBytes": 42356740,
+      "uploadBytes": 40762260,
+      "rafMsAvg": 0.25,
+      "rafMsP95": 0.5,
+      "keyMsAvg": 0.21,
+      "keyMsMax": 2.2,
+      "firstFrameMs": 42.8,
+      "settledMs": 8699.2,
+      "heapBytes": 3353312
     },
     {
       "app": "tvstack-all",
@@ -150,15 +138,15 @@
       "frameMax": 16.8,
       "drawCallsAvg": 1,
       "drawCallsMax": 1,
-      "textureBytes": 92688388,
-      "uploadBytes": 116584624,
-      "rafMsAvg": 0.2,
-      "rafMsP95": 1,
-      "keyMsAvg": 0.1,
-      "keyMsMax": 1.9,
-      "firstFrameMs": 123.8,
-      "settledMs": 9713.8,
-      "heapBytes": 3315980
+      "textureBytes": 42356740,
+      "uploadBytes": 40838068,
+      "rafMsAvg": 0.14,
+      "rafMsP95": 0.9,
+      "keyMsAvg": 0.09,
+      "keyMsMax": 1.6,
+      "firstFrameMs": 127.5,
+      "settledMs": 8791,
+      "heapBytes": 3353140
     },
     {
       "app": "tvstack-all",
@@ -176,15 +164,15 @@
       "frameMax": 16.8,
       "drawCallsAvg": 1,
       "drawCallsMax": 1,
-      "textureBytes": 92688388,
-      "uploadBytes": 116538160,
-      "rafMsAvg": 0.27,
-      "rafMsP95": 1.5,
-      "keyMsAvg": 0.13,
-      "keyMsMax": 2.5,
-      "firstFrameMs": 179.6,
-      "settledMs": 9813,
-      "heapBytes": 3317372
+      "textureBytes": 42356740,
+      "uploadBytes": 40818540,
+      "rafMsAvg": 0.16,
+      "rafMsP95": 1,
+      "keyMsAvg": 0.1,
+      "keyMsMax": 2.2,
+      "firstFrameMs": 155.6,
+      "settledMs": 8931.5,
+      "heapBytes": 3337936
     },
     {
       "app": "solidtv",
@@ -192,25 +180,25 @@
       "throttle": 1,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
-      "frames": 628,
-      "durationMs": 10466,
+      "frames": 627,
+      "durationMs": 10450,
       "fpsAvg": 60,
       "fpsP1Low": 59.52,
       "dropped": 0,
       "frameP50": 16.7,
-      "frameP95": 16.8,
+      "frameP95": 16.7,
       "frameMax": 16.8,
-      "drawCallsAvg": 42.49,
+      "drawCallsAvg": 42.4,
       "drawCallsMax": 66,
       "textureBytes": 61119492,
-      "uploadBytes": 60478464,
-      "rafMsAvg": 0.29,
+      "uploadBytes": 60472320,
+      "rafMsAvg": 0.3,
       "rafMsP95": 0.7,
-      "keyMsAvg": 0.2,
-      "keyMsMax": 1.9,
-      "firstFrameMs": 67,
-      "settledMs": 8757.3,
-      "heapBytes": 4347036
+      "keyMsAvg": 0.21,
+      "keyMsMax": 2,
+      "firstFrameMs": 79.8,
+      "settledMs": 8784.2,
+      "heapBytes": 4352248
     },
     {
       "app": "solidtv",
@@ -226,17 +214,17 @@
       "frameP50": 16.7,
       "frameP95": 16.7,
       "frameMax": 16.8,
-      "drawCallsAvg": 42.47,
+      "drawCallsAvg": 42.37,
       "drawCallsMax": 66,
       "textureBytes": 61119492,
-      "uploadBytes": 60251136,
-      "rafMsAvg": 0.11,
-      "rafMsP95": 0.6,
+      "uploadBytes": 60165120,
+      "rafMsAvg": 0.09,
+      "rafMsP95": 0.4,
       "keyMsAvg": 0.07,
-      "keyMsMax": 1.6,
-      "firstFrameMs": 167.6,
-      "settledMs": 8774.1,
-      "heapBytes": 4373952
+      "keyMsMax": 1.4,
+      "firstFrameMs": 158.2,
+      "settledMs": 8766,
+      "heapBytes": 4372468
     },
     {
       "app": "solidtv",
@@ -244,418 +232,175 @@
       "throttle": 6,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
-      "frames": 617,
-      "durationMs": 10283,
+      "frames": 618,
+      "durationMs": 10300,
       "fpsAvg": 60,
       "fpsP1Low": 59.52,
       "dropped": 0,
       "frameP50": 16.7,
       "frameP95": 16.7,
       "frameMax": 16.8,
-      "drawCallsAvg": 42.47,
+      "drawCallsAvg": 42.42,
       "drawCallsMax": 66,
       "textureBytes": 61119492,
-      "uploadBytes": 60251136,
+      "uploadBytes": 60220416,
       "rafMsAvg": 0.13,
       "rafMsP95": 0.7,
-      "keyMsAvg": 0.08,
-      "keyMsMax": 2.1,
-      "firstFrameMs": 230.4,
-      "settledMs": 8850.5,
-      "heapBytes": 4360584
+      "keyMsAvg": 0.11,
+      "keyMsMax": 1.7,
+      "firstFrameMs": 227.7,
+      "settledMs": 8863.8,
+      "heapBytes": 4369504
     }
   ],
   "profiles": {
     "tvstack": {
-      "totalMs": 10306,
-      "busyMs": 344,
+      "totalMs": 10300,
+      "busyMs": 250,
       "rows": [
-        {
-          "bucket": "(program)",
-          "ms": 124,
-          "share": 36
-        },
-        {
-          "bucket": "tvstack-renderer",
-          "ms": 103,
-          "share": 30.1
-        },
-        {
-          "bucket": "texSubImage2D",
-          "ms": 22,
-          "share": 6.3
-        },
-        {
-          "bucket": "fetch",
-          "ms": 18,
-          "share": 5.2
-        },
-        {
-          "bucket": "bench harness and scene data",
-          "ms": 14,
-          "share": 3.9
-        },
-        {
-          "bucket": "(garbage collector)",
-          "ms": 13,
-          "share": 3.8
-        },
-        {
-          "bucket": "createImageBitmap",
-          "ms": 10,
-          "share": 2.8
-        },
-        {
-          "bucket": "requestAnimationFrame",
-          "ms": 6,
-          "share": 1.7
-        },
-        {
-          "bucket": "bufferSubData",
-          "ms": 5,
-          "share": 1.5
-        },
-        {
-          "bucket": "solid",
-          "ms": 4,
-          "share": 1.3
-        },
-        {
-          "bucket": "blob",
-          "ms": 4,
-          "share": 1.2
-        },
-        {
-          "bucket": "close",
-          "ms": 3,
-          "share": 1
-        },
-        {
-          "bucket": "fillText",
-          "ms": 3,
-          "share": 0.9
-        },
-        {
-          "bucket": "clear",
-          "ms": 3,
-          "share": 0.7
-        },
-        {
-          "bucket": "tvstack",
-          "ms": 2,
-          "share": 0.6
-        },
-        {
-          "bucket": "isURL",
-          "ms": 2,
-          "share": 0.5
-        },
-        {
-          "bucket": "tvstack-focus",
-          "ms": 2,
-          "share": 0.4
-        },
-        {
-          "bucket": "texImage2D",
-          "ms": 2,
-          "share": 0.4
-        },
-        {
-          "bucket": "measureText",
-          "ms": 1,
-          "share": 0.4
-        },
-        {
-          "bucket": "serialize",
-          "ms": 1,
-          "share": 0.3
-        },
-        {
-          "bucket": "queueMicrotask",
-          "ms": 1,
-          "share": 0.2
-        },
-        {
-          "bucket": "bindBuffer",
-          "ms": 1,
-          "share": 0.2
-        },
-        {
-          "bucket": "evaluate",
-          "ms": 1,
-          "share": 0.2
-        },
-        {
-          "bucket": "now",
-          "ms": 1,
-          "share": 0.1
-        },
-        {
-          "bucket": "(native)",
-          "ms": 0,
-          "share": 0.1
-        },
-        {
-          "bucket": "viewport",
-          "ms": 0,
-          "share": 0.1
-        },
-        {
-          "bucket": "createTexture",
-          "ms": 0,
-          "share": 0.1
-        }
+        { "bucket": "(program)", "ms": 90, "share": 35.9 },
+        { "bucket": "tvstack-renderer", "ms": 71, "share": 28.3 },
+        { "bucket": "texSubImage2D", "ms": 24, "share": 9.6 },
+        { "bucket": "bench harness and scene data", "ms": 18, "share": 7.2 },
+        { "bucket": "(garbage collector)", "ms": 8, "share": 3.1 },
+        { "bucket": "requestAnimationFrame", "ms": 7, "share": 2.6 },
+        { "bucket": "fillText", "ms": 5, "share": 2.1 },
+        { "bucket": "solid", "ms": 5, "share": 2 },
+        { "bucket": "clear", "ms": 5, "share": 1.9 },
+        { "bucket": "dispatchEvent", "ms": 3, "share": 1.3 },
+        { "bucket": "tvstack-focus", "ms": 3, "share": 1.2 },
+        { "bucket": "bufferSubData", "ms": 2, "share": 0.9 },
+        { "bucket": "uniform2fv", "ms": 2, "share": 0.8 },
+        { "bucket": "queueMicrotask", "ms": 1, "share": 0.5 },
+        { "bucket": "serializeAsCallArgument", "ms": 1, "share": 0.4 },
+        { "bucket": "viewport", "ms": 1, "share": 0.4 },
+        { "bucket": "get memory", "ms": 1, "share": 0.3 },
+        { "bucket": "now", "ms": 1, "share": 0.3 },
+        { "bucket": "bindTexture", "ms": 1, "share": 0.3 },
+        { "bucket": "drawElements", "ms": 1, "share": 0.3 },
+        { "bucket": "serialize", "ms": 0, "share": 0.2 },
+        { "bucket": "bindBuffer", "ms": 0, "share": 0.1 },
+        { "bucket": "postMessage", "ms": 0, "share": 0.1 },
+        { "bucket": "setTimeout", "ms": 0, "share": 0.1 },
+        { "bucket": "innerSerialize", "ms": 0, "share": 0 },
+        { "bucket": "(native)", "ms": 0, "share": 0 }
       ],
       "functions": [
-        {
-          "fn": "tvstack-renderer:Ce:73",
-          "ms": 13.8
-        },
-        {
-          "fn": "tvstack-renderer:ke:73",
-          "ms": 12.6
-        },
-        {
-          "fn": "tvstack-renderer:Te:73",
-          "ms": 11.2
-        },
-        {
-          "fn": "tvstack-renderer:Ne:73",
-          "ms": 9.5
-        },
-        {
-          "fn": "tvstack-renderer:raster:73",
-          "ms": 7.2
-        },
-        {
-          "fn": "tvstack-renderer:ce:72",
-          "ms": 6.8
-        },
-        {
-          "fn": "tvstack-renderer:Be:73",
-          "ms": 6
-        },
-        {
-          "fn": "tvstack-renderer:xe:73",
-          "ms": 5.7
-        },
-        {
-          "fn": "bench harness and scene data:g:0",
-          "ms": 5.1
-        },
-        {
-          "fn": "bench harness and scene data:f:0",
-          "ms": 3.5
-        },
-        {
-          "fn": "bench harness and scene data:m:0",
-          "ms": 3.4
-        },
-        {
-          "fn": "tvstack-renderer:U:73",
-          "ms": 2.9
-        },
-        {
-          "fn": "tvstack-renderer:a:73",
-          "ms": 2.8
-        },
-        {
-          "fn": "tvstack-renderer:(anonymous):72",
-          "ms": 2.3
-        },
-        {
-          "fn": "tvstack-renderer:B:73",
-          "ms": 2.2
-        }
-      ]
+        { "fn": "tvstack-renderer:Ie:83", "ms": 12.5 },
+        { "fn": "tvstack-renderer:Be:83", "ms": 12.2 },
+        { "fn": "bench harness and scene data:f:0", "ms": 7.8 },
+        { "fn": "bench harness and scene data:g:0", "ms": 6.5 },
+        { "fn": "tvstack-renderer:je:83", "ms": 6.2 },
+        { "fn": "tvstack-renderer:Qe:83", "ms": 3.1 },
+        { "fn": "tvstack-renderer:raster:83", "ms": 3 },
+        { "fn": "tvstack-renderer:Ue:83", "ms": 2.9 },
+        { "fn": "tvstack-renderer:Ae:83", "ms": 2.8 },
+        { "fn": "tvstack-renderer:measure:83", "ms": 2.7 },
+        { "fn": "tvstack-renderer:(anonymous):83", "ms": 2.5 },
+        { "fn": "bench harness and scene data:(anonymous):0", "ms": 2.3 },
+        { "fn": "tvstack-renderer:n:0", "ms": 2.2 },
+        { "fn": "tvstack-renderer:i:83", "ms": 1.7 },
+        { "fn": "tvstack-renderer:We:83", "ms": 1.6 }
+      ],
+      "busyRuns": [231, 235, 248, 250, 256, 260, 277]
+    },
+    "tvstack-all": {
+      "totalMs": 10292,
+      "busyMs": 243,
+      "rows": [
+        { "bucket": "(program)", "ms": 103, "share": 42.5 },
+        { "bucket": "tvstack-renderer", "ms": 58, "share": 23.7 },
+        { "bucket": "texSubImage2D", "ms": 24, "share": 9.8 },
+        { "bucket": "bench harness and scene data", "ms": 13, "share": 5.4 },
+        { "bucket": "requestAnimationFrame", "ms": 10, "share": 4.1 },
+        { "bucket": "tvstack-focus", "ms": 7, "share": 2.9 },
+        { "bucket": "(garbage collector)", "ms": 5, "share": 2.1 },
+        { "bucket": "clear", "ms": 5, "share": 2 },
+        { "bucket": "solid", "ms": 3, "share": 1.2 },
+        { "bucket": "fillText", "ms": 2, "share": 0.8 },
+        { "bucket": "bufferSubData", "ms": 2, "share": 0.7 },
+        { "bucket": "innerSerialize", "ms": 2, "share": 0.7 },
+        { "bucket": "uniform2f", "ms": 1, "share": 0.5 },
+        { "bucket": "evaluate", "ms": 1, "share": 0.5 },
+        { "bucket": "jsonValue", "ms": 1, "share": 0.4 },
+        { "bucket": "disable", "ms": 1, "share": 0.4 },
+        { "bucket": "tvstack", "ms": 1, "share": 0.4 },
+        { "bucket": "queueMicrotask", "ms": 1, "share": 0.3 },
+        { "bucket": "setTimeout", "ms": 1, "share": 0.3 },
+        { "bucket": "dispatchEvent", "ms": 1, "share": 0.3 },
+        { "bucket": "uniform2fv", "ms": 1, "share": 0.3 },
+        { "bucket": "postMessage", "ms": 1, "share": 0.2 },
+        { "bucket": "get memory", "ms": 1, "share": 0.2 },
+        { "bucket": "bindTexture", "ms": 0, "share": 0.2 },
+        { "bucket": "URL", "ms": 0, "share": 0.1 },
+        { "bucket": "close", "ms": 0, "share": 0 }
+      ],
+      "functions": [
+        { "fn": "tvstack-renderer:Be:83", "ms": 9.2 },
+        { "fn": "tvstack-renderer:Ie:83", "ms": 7 },
+        { "fn": "tvstack-renderer:je:83", "ms": 5.8 },
+        { "fn": "bench harness and scene data:g:0", "ms": 4.2 },
+        { "fn": "bench harness and scene data:m:0", "ms": 3.9 },
+        { "fn": "tvstack-renderer:raster:83", "ms": 3.9 },
+        { "fn": "tvstack-renderer:We:83", "ms": 3.8 },
+        { "fn": "tvstack-renderer:i:83", "ms": 3.4 },
+        { "fn": "tvstack-renderer:Pe:83", "ms": 3.4 },
+        { "fn": "bench harness and scene data:(anonymous):0", "ms": 3 },
+        { "fn": "tvstack-renderer:Ue:83", "ms": 2.4 },
+        { "fn": "tvstack-focus:w:0", "ms": 2.3 },
+        { "fn": "tvstack-renderer:t.onmessage:82", "ms": 2.2 },
+        { "fn": "tvstack-renderer:V:82", "ms": 2.2 },
+        { "fn": "solid:B._e:0", "ms": 2 }
+      ],
+      "busyRuns": [218, 230, 232, 243, 249, 250, 267]
     },
     "solidtv": {
-      "totalMs": 10287,
-      "busyMs": 246,
+      "totalMs": 10286,
+      "busyMs": 241,
       "rows": [
-        {
-          "bucket": "(program)",
-          "ms": 103,
-          "share": 41.7
-        },
-        {
-          "bucket": "solidtv-renderer",
-          "ms": 69,
-          "share": 27.9
-        },
-        {
-          "bucket": "bench harness and scene data",
-          "ms": 16,
-          "share": 6.4
-        },
-        {
-          "bucket": "solidtv-solid",
-          "ms": 12,
-          "share": 4.8
-        },
-        {
-          "bucket": "texImage2D",
-          "ms": 10,
-          "share": 4.1
-        },
-        {
-          "bucket": "requestAnimationFrame",
-          "ms": 7,
-          "share": 2.9
-        },
-        {
-          "bucket": "getError",
-          "ms": 5,
-          "share": 2
-        },
-        {
-          "bucket": "(garbage collector)",
-          "ms": 5,
-          "share": 1.8
-        },
-        {
-          "bucket": "drawElements",
-          "ms": 4,
-          "share": 1.6
-        },
-        {
-          "bucket": "solid",
-          "ms": 3,
-          "share": 1.3
-        },
-        {
-          "bucket": "clear",
-          "ms": 2,
-          "share": 0.8
-        },
-        {
-          "bucket": "uniform4f",
-          "ms": 1,
-          "share": 0.6
-        },
-        {
-          "bucket": "bindTexture",
-          "ms": 1,
-          "share": 0.6
-        },
-        {
-          "bucket": "now",
-          "ms": 1,
-          "share": 0.5
-        },
-        {
-          "bucket": "close",
-          "ms": 1,
-          "share": 0.4
-        },
-        {
-          "bucket": "solidtv",
-          "ms": 1,
-          "share": 0.4
-        },
-        {
-          "bucket": "postMessage",
-          "ms": 1,
-          "share": 0.4
-        },
-        {
-          "bucket": "dispatchEvent",
-          "ms": 1,
-          "share": 0.4
-        },
-        {
-          "bucket": "bufferData",
-          "ms": 1,
-          "share": 0.4
-        },
-        {
-          "bucket": "innerSerialize",
-          "ms": 1,
-          "share": 0.3
-        },
-        {
-          "bucket": "useProgram",
-          "ms": 1,
-          "share": 0.2
-        },
-        {
-          "bucket": "serialize",
-          "ms": 0,
-          "share": 0.2
-        },
-        {
-          "bucket": "serializeAsCallArgument",
-          "ms": 0,
-          "share": 0.1
-        },
-        {
-          "bucket": "(native)",
-          "ms": 0,
-          "share": 0.1
-        }
+        { "bucket": "(program)", "ms": 94, "share": 38.9 },
+        { "bucket": "solidtv-renderer", "ms": 74, "share": 30.5 },
+        { "bucket": "bench harness and scene data", "ms": 18, "share": 7.3 },
+        { "bucket": "solidtv-solid", "ms": 12, "share": 4.8 },
+        { "bucket": "texImage2D", "ms": 7, "share": 3 },
+        { "bucket": "bindTexture", "ms": 5, "share": 1.9 },
+        { "bucket": "solid", "ms": 5, "share": 1.9 },
+        { "bucket": "requestAnimationFrame", "ms": 4, "share": 1.7 },
+        { "bucket": "getError", "ms": 3, "share": 1.2 },
+        { "bucket": "drawElements", "ms": 3, "share": 1.2 },
+        { "bucket": "dispatchEvent", "ms": 3, "share": 1.1 },
+        { "bucket": "(garbage collector)", "ms": 2, "share": 1 },
+        { "bucket": "useProgram", "ms": 2, "share": 1 },
+        { "bucket": "solidtv", "ms": 2, "share": 0.8 },
+        { "bucket": "bufferData", "ms": 2, "share": 0.8 },
+        { "bucket": "close", "ms": 2, "share": 0.7 },
+        { "bucket": "serialize", "ms": 1, "share": 0.5 },
+        { "bucket": "clear", "ms": 1, "share": 0.4 },
+        { "bucket": "now", "ms": 1, "share": 0.4 },
+        { "bucket": "createTexture", "ms": 1, "share": 0.3 },
+        { "bucket": "setTimeout", "ms": 1, "share": 0.3 },
+        { "bucket": "get memory", "ms": 0, "share": 0.1 },
+        { "bucket": "(native)", "ms": 0, "share": 0.1 },
+        { "bucket": "uniform4f", "ms": 0, "share": 0 }
       ],
       "functions": [
-        {
-          "fn": "solidtv-renderer:emitText:22",
-          "ms": 8.6
-        },
-        {
-          "fn": "solidtv-renderer:visit:0",
-          "ms": 8
-        },
-        {
-          "fn": "solidtv-renderer:Ct:0",
-          "ms": 5.2
-        },
-        {
-          "fn": "bench harness and scene data:g:0",
-          "ms": 4.9
-        },
-        {
-          "fn": "bench harness and scene data:m:0",
-          "ms": 4.1
-        },
-        {
-          "fn": "solidtv-renderer:animateProp:0",
-          "ms": 3.4
-        },
-        {
-          "fn": "solidtv-solid:_sendToLightningAnimatable:0",
-          "ms": 3.1
-        },
-        {
-          "fn": "bench harness and scene data:e.<computed>:0",
-          "ms": 3.1
-        },
-        {
-          "fn": "solidtv-renderer:run:0",
-          "ms": 2.7
-        },
-        {
-          "fn": "solidtv-renderer:emit:0",
-          "ms": 2.7
-        },
-        {
-          "fn": "solidtv-renderer:run:23",
-          "ms": 2.3
-        },
-        {
-          "fn": "solidtv-renderer:fallback:23",
-          "ms": 2.2
-        },
-        {
-          "fn": "bench harness and scene data:f:0",
-          "ms": 2.1
-        },
-        {
-          "fn": "solidtv-renderer:enter:23",
-          "ms": 2
-        },
-        {
-          "fn": "solidtv-renderer:perOp:0",
-          "ms": 2
-        }
-      ]
+        { "fn": "solidtv-renderer:Ct:0", "ms": 6.5 },
+        { "fn": "solidtv-renderer:emitText:22", "ms": 6 },
+        { "fn": "bench harness and scene data:m:0", "ms": 5.7 },
+        { "fn": "solidtv-renderer:run:0", "ms": 5.3 },
+        { "fn": "solidtv-renderer:visit:0", "ms": 4.9 },
+        { "fn": "bench harness and scene data:g:0", "ms": 3.8 },
+        { "fn": "solidtv-renderer:frame:23", "ms": 3.8 },
+        { "fn": "bench harness and scene data:f:0", "ms": 3.4 },
+        { "fn": "bench harness and scene data:(anonymous):0", "ms": 3.4 },
+        { "fn": "solidtv-renderer:n.onmessage:23", "ms": 3.1 },
+        { "fn": "solidtv-solid:ft:0", "ms": 2.9 },
+        { "fn": "solidtv-renderer:draw:23", "ms": 2.8 },
+        { "fn": "solidtv-renderer:et:0", "ms": 2.4 },
+        { "fn": "solidtv-renderer:ii:18", "ms": 2.3 },
+        { "fn": "solidtv-renderer:classify:0", "ms": 2.2 }
+      ],
+      "busyRuns": [231, 233, 234, 241, 253, 255, 261]
     }
   },
   "profileRate": 4

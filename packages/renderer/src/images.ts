@@ -61,21 +61,20 @@ function workerMain(): void {
       resizeHeight: h,
       resizeQuality: "medium",
     };
-    return createImageBitmap(blob, resize).then(
-      (b) => b,
-      () =>
-        createImageBitmap(blob, base).then((full) => {
-          const Offscreen = (self as unknown as { OffscreenCanvas?: new (w: number, h: number) => OffscreenCanvas })
-            .OffscreenCanvas;
-          if (!Offscreen || (full.width === w && full.height === h)) return full;
-          const canvas = new Offscreen(w, h);
-          const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D | null;
-          if (!ctx) return full;
-          ctx.drawImage(full, 0, 0, w, h);
-          full.close();
-          return canvas.transferToImageBitmap();
-        }),
-    );
+    const fit = (full: ImageBitmap): ImageBitmap => {
+      const Offscreen = (self as unknown as { OffscreenCanvas?: new (w: number, h: number) => OffscreenCanvas })
+        .OffscreenCanvas;
+      if (!Offscreen || (full.width === w && full.height === h)) return full;
+      const canvas = new Offscreen(w, h);
+      const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D | null;
+      if (!ctx) return full;
+      ctx.drawImage(full, 0, 0, w, h);
+      full.close();
+      return canvas.transferToImageBitmap();
+    };
+    // Some engines (Chromium 69 on Tizen 5.5) take the resize options and ignore them: the size
+    // of the bitmap is checked, not only whether the call worked.
+    return createImageBitmap(blob, resize).then(fit, () => createImageBitmap(blob, base).then(fit));
   };
   scope.onmessage = (e: MessageEvent) => {
     const d = e.data as { id: number; url: string; w: number; h: number };

@@ -7,7 +7,9 @@
 //
 // Options: --manual (the launcher waits for a pick instead of starting "Run both" by itself),
 // --profile <name> (the Tizen Studio security profile; default: the active one in
-// ~/tizen-studio-data/profile/profiles.xml), --host <this computer's address as the TV sees it>
+// ~/tizen-studio-data/profile/profiles.xml), --profiles <profiles.xml> (where the profile is
+// listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
+// profile; the CLI is pointed at it for the signing step and set back after), --host <this computer's address as the TV sees it>
 // (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191).
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
@@ -19,10 +21,12 @@
 // Tools: TIZEN_CLI (default ~/tizen-studio/tools/ide/bin/tizen) and SDB (default
 // ~/tizen-studio/tools/sdb, else the VS Code Tizen extension's copy).
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { X509Certificate } from "node:crypto";
 import { createServer } from "node:http";
 import { homedir, networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
+import { format } from "prettier";
 import { png } from "./images.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -49,12 +53,17 @@ const sdb =
   [`${home}/tizen-studio/tools/sdb`, `${home}/.tizen-extension-platform/server/sdktools/data/tools/sdb`].find((p) =>
     existsSync(p),
   );
-const profile =
-  opt("profile") ||
-  (/<profiles active="([^"]+)"/.exec(readFileSync(`${home}/tizen-studio-data/profile/profiles.xml`, "utf8")) || [])[1];
+const cliProfiles = `${home}/tizen-studio-data/profile/profiles.xml`;
+const read = (p) => (existsSync(p) ? readFileSync(p, "utf8") : "");
+const profile = opt("profile") || (/<profiles active="([^"]+)"/.exec(read(cliProfiles)) || [])[1];
 if (!existsSync(tizenCli)) throw new Error(`No Tizen CLI at ${tizenCli} (set TIZEN_CLI).`);
 if (!profile)
   throw new Error("No security profile: make one in Tizen Studio's Certificate Manager, or pass --profile.");
+const lists = (p) => read(p).includes(`<profile name="${profile}"`);
+const profiles =
+  opt("profiles") ||
+  [cliProfiles, `${home}/.tizen-extension-platform/server/sdktools/sdk-data/profile/profiles.xml`].find(lists);
+if (!profiles || !lists(profiles)) throw new Error(`No profiles.xml lists the profile "${profile}" (pass --profiles).`);
 
 // This computer's address on the TV's network.
 const host =
@@ -111,9 +120,24 @@ writeFileSync(
 
 // 3. Sign and package.
 for (const f of readdirSync(out)) if (f.endsWith(".wgt")) rmSync(out + f);
-run(tizenCli, ["package", "-t", "wgt", "-s", profile, "--", out]);
-const wgt = readdirSync(out).find((f) => f.endsWith(".wgt"));
-if (!wgt) throw new Error("tizen package made no .wgt (see its output above).");
+// The CLI reads profiles from its "profiles.path" setting: point it at the file that lists the
+// profile for this step only.
+const setPath = (p) => run(tizenCli, ["cli-config", `default.profiles.path=${p}`]);
+const before =
+  (/default\.profiles\.path=(.*)/.exec(execFileSync(tizenCli, ["cli-config", "-l"], { encoding: "utf8" })) || [])[1] ||
+  cliProfiles;
+const otherFile = profiles !== before.trim();
+if (otherFile) setPath(profiles);
+try {
+  run(tizenCli, ["package", "-t", "wgt", "-s", profile, "--", out]);
+} finally {
+  if (otherFile) setPath(before.trim());
+}
+const made = readdirSync(out).find((f) => f.endsWith(".wgt"));
+if (!made) throw new Error("tizen package made no .wgt (see its output above).");
+// A file name without spaces, for the tools.
+const wgt = "RendererBench.wgt";
+renameSync(out + made, out + wgt);
 console.log(`Package: ${out}${wgt}`);
 if (packageOnly) process.exit(0);
 
@@ -127,6 +151,23 @@ if (!/connected/.test(connect) || /failed|unable|error/i.test(connect))
   );
 const devices = execFileSync(sdb, ["devices"], { encoding: "utf8" });
 const serial = (devices.split("\n").find((l) => l.startsWith(`${tvIp}:`)) || "").split(/\s+/)[0] || `${tvIp}:26101`;
+
+// A Samsung distributor certificate installs only on the TVs whose DUIDs it lists: check before
+// the TV refuses with "Check certificate error".
+const duid = execFileSync(sdb, ["-s", serial, "shell", "0", "getduid"], { encoding: "utf8" }).trim();
+const signature = readFileSync(out + "signature1.xml", "utf8");
+const cert = (/<X509Certificate>([^<]+)<\/X509Certificate>/.exec(signature) || [])[1] || "";
+const names = cert ? new X509Certificate(Buffer.from(cert.replace(/\s/g, ""), "base64")).subjectAltName || "" : "";
+const listed = [...names.matchAll(/URN:tizen:deviceid=([^,\s]+)/g)].map((m) => m[1]);
+console.log(
+  `TV DUID: ${duid}; the distributor certificate of profile "${profile}" lists: ${listed.join(", ") || "none"}`,
+);
+if (duid && listed.length && !listed.includes(duid))
+  throw new Error(
+    `The profile "${profile}" cannot install on this TV: its distributor certificate does not list the TV's DUID ${duid}. ` +
+      "In Tizen Studio's Certificate Manager, make a Samsung certificate profile (TV) with this DUID (the TV connected in " +
+      "Device Manager adds it), then run again with --profile <that profile>.",
+  );
 run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 
 // 5. The collector, then the app.
@@ -136,12 +177,15 @@ const server = createServer((req, res) => {
   if (req.method !== "POST" || !req.url.startsWith("/results")) return res.end();
   let body = "";
   req.on("data", (d) => (body += d));
-  req.on("end", () => {
+  req.on("end", async () => {
     res.end("ok");
     try {
       const r = JSON.parse(body);
       mkdirSync(root + "results", { recursive: true });
-      writeFileSync(root + `results/tv-${r.app}.json`, JSON.stringify(r, null, 2) + "\n");
+      writeFileSync(
+        root + `results/tv-${r.app}.json`,
+        await format(JSON.stringify(r), { parser: "json", printWidth: 120 }),
+      );
       console.log(
         `\n${r.renderer} on the TV: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
           `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +

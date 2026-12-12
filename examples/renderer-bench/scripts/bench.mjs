@@ -194,7 +194,10 @@ const meta = {
   gl: results[0] && results[0].gl,
   platform: `${process.platform} ${process.arch}`,
 };
-writeFileSync(out + "results.json", JSON.stringify({ meta, sizes, results, profiles, profileRate }, null, 2) + "\n");
+writeFileSync(
+  out + "results.json",
+  await format(JSON.stringify({ meta, sizes, results, profiles, profileRate }), { parser: "json", printWidth: 120 }),
+);
 
 const kb = (b) => (b / 1024).toFixed(1);
 const mb = (b) => (b / 1048576).toFixed(1);

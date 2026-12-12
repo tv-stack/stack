@@ -37,7 +37,14 @@ on a slow CPU, and by the benchmark.
 - Images: `createImageDecoder` (`src/images.ts`) runs a worker made from the text of
   `workerMain` (so that function must use nothing from outside it) that loads with
   XMLHttpRequest, decodes and resizes with `createImageBitmap`, and transfers the bitmap back.
-  Resizing on the main thread stalled frames in Chrome; keep it in the worker.
+  Resizing on the main thread stalled frames in Chrome; keep it in the worker. Chromium 69
+  (Tizen 5.5) takes the resize options and ignores them: the worker checks the bitmap's size and
+  scales it on an `OffscreenCanvas` when it is wrong. Keep that check.
+- The fragment shader (`FRAGMENT` in `gl.ts`) is the cost on a TV: every pixel of the screen goes
+  through it each drawn frame. It runs in `mediump` (texture coordinates `highp`) and computes the
+  rounded-rect distance only for quads with a radius, a border or a shadow, in one branch with no
+  early return (an early return was slower on Mali). Time a shader change on a TV (below), not
+  on a desktop.
 - Transforms are translate plus uniform scale only, so clips stay scissor rectangles. Do not add
   rotation without a plan for clips.
 - Textures are described on the CPU (image URL and size, text line and font), so a lost context
@@ -113,8 +120,21 @@ may be refused from the app's `file:` URLs), writes `config.xml`, an icon and `b
 `~/tizen-studio-data/profile/profiles.xml`, installs with `tizen install` and starts the app with
 `tizen run`. The launcher runs both renderers; each POSTs its result to the collector on port
 5191, which writes `results/tv-<app>.json`. The TV needs Developer Mode with the computer's IP;
-when `sdb connect` fails, report its output. To check the packaged pages without a TV, open
+when `sdb connect` fails, report its output. A Samsung distributor certificate installs only on
+the TVs whose DUIDs it lists: the script reads the TV's (`sdb shell 0 getduid`) and stops before
+`tizen install` when the profile's certificate does not list it (pick another profile with
+`--profile`; `--profiles` when only the VS Code Tizen extension's `profiles.xml` lists it, which
+points the CLI's `profiles.path` at it for the signing step only). To check the packaged pages without a TV, open
 `dist-tizen/index.html` in Chrome started with `--allow-file-access-from-files`.
+
+To see inside a run on the TV (its tracing returns almost nothing; the Runtime domain works):
+`sdb -s <TV>:26101 shell 0 was_kill tvstkbench.RendererBench`, then
+`sdb -s <TV>:26101 shell 0 debug tvstkbench.RendererBench` (prints `port: <n>`), then
+`sdb -s <TV>:26101 forward tcp:<free local port> tcp:<n>`; `http://127.0.0.1:<local>/json/list` gives
+the page's WebSocket for the DevTools protocol. Sample `__renderer.stats` per
+`requestAnimationFrame` with `Page.addScriptToEvaluateOnNewDocument`, or replay the last
+`drawElements` with another program to time a shader. Pick a local port nothing else listens on
+(a desktop Chrome with remote debugging often holds 9222/9333).
 
 Headless Chrome on a desktop is not a TV: CPU throttling slows JavaScript but not the GPU, and
 the GPU is the machine's own. Report it as such, and get TV numbers before deciding on

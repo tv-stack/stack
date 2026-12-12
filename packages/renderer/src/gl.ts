@@ -55,11 +55,22 @@ void main() {
   v_border = vec4(a_border.rgb * a_border.a, a_border.a);
 }`;
 
+// mediump: on TV GPUs (Mali) highp fragment math runs at half speed, and the whole screen goes
+// through this shader each frame (on a 2020 Tizen TV, with the branch below, a 1080p frame of the
+// benchmark went from 32 ms to 20 ms, the time of a frame that only samples a texture). The
+// texture coordinates stay highp where the GPU has it: in mediump they would be off by up to a
+// texel at the far side of a 2048 atlas page.
+// The distance to the edge is computed only for quads that need it (a radius, a border, a
+// shadow): the others cover their pixels whole, and most of the screen's pixels are theirs
+// (backgrounds, the hero image). In mediump it would also be off by up to a pixel on quads wider
+// than 1024 px. One branch per quad, with no early return (an early return cost more than it
+// saved on the TV's GPU).
 const FRAGMENT = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
 precision mediump float;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define UV_PRECISION highp
+#else
+#define UV_PRECISION mediump
 #endif
 uniform sampler2D u_t0;
 uniform sampler2D u_t1;
@@ -71,7 +82,7 @@ uniform sampler2D u_t6;
 uniform sampler2D u_t7;
 varying vec2 v_local;
 varying vec2 v_size;
-varying vec2 v_uv;
+varying UV_PRECISION vec2 v_uv;
 varying vec4 v_params;
 varying vec4 v_color;
 varying vec4 v_border;
@@ -88,22 +99,23 @@ vec4 sampleUnit(float u, vec2 uv) {
 void main() {
   float kind = floor(v_params.w / 16.0 + 0.01);
   float unit = v_params.w - kind * 16.0;
-  vec2 hs = v_size * 0.5;
-  vec2 p = v_local - hs;
-  float r = min(v_params.x, min(hs.x, hs.y));
-  vec2 q = abs(p) - hs + r;
-  float d = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
   vec4 c = v_color;
-  if (kind > 2.5) {
-    float blur = max(v_params.z, 0.5);
-    gl_FragColor = c * (1.0 - smoothstep(-blur, blur, d));
-    return;
+  if (kind > 0.5 && kind < 2.5) {
+    vec4 t = sampleUnit(unit, v_uv);
+    c = c * (kind > 1.5 ? vec4(t.a) : t);
   }
-  if (kind > 1.5) c = c * sampleUnit(unit, v_uv).a;
-  else if (kind > 0.5) c = c * sampleUnit(unit, v_uv);
-  float bw = v_params.y;
-  if (bw > 0.0) c = mix(c, v_border, clamp(d + bw + 0.5, 0.0, 1.0));
-  gl_FragColor = c * clamp(0.5 - d, 0.0, 1.0);
+  if (v_params.x + v_params.y + step(2.5, kind) > 0.0) {
+    vec2 hs = v_size * 0.5;
+    vec2 p = v_local - hs;
+    float r = min(v_params.x, min(hs.x, hs.y));
+    vec2 q = abs(p) - hs + r;
+    float d = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+    float bw = v_params.y;
+    if (bw > 0.0) c = mix(c, v_border, clamp(d + bw + 0.5, 0.0, 1.0));
+    float blur = max(v_params.z, 0.5);
+    c = c * (kind > 2.5 ? 1.0 - smoothstep(-blur, blur, d) : clamp(0.5 - d, 0.0, 1.0));
+  }
+  gl_FragColor = c;
 }`;
 
 /** A scissor rect in canvas pixels, top-left origin. */
