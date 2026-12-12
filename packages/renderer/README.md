@@ -393,7 +393,7 @@ ours was 0.1-0.16 ms behind on it, and ahead on every other number.
   evicted or uploaded again, and each poster on its own texture (to rule out a copy of a whole
   atlas page on `texSubImage2D`) changed nothing. With `renderer.preload` through the virtual
   rails' `preload: 8`, ours uploads 7.3 MB in the second pass against 30, drops 14 frames against
-  17, and uploads 11 MB in the first pass against 38 (the posters load before they are needed, at
+  17, and uploads 11 MB in the first pass against 44 (the posters load before they are needed, at
   the lowest priority, in quiet moments). Preloading first started before the first frame, which
   took it from 427 to about 550 ms; it now waits for the first frame. Its cost is texture memory:
   56.8 MB at the end of the run against 40.8 (the whole of the bench's 120 posters, in 4 atlas
