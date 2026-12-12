@@ -6,6 +6,8 @@ description: Add a new package to the tv-stack monorepo - packages/<name> with p
 # Add a package
 
 Read `AGENTS.md` first. `packages/micro` is the complete example: copy its shape.
+`packages/hot-update` shows the rest: a package that depends on another workspace package, a
+Node-only subpath with its own folder (`src/node/`), and a CLI (`bin/`).
 
 ## Files
 
@@ -16,6 +18,7 @@ packages/<name>/
   tsconfig.json         extends ../../tsconfig.base.json, include ["src", "test"]
   tsconfig.build.json   rootDir src, outDir dist, include ["src"], excludes tests
   README.md             the package's full docs
+  bin/<cli>.js          only for a CLI: imports the built Node subpath (in "bin" and "files")
   src/index.ts          the root entry
   src/<sub>.ts          one file per opt-in subpath
   test/*.test.ts        tests (Vitest)
@@ -40,10 +43,13 @@ Then:
 2. Vitest and the size check need no config: `vitest.config.js` maps `@tv-stack/<name>` and
    `@tv-stack/<name>/<sub>` to `src` by name.
 3. Add size apps in `scripts/size/` (a `plain-<name>.ts` for the root entry, one app per opt-in
-   subpath) and extend `OPT_IN` in `scripts/size-check.mjs`; then `node scripts/size-check.mjs --write`.
+   subpath) and extend `OPT_IN` (and `HOST_SIDE` for host-only code) in `scripts/size-check.mjs`;
+   then `node scripts/size-check.mjs --write`. Every size app must contain a `@tv-stack/micro`
+   module (the check uses it to see that the packages are built).
    See the `stack-opt-in-and-legacy` skill.
-4. If the package has Node-only modules (a Vite plugin), add them to `NODE_ONLY` in
-   `scripts/legacy-check.mjs`.
+4. If the package has Node-only modules (a Vite plugin, release tooling), name the subpath `vite`
+   or `node` and put helper modules in `src/node/`: `NODE_ONLY` in `scripts/legacy-check.mjs`
+   skips `dist/vite.js`, `dist/node.js` and `dist/node/`. Another name needs a change there.
 5. Write `README.md` (what it is, install, usage of each entry point, options, rules, what is
    tested on old engines, limits) and add one row to the table in the root `README.md`.
 6. Add the package to the table in `AGENTS.md` and to every skill it changes.

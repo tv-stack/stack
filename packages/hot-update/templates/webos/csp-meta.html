@@ -1,0 +1,10 @@
+<!--
+  webOS has no CSP setting in appinfo.json: put this tag first in the <head> of the store
+  package's index.html (the shell). Replace https://cdn.example.com with your CDN's origin and
+  add the inline scripts' hashes that `hot-update csp --cdn <origin> --html dist/index.html` prints.
+  blob: lets the verified files of a release run; connect-src lets the app fetch them.
+-->
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://cdn.example.com"
+/>

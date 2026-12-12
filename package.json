@@ -9,7 +9,7 @@
     "test": "vitest run",
     "size": "node scripts/size-check.mjs",
     "legacy": "node scripts/legacy-check.mjs",
-    "dev": "pnpm --filter @tv-stack/micro build && pnpm --filter \"./examples/*\" --parallel dev",
+    "dev": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./examples/*\" --parallel dev",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "example:check": "node scripts/example-check.mjs"
@@ -17,6 +17,7 @@
   "devDependencies": {
     "@solidjs/compiler": "^2.0.4",
     "@solidjs/web": "^2.0.5",
+    "@tv-stack/hot-update": "workspace:*",
     "@tv-stack/micro": "workspace:*",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",

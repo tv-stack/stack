@@ -12,3 +12,8 @@ coverage/
 @mf-types.zip
 # Personal IDE settings, nothing shared.
 .idea/
+# The example host's signing key and release output (examples/host/scripts/release.mjs).
+.keys/
+examples/host/.releases/
+examples/host/cdn/
+examples/host/public/builtin/

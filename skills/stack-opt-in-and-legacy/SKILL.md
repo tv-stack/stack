@@ -7,7 +7,7 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 
 ## Opt-in: an app pays only for what it imports
 
-- Each optional part is a subpath export (`@tv-stack/micro/solid`), built from its own
+- Each optional part is a subpath export (`@tv-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`), built from its own
   `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
   subpath. Types may be shared through a types-only file (`src/types.ts`).
 - Packages are `"sideEffects": false` and built one file per module (`preserveModules` in
@@ -20,15 +20,17 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 built `dist`, with `solid-js`, `@solidjs/*` and `@module-federation/*` external) and gzips it.
 
 - **Plain apps** (`plain-*.ts`): must hold no module matching `OPT_IN`; `plain-remote` must also
-  hold none of the host side (`HOST_SIDE`). They must not grow more than 1% (at least 8 bytes)
-  past `scripts/size-baseline.json`.
+  hold none of the host side (`HOST_SIDE`: micro's host modules and all of hot-update), and
+  `plain-host` nothing of hot-update. They must not grow more than 1% (at least 8 bytes) past
+  `scripts/size-baseline.json`. `plain-hot-update` is the host with `createHotUpdate`.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
   (`// vs: plain-remote`), else `plain-host`.
 
 Adding an opt-in subpath:
 
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
-2. Add its dist module to `OPT_IN` (`/\/micro\/dist\/(solid|vite)\.js$/`).
+2. Add its dist module to `OPT_IN` (micro's `solid` and `vite`, hot-update's `js-crypto`, `node`
+   and `node/*` today).
 3. `pnpm build && pnpm size`.
 
 When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit
@@ -47,7 +49,8 @@ The engines of webOS and Tizen TVs of recent years are Chromium 68 or newer.
   code avoids built-ins newer than Chromium 68 altogether.
 
 `pnpm legacy` (`scripts/legacy-check.mjs`, after `pnpm build`) reads every `.js` in
-`packages/*/dist` (but `NODE_ONLY` modules) and `examples/*/dist`:
+`packages/*/dist` (but `NODE_ONLY` modules: `dist/vite.js`, `dist/node.js`, `dist/node/`) and
+`examples/*/dist` (the host's `dist/builtin/` included: the built-in copy of the mini app):
 
 - parses it as ES2020 and rejects optional chaining and `??` (the ES2020 parser rejects top-level
   await, class fields, logical assignment);

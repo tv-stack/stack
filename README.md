@@ -3,9 +3,10 @@
 Shared packages for TV apps (webOS, Tizen and other TV web engines, Chromium 68 and newer), in
 one pnpm workspace. Published under the `@tv-stack` scope.
 
-| Package                                       | What it is                                                                                                                                                                                                                      |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@tv-stack/micro`](packages/micro/README.md) | Mini apps on Module Federation: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins. |
+| Package                                                 | What it is                                                                                                                                                                                                                                          |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@tv-stack/micro`](packages/micro/README.md)           | Mini apps on Module Federation: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.                     |
+| [`@tv-stack/hot-update`](packages/hot-update/README.md) | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases. |
 
 ## Try the example
 
@@ -14,16 +15,20 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` builds `@tv-stack/micro` and starts two Vite dev servers:
+`pnpm dev` builds the packages, publishes the hello mini app's example releases
+(`examples/host/scripts/release.mjs`) and starts the servers:
 
+- http://localhost:5180: the **shell** host (`examples/host`). It shows the hello mini app twice:
+  inside its Solid tree with `MiniApp`, and with `host.mount` into a plain element; its "missing"
+  button loads a mini app that does not exist, to show the fallback. hello comes through
+  `@tv-stack/hot-update`: the built-in copy (1.0.0) on the first start, then 2.0.0 from the example
+  CDN after a reload. `?channel=beta` gets 3.0.0, which never reports ready and is rolled back
+  after its timeout (`?readyTimeout=<ms>`, default 5000); `?channel=next` needs a store update;
+  `?channel=kill` turns the kill switch on. Clear the site's data to start over as a new TV.
+- http://localhost:5182: the example CDN (`examples/host/cdn/`, made by the release script).
 - http://localhost:5181: the **hello** mini app (`examples/hello`), which serves its
-  `mf-manifest.json` and exposes `./entry`.
-- http://localhost:5180: the **shell** host (`examples/host`), which registers `hello` by that
-  manifest URL at runtime and shows it twice: inside its Solid tree with `MiniApp`, and with
-  `host.mount` into a plain element. Its "missing" button loads a mini app that does not exist, to
-  show the fallback.
-
-The host takes another manifest URL from `VITE_HELLO_MANIFEST`.
+  `mf-manifest.json` and exposes `./entry`. The host loads it from there, without hot-update, with
+  `?direct` (or from `VITE_HELLO_MANIFEST`).
 
 ## Develop
 

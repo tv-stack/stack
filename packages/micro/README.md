@@ -16,7 +16,7 @@ What it adds to the federation runtime:
 - **Plugins**: one object carries the host's own hooks around a mini app load and any hook of the
   federation runtime (`beforeRequest`, `fetch`, `loadEntry`, `createScript`, `errorLoadRemote`,
   ...), so a later package can rewrite URLs, serve from a local cache, verify signatures or roll
-  back (see [Plugin hooks](#plugin-hooks)).
+  back (see [Plugin hooks](#plugin-hooks); `@tv-stack/hot-update` is such a plugin).
 - **Mini app convention**: `defineMiniApp` and an exposed `./entry` (`@tv-stack/micro/remote`).
 - **Build preset**: `@module-federation/vite` with the singletons filled in from package.json, a
   manifest, and output for Chromium 68 (`@tv-stack/micro/vite`).
@@ -314,27 +314,19 @@ The order of one `host.load(name)`: `beforeLoadApp` → (register the remote) �
 `import()`) → `onLoad` → `afterLoadApp`. On a failure: `errorLoadRemote` (inside the runtime) →
 `loadAppError` → the mini app's `fallback` → the host's `fallback`.
 
-### What a hot-update plugin can build on
+### Hot updates
 
-This package does not implement hot updates; it leaves the extension points a later package
-(`@tv-stack/hot-update`) needs:
+[`@tv-stack/hot-update`](../hot-update/README.md) is built on these hooks: `beforeLoadApp` picks
+the stored or built-in version, `fetch` serves the mini app's manifest from verified local bytes,
+`loadEntry` imports the remote entry from them, and `createScript`/`createLink` refuse a file of
+the release asked for by URL.
 
-- **Pick a version**: `beforeLoadApp` returns another `manifest` URL (the stored or newest
-  version), or call `host.update(name, manifest)`.
-- **Load from a local copy**: `fetch` answers the manifest from storage; `loadEntry` returns the
-  container from storage.
-- **Verify**: check a signature of the manifest in `fetch` before returning it.
-- **Roll back**: `loadAppError` returns the entry of the last good version; `errorLoadRemote`
-  recovers inside the runtime.
-- **Refuse what the shell cannot run**: the compat check raises `INCOMPATIBLE` before any code
-  loads; a plugin reports "needs a store update" from `loadAppError`.
-
-Limit to know: with the Vite build, remote entries are ES modules. The runtime loads them with
-`import()`, so `createScript` never runs for them, and the mini app's other chunks are imported by
-the browser's module loader directly, without any federation hook. A plugin sees and can replace
-the manifest (`fetch`) and the entry (`loadEntry`), not each chunk. Verifying every chunk needs
-more than these hooks (a manifest of chunk hashes checked before the entry is imported, served
-from verified local copies).
+Limit to know when you write such a plugin: with the Vite build, remote entries are ES modules.
+The runtime loads them with `import()`, so `createScript` never runs for them, and the mini app's
+other chunks are imported by the browser's module loader directly, without any federation hook.
+A plugin sees and can replace the manifest (`fetch`) and the entry (`loadEntry`), not each chunk.
+hot-update verifies every chunk anyway by loading all of them from verified `blob:` URLs (see its
+README, "How every chunk is verified").
 
 ## Compat rules
 
@@ -410,4 +402,5 @@ ES module remotes need `<script type="module">` and dynamic `import()`: Chromium
   each singleton, which turns that list off.
 - **CORS.** The host fetches each mini app's manifest and modules across origins.
 - **No manifest, no compat check.** A `remoteEntry.js` URL skips it.
-- **Hooks do not see every chunk** of an ES module remote (see [Plugin hooks](#plugin-hooks)).
+- **Hooks do not see every chunk** of an ES module remote (see [Plugin hooks](#plugin-hooks));
+  `@tv-stack/hot-update` works around it.

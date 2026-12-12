@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tizen (Samsung TV) config.xml of a store package that runs hot updates (@tv-stack/hot-update).
+  Replace: the ids, the name, the version, and https://cdn.example.com with your CDN's origin.
+  Use the CSP the CLI's csp command prints for your CDN and your built index.html (here without
+  the inline-script hash it adds to script-src).
+
+  - The internet privilege and <access> let the app fetch manifests and files from the CDN.
+  - blob: in script-src, style-src, img-src, font-src and media-src: verified files run from blob: URLs.
+  - Samsung's store policy: an app that downloads code at runtime is a "hosted" app, which Samsung
+    generally does not accept except in cases agreed with its Content Manager; read "Store
+    policies" in the package README before you submit.
+-->
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
+        id="http://example.com/myapp" version="1.0.0" viewmodes="maximized">
+  <tizen:application id="AbCdEfGhIj.MyApp" package="AbCdEfGhIj" required_version="5.0"/>
+  <name>My App</name>
+  <content src="index.html"/>
+  <icon src="icon.png"/>
+  <feature name="http://tizen.org/feature/screen.size.all"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable"
+                 encryption="disable" install-location="auto" hwkey-event="enable"/>
+
+  <!-- The CDN the releases come from (and nothing else on the network). -->
+  <access origin="https://cdn.example.com" subdomains="false"/>
+
+  <tizen:content-security-policy>default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://cdn.example.com</tizen:content-security-policy>
+</widget>

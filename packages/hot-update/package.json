@@ -1,0 +1,44 @@
+{
+  "name": "@tv-stack/hot-update",
+  "version": "0.0.0",
+  "description": "Updates the web part of a TV app (mini apps on @tv-stack/micro) without a store release: signed releases from a static CDN, stored in IndexedDB, applied on the next launch, every chunk verified before it runs, rollback when a version does not start.",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "bin",
+    "templates"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "hot-update": "./bin/hot-update.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./js-crypto": {
+      "types": "./dist/js-crypto.d.ts",
+      "import": "./dist/js-crypto.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "scripts": {
+    "build": "rolldown -c rolldown.config.js && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@tv-stack/micro": "workspace:*",
+    "acorn": "^8.19.2"
+  },
+  "devDependencies": {
+    "@module-federation/runtime": "2.9.7",
+    "@types/node": "^22.0.0",
+    "fake-indexeddb": "^6.0.0"
+  }
+}

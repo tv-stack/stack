@@ -1,5 +1,5 @@
 // A host that loads and mounts one mini app: the base the other apps are measured against. It
-// must hold no module of an opt-in subpath (solid, remote, vite).
+// must hold no module of an opt-in subpath (solid, remote, vite) and nothing of hot-update.
 import { createMicroHost } from "@tv-stack/micro";
 
 const host = createMicroHost({

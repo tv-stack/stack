@@ -47,11 +47,39 @@ What each change needs:
 
 The runtime logs its own warnings to stderr in failing-load tests; that is expected.
 
+## Unit tests of @tv-stack/hot-update
+
+`packages/hot-update/test/fixtures.ts`:
+
+- `fakeDist(dir, version)` writes a small built mini app (ES module entry, static and dynamic
+  imports, `new URL(..., import.meta.url)`, CSS with `url()`); `releaseSetup()` builds a built-in
+  release and CDN releases from it with the real `buildRelease`/`publishChannel` into temp
+  folders and gives the `read` option that serves them (`setOffline`, `tamper`, `reads`).
+- `fakeTv()` is one TV: a `fake-indexeddb` factory; each `store()` opens it again, as a new
+  launch does.
+- `fakeModules()` replaces `blob:` URLs and `import()` (`moduleEnv`): it records the rewritten
+  texts and returns a federation container for the remote entry.
+
+`test/hot-update.test.ts` runs launches on a real federation instance and micro host
+(`launch(setup, tv)`). Keys are made at run time (`testKey()`); never commit one.
+
+What each change needs: launch choice and rollback in `select.test.ts` (pure) and a flow in
+`hot-update.test.ts`; manifest rules in `manifest.test.ts`; crypto in `crypto.test.ts` (against
+Node's signatures); link kinds, the CLI and `buildRelease` in `release.test.ts`.
+
 ## The example check
 
 `scripts/example-check.mjs` serves `examples/hello` and `examples/host` with `vite preview`
-(ports 5181 and 5180), opens the host in headless Chrome (`CHROME_PATH`, else the usual install
-paths; CI uses the runner's `google-chrome`) and checks: the component renders and reacts, the
-shared singletons come from the host only, `host.mount`/`unmount`, the fallback, and a compat
-refusal (the manifest is rewritten to need `solid-js ^2.9.0`) with no mini app code fetched. Add a
-check there when you change what the example shows.
+(ports 5181 and 5180; the host's preview also starts the example CDN on 5182), opens the host in
+headless Chrome (`CHROME_PATH`, else the usual install paths; CI uses the runner's
+`google-chrome`) and checks:
+
+- micro, with `?direct`: the component renders and reacts, the shared singletons come from the
+  host only, `host.mount`/`unmount`, the fallback, and a compat refusal (the manifest is rewritten
+  to need `solid-js ^2.9.0`) with no mini app code fetched;
+- hot-update, in one browser context per TV (IndexedDB persists across reloads): built-in copy,
+  download, restart from `blob:` modules with no file fetched, offline start, tampered manifest
+  and file, rollback, needs store update, kill switch, `?jscrypto`, and a second host server on
+  5183 with the CSP of `hot-update csp` as a response header.
+
+Add a check there when you change what the example shows.
