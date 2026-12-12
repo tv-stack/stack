@@ -15,6 +15,7 @@
     "example:check": "node scripts/example-check.mjs"
   },
   "devDependencies": {
+    "@js-stack/api": "workspace:*",
     "@js-stack/micro": "workspace:*",
     "@solidjs/compiler": "^2.0.4",
     "@solidjs/web": "^2.0.5",
