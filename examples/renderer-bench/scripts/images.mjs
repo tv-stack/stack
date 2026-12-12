@@ -27,7 +27,7 @@ function chunk(type, data) {
   crc.writeUInt32BE(crc32(td));
   return Buffer.concat([len, td, crc]);
 }
-function png(w, h, pixel) {
+export function png(w, h, pixel) {
   const raw = Buffer.alloc((w * 3 + 1) * h);
   for (let y = 0; y < h; y++) {
     const row = y * (w * 3 + 1);

@@ -68,6 +68,8 @@ export function createVirtualList(options: VirtualListOptions): VirtualList {
   const step = options.itemSize + gap;
   const margin = options.margin === undefined ? 2 : options.margin;
   const content = new Node();
+  // Scrolling moves the content on the GPU: its items are not written again.
+  content.layer = true;
   options.parent.insert(content);
   let count = options.count;
   const items = new Map<number, Node>();

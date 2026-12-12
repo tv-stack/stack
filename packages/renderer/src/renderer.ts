@@ -6,6 +6,7 @@ import {
   KIND_IMAGE,
   KIND_SHADOW,
   KIND_TEXT,
+  MAX_LAYERS,
   MAX_UNITS,
   QUAD_FLOATS,
   VERTEX_FLOATS,
@@ -13,7 +14,7 @@ import {
   type Batch,
   type Scissor,
 } from "./gl";
-import { decodeImage, type Decoded } from "./images";
+import { createImageDecoder, type Decoded } from "./images";
 import { runLayout } from "./layout";
 import {
   DIRTY_ALPHA,
@@ -56,11 +57,18 @@ export interface RendererOptions {
   /** Images this far outside the screen (stage pixels) are loaded ahead. Default 540. */
   preloadMargin?: number;
   /**
-   * Decodes images at the size they are drawn (`createImageBitmap`'s resize options), which saves
-   * texture memory but stalls frames in Chrome while it resizes. Off by default: serve images at
-   * the size they are shown, and the GPU scales the rest. Default `false`.
+   * Decodes images at the size they are drawn (`createImageBitmap`'s resize options, or an
+   * `OffscreenCanvas` in the worker), so an atlas holds no more pixels than the screen shows.
+   * `false` keeps the file's size and lets the GPU scale it. Default `true`.
    */
   resizeImages?: boolean;
+  /**
+   * Fetches, decodes and resizes images in a Web Worker (made from a `blob:` URL), so the main
+   * thread only uploads them. Falls back to the main thread where a worker cannot start or has
+   * no `createImageBitmap`. Resizing on the main thread stalls frames in Chrome: with
+   * `imageWorker: false`, think about `resizeImages: false` too. Default `true`.
+   */
+  imageWorker?: boolean;
   /**
    * Redraws only the part of the screen that changed (needs a preserved drawing buffer, which
    * costs a copy on some GPUs). Default `false`.
@@ -102,6 +110,8 @@ export interface RendererStats {
   rebuilt: boolean;
   /** Context losses recovered from. */
   contextLosses: number;
+  /** Whether images are decoded in a Web Worker (see `imageWorker`). */
+  imageWorker: boolean;
 }
 
 /** The renderer: a scene of nodes drawn with WebGL on demand. */
@@ -145,8 +155,12 @@ interface DrawState {
   imageKey: string | null;
   imageEntry: Entry<WebGLTexture> | null;
   textKeys: string[];
+  /** The text layout the keys were made for (made again only when it changes). */
+  keysFor: TextLayout | undefined;
   textEntries: (Entry<WebGLTexture> | null)[];
   inView: boolean;
+  /** The layer the node's quads are in (null: the screen). */
+  layer: Node | null;
   clip: Scissor | null;
 }
 
@@ -195,7 +209,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const units = Math.min(MAX_UNITS, gl.gl.getParameter(gl.gl.MAX_TEXTURE_IMAGE_UNITS) as number);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
-  const resizeImages = options.resizeImages === true;
+  const resizeImages = options.resizeImages !== false;
+  const decoder = createImageDecoder(options.imageWorker !== false);
   const preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
   const clearRgba = toRgba(options.clearColor === undefined ? 0x000000ff : options.clearColor);
   const clear: [number, number, number, number] = [
@@ -240,6 +255,57 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let batches: Batch[] = [];
   let batchCount = 0;
   let displayDirty = true;
+
+  // --- translate layers ---
+  // Layer i's offset (canvas pixels) is offsets[2i], offsets[2i + 1]; index 0 is the screen.
+  const offsets = new Float32Array(MAX_LAYERS * 2);
+  const layerNodes: (Node | null)[] = [];
+  for (let i = 0; i < MAX_LAYERS; i++) layerNodes.push(null);
+  let layersMoved = false;
+  // Layers that hold a clip: moving one moves a scissor, so the draw order is built again.
+  let clipInLayer = false;
+  // The layer of the quads being written.
+  let quadLayer = 0;
+  // Nodes in a layer that wait for a texture until they come near the screen.
+  const needy = new Set<Node>();
+
+  function assignLayer(node: Node): void {
+    for (let i = 1; i < MAX_LAYERS; i++)
+      if (!layerNodes[i]) {
+        layerNodes[i] = node;
+        node.layerIndex = i;
+        return;
+      }
+  }
+  function releaseLayer(node: Node): void {
+    if (node.layerIndex > 0) {
+      layerNodes[node.layerIndex] = null;
+      offsets[node.layerIndex * 2] = 0;
+      offsets[node.layerIndex * 2 + 1] = 0;
+    }
+    node.layerIndex = 0;
+  }
+  // Where a layer's children start on the stage: its position in its own layer, plus that layer's start.
+  function layerOrigin(node: Node, stamp: number): void {
+    const st = node.draw as DrawState | undefined;
+    const outer = st ? st.layer : null;
+    let ox = 0;
+    let oy = 0;
+    if (outer && outer.layerIndex > 0) {
+      if (layerStamp[outer.layerIndex] !== stamp) layerOrigin(outer, stamp);
+      ox = outer.ox;
+      oy = outer.oy;
+    }
+    node.ox = ox + node.wx;
+    node.oy = oy + node.wy;
+    const i = node.layerIndex;
+    layerStamp[i] = stamp;
+    // Whole canvas pixels, so text stays sharp.
+    offsets[i * 2] = Math.round(node.ox * ratio);
+    offsets[i * 2 + 1] = Math.round(node.oy * ratio);
+  }
+  const layerStamp: number[] = [];
+  for (let i = 0; i < MAX_LAYERS; i++) layerStamp.push(0);
   let damage: Scissor | null = null;
   let listEntries: Entry<WebGLTexture>[] = [];
 
@@ -316,7 +382,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const y0 = y - pad;
     const x1 = x + w + pad;
     const y1 = y + h + pad;
-    const params = kind * 16 + unit;
+    const params = quadLayer * 256 + kind * 16 + unit;
     for (let v = 0; v < 4; v++) {
       const right = v === 1 || v === 3;
       const bottom = v >= 2;
@@ -369,8 +435,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         imageKey: null,
         imageEntry: null,
         textKeys: [],
+        keysFor: undefined,
         textEntries: [],
         inView: false,
+        layer: null,
         clip: null,
       };
       node.draw = st;
@@ -403,7 +471,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (pending.has(key)) return;
     const p: Pending = { key, users: new Set(), decoded: null, failed: false };
     pending.set(key, p);
-    decodeImage(url, w, h).then(
+    decoder.decode(url, w, h).then(
       (d) => {
         if (pending.get(key) !== p) return d.close();
         p.decoded = d;
@@ -464,9 +532,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const a = node.wa;
     const before = kinds(st);
     const pageBefore = st.image >= 0 ? slotPage[st.image] : null;
+    // Quads are written in their layer's space; the screen position adds the layer's offset.
+    const L = st.layer ? st.layer.layerIndex : 0;
+    quadLayer = L;
+    const ax = x + offsets[L * 2]!;
+    const ay = y + offsets[L * 2 + 1]!;
 
-    // In view (with the preload margin for images)?
-    const clip = st.clip || screen;
+    // In view (with the preload margin for images)? A layer's quads are not culled (it moves
+    // without them being visited), but what they load waits until they come near.
+    const clip = L > 0 ? screen : st.clip || screen;
     let ext = 0;
     const sh = node._shadow;
     if (sh)
@@ -476,13 +550,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           Math.max(Math.abs(sh.x || 0), Math.abs(sh.y || 0))) *
         s;
     const inView =
-      x + w + ext > clip.x && x - ext < clip.x + clip.w && y + h + ext > clip.y && y - ext < clip.y + clip.h;
-    if (inView !== st.inView) {
-      st.inView = inView;
+      ax + w + ext > clip.x && ax - ext < clip.x + clip.w && ay + h + ext > clip.y && ay - ext < clip.y + clip.h;
+    const drawn = L > 0 || inView;
+    if (drawn !== st.inView) {
+      st.inView = drawn;
       displayDirty = true;
     }
     const near =
-      x + w + preload > 0 && x - preload < canvas.width && y + h + preload > 0 && y - preload < canvas.height;
+      ax + w + preload > 0 && ax - preload < canvas.width && ay + h + preload > 0 && ay - preload < canvas.height;
+    let waits = false;
 
     // Shadow.
     if (sh && node._shadowColor & 0xff) {
@@ -512,8 +588,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         0,
       );
     } else if (st.shadow >= 0) {
-      release(st.shadow);
-      st.shadow = -1;
+      // Kept as an empty quad (no pixels): a focus look that comes and goes does not rebuild
+      // the draw order. Freed with the node.
+      writeQuad(st.shadow, KIND_BOX, 0, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
 
     // Image (looked up first: the border goes on the top quad).
@@ -531,6 +608,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       entry = images.get(key) || null;
       st.imageEntry = entry;
       if (!entry && near) requestImage(key, node._src, dw, dh);
+      if (!entry && !near) waits = true;
     } else if (st.imageKey !== null) {
       unuse(imageUsers, st.imageKey, node);
       st.imageKey = null;
@@ -568,8 +646,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         packColor(node._borderColor, a),
       );
     } else if (st.fill >= 0) {
-      release(st.fill);
-      st.fill = -1;
+      // Kept as an empty quad (no pixels): a focus look that comes and goes does not rebuild
+      // the draw order. Freed with the node.
+      writeQuad(st.fill, KIND_BOX, 0, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
 
     if (entry) {
@@ -608,12 +687,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // Text lines.
     const t = isText ? node.textLayout : undefined;
     const lines = t ? t.lines : [];
-    const keys: string[] = [];
-    for (let i = 0; i < lines.length; i++)
-      keys.push(t!.font + "|" + node._fontSize * r + "|" + t!.lineHeight + "|" + lines[i]!.text);
-    for (const k of st.textKeys) if (keys.indexOf(k) < 0) unuse(textUsers, k, node);
-    for (const k of keys) use(textUsers, k, node);
-    st.textKeys = keys;
+    let keys = st.textKeys;
+    // A new layout comes with new text or font (the ratio never changes): only then new keys.
+    if (t !== st.keysFor) {
+      keys = [];
+      for (let i = 0; i < lines.length; i++)
+        keys.push(t!.font + "|" + node._fontSize * r + "|" + t!.lineHeight + "|" + lines[i]!.text);
+      for (const k of st.textKeys) if (keys.indexOf(k) < 0) unuse(textUsers, k, node);
+      for (const k of keys) use(textUsers, k, node);
+      st.textKeys = keys;
+      st.keysFor = t;
+    }
     while (st.text.length > lines.length) release(st.text.pop()!);
     while (st.text.length < lines.length) st.text.push(-1);
     const color = node._color & 0xff ? node._color : 0xffffffff;
@@ -623,6 +707,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const line = lines[i]!;
       const e = inView || near ? textEntry(node, keys[i]!, line.text, t!) : texts.get(keys[i]!) || null;
       st.textEntries[i] = e;
+      if (!e && !(inView || near)) waits = true;
       if (!e) {
         if (st.text[i]! >= 0) {
           release(st.text[i]!);
@@ -666,6 +751,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     const after = kinds(st);
     if (after !== before || (st.image >= 0 && slotPage[st.image] !== pageBefore)) displayDirty = true;
+    if (L > 0 && waits) needy.add(node);
+    else needy.delete(node);
   }
 
   // Moves one quad by dx, dy (positions only).
@@ -697,27 +784,33 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const y = node.wy * r;
     const w = node._w * s;
     const h = node._h * s;
+    const L = st.layer ? st.layer.layerIndex : 0;
+    quadLayer = L;
+    const ax = x + offsets[L * 2]!;
+    const ay = y + offsets[L * 2 + 1]!;
     const near =
-      x + w + preload > 0 && x - preload < canvas.width && y + h + preload > 0 && y - preload < canvas.height;
+      ax + w + preload > 0 && ax - preload < canvas.width && ay + h + preload > 0 && ay - preload < canvas.height;
     if (near && st.imageKey !== null && !st.imageEntry) return false;
     const t = node._text !== null ? node.textLayout : undefined;
     const lines = t ? t.lines : null;
     if (lines && near) for (let i = 0; i < lines.length; i++) if (!st.textEntries[i]) return false;
     written++;
-    const clip = st.clip || screen;
-    let ext = 0;
-    const sh = node._shadow;
-    if (sh)
-      ext =
-        ((sh.blur === undefined ? 16 : sh.blur) +
-          (sh.spread || 0) +
-          Math.max(Math.abs(sh.x || 0), Math.abs(sh.y || 0))) *
-        s;
-    const inView =
-      x + w + ext > clip.x && x - ext < clip.x + clip.w && y + h + ext > clip.y && y - ext < clip.y + clip.h;
-    if (inView !== st.inView) {
-      st.inView = inView;
-      displayDirty = true;
+    if (L === 0) {
+      const clip = st.clip || screen;
+      let ext = 0;
+      const sh = node._shadow;
+      if (sh)
+        ext =
+          ((sh.blur === undefined ? 16 : sh.blur) +
+            (sh.spread || 0) +
+            Math.max(Math.abs(sh.x || 0), Math.abs(sh.y || 0))) *
+          s;
+      const inView =
+        x + w + ext > clip.x && x - ext < clip.x + clip.w && y + h + ext > clip.y && y - ext < clip.y + clip.h;
+      if (inView !== st.inView) {
+        st.inView = inView;
+        displayDirty = true;
+      }
     }
     if (st.shadow >= 0) shiftSlot(st.shadow, dx, dy);
     if (st.fill >= 0) shiftSlot(st.fill, dx, dy);
@@ -741,6 +834,18 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return true;
   }
 
+  // A node of a layer that waits for a texture: written again once it is near the screen.
+  function nearNow(node: Node): void {
+    const st = node.draw as DrawState;
+    const L = st.layer ? st.layer.layerIndex : 0;
+    const x = node.wx * ratio + offsets[L * 2]!;
+    const y = node.wy * ratio + offsets[L * 2 + 1]!;
+    const w = node._w * node.ws * ratio;
+    const h = node._h * node.ws * ratio;
+    if (x + w + preload > 0 && x - preload < canvas.width && y + h + preload > 0 && y - preload < canvas.height)
+      writeNode(node);
+  }
+
   function freeNode(node: Node): void {
     const st = node.draw as DrawState | undefined;
     if (!st) return;
@@ -751,14 +856,30 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     unuse(imageUsers, st.imageKey, node);
     for (const k of st.textKeys) unuse(textUsers, k, node);
     deferredText.delete(node);
+    needy.delete(node);
+    if (node.layerIndex > 0) releaseLayer(node);
     node.draw = undefined;
   }
 
-  // Walks the dirty parts of the tree: world transforms, alpha, quads.
-  function update(node: Node, parent: Node | null, force: boolean): void {
+  // Walks the dirty parts of the tree: world transforms, alpha, quads. `layer` is the layer the
+  // node is in; `full` rewrites everything (the first frame, a restored context).
+  function update(node: Node, parent: Node | null, force: boolean, layer: Node | null, full: boolean): void {
     const f = node.flags;
     node.flags = 0;
-    const moved = force || (f & (DIRTY_TRANSFORM | DIRTY_ALPHA)) !== 0;
+    const st = state(node);
+    if (st.layer !== layer) {
+      st.layer = layer;
+      force = true;
+    }
+    // Becomes, or stops being, a layer: its children move to the other space.
+    let relayer = false;
+    if (node._layer !== node.layerIndex > 0) {
+      if (node._layer) assignLayer(node);
+      else releaseLayer(node);
+      relayer = node._layer === node.layerIndex > 0;
+      if (relayer) displayDirty = true;
+    }
+    const moved = force || full || (f & (DIRTY_TRANSFORM | DIRTY_ALPHA)) !== 0;
     const ows = node.ws;
     const owa = node.wa;
     const owx = node.wx;
@@ -767,9 +888,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (parent) {
         const ps = parent.ws;
         const sc = node._scale;
+        // Children of a layer are placed in its space, which starts at the layer's origin.
+        const inner = parent.layerIndex > 0;
         node.ws = ps * sc;
-        node.wx = parent.wx + ps * (node._x + node._w * (1 - sc) * node._pivotX);
-        node.wy = parent.wy + ps * (node._y + node._h * (1 - sc) * node._pivotY);
+        node.wx = (inner ? 0 : parent.wx) + ps * (node._x + node._w * (1 - sc) * node._pivotX);
+        node.wy = (inner ? 0 : parent.wy) + ps * (node._y + node._h * (1 - sc) * node._pivotY);
         node.wa = parent.wa * node._alpha;
       } else {
         node.ws = node._scale;
@@ -779,6 +902,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       if (node._clip) displayDirty = true;
     }
+    const isLayer = node.layerIndex > 0;
+    if (isLayer && (moved || relayer)) {
+      layerOrigin(node, frame);
+      layersMoved = true;
+    }
     if (f & DIRTY_TEXT) node.measure();
     if (f & (DIRTY_VISUAL | DIRTY_TEXT)) writeNode(node);
     else if (moved) {
@@ -786,7 +914,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (node.ws !== ows || node.wa !== owa || !shiftNode(node, (node.wx - owx) * ratio, (node.wy - owy) * ratio))
         writeNode(node);
     }
-    if (moved || f & DIRTY_CHILD) for (const c of node.children) update(c, node, moved);
+    // A layer that only moved leaves its children as they are: the GPU moves them.
+    const childForce = isLayer ? relayer || (moved && (node.ws !== ows || node.wa !== owa)) : moved || relayer;
+    if (childForce || full || f & DIRTY_CHILD) {
+      const inner = isLayer ? node : layer;
+      for (const c of node.children) update(c, node, childForce, inner, full);
+    }
   }
 
   const screen: Scissor = { x: 0, y: 0, w: canvas.width, h: canvas.height };
@@ -797,13 +930,16 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function collect(node: Node, clip: Scissor | null): void {
     if (node._hidden || node._alpha <= 0) return;
     const st = node.draw as DrawState | undefined;
+    const inLayer = !!st && !!st.layer && st.layer.layerIndex > 0;
     if (st) {
       if (st.clip !== clip) {
         st.clip = clip;
-        // In view against the new clip.
-        const c = clip || screen;
-        st.inView = slotIn(st.shadow, c) || slotIn(st.fill, c) || slotIn(st.image, c);
-        for (let i = 0; !st.inView && i < st.text.length; i++) st.inView = slotIn(st.text[i]!, c);
+        // In view against the new clip (a layer's quads are not culled).
+        if (!inLayer) {
+          const c = clip || screen;
+          st.inView = slotIn(st.shadow, c) || slotIn(st.fill, c) || slotIn(st.image, c);
+          for (let i = 0; !st.inView && i < st.text.length; i++) st.inView = slotIn(st.text[i]!, c);
+        }
       }
       if (st.inView) {
         if (st.shadow >= 0) push(st.shadow, clip);
@@ -814,9 +950,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     if (node._clip) {
       const r = ratio * node.ws;
+      // The scissor is on the screen: a clip in a layer adds the layer's offset.
+      let ox = 0;
+      let oy = 0;
+      if (inLayer) {
+        clipInLayer = true;
+        ox = st!.layer!.ox * ratio;
+        oy = st!.layer!.oy * ratio;
+      }
       const box = {
-        x: Math.floor(node.wx * ratio),
-        y: Math.floor(node.wy * ratio),
+        x: Math.floor(node.wx * ratio + ox),
+        y: Math.floor(node.wy * ratio + oy),
         w: Math.ceil(node._w * r),
         h: Math.ceil(node._h * r),
       };
@@ -842,6 +986,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function rebuild(): void {
     order = [];
     orderClip = [];
+    clipInLayer = false;
     collect(root, null);
     const n = order.length;
     const need = n * 6;
@@ -954,6 +1099,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     written: 0,
     rebuilt: false,
     contextLosses: 0,
+    imageWorker: false,
   };
 
   function requestFrame(): void {
@@ -996,8 +1142,21 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       deferredText.forEach((n) => n.mark(DIRTY_VISUAL));
       deferredText.clear();
     }
-    update(root, null, first);
+    layersMoved = false;
+    update(root, null, false, null, first);
     first = false;
+    if (layersMoved) {
+      // Layers inside a moved layer were not visited: their origins follow.
+      for (let i = 1; i < MAX_LAYERS; i++) {
+        const l = layerNodes[i];
+        if (l && layerStamp[i] !== frame) layerOrigin(l, frame);
+      }
+      // What waited in a layer for a texture may be near now (every 4th frame of a move: the
+      // preload margin is far wider than 4 frames of scrolling).
+      if (needy.size && (frame % 4 === 0 || !again)) needy.forEach(nearNow);
+      if (clipInLayer) displayDirty = true;
+      if (damageOn) addDamage(0, 0, canvas.width, canvas.height);
+    }
     images.trim(frame);
     texts.trim(frame);
     const t3 = now();
@@ -1005,6 +1164,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     flushVertices();
     if (damage || !damageOn || stats.rebuilt) {
       const d = damageOn && damage ? clampToScreen(damage) : null;
+      gl.setOffsets(offsets);
       gl.draw(batches, batchCount, clear, indices instanceof Uint32Array, d);
     }
     damage = null;
@@ -1023,6 +1183,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.updateMs = t3 - t2;
     stats.drawMs = t4 - t3;
     stats.written = written;
+    stats.imageWorker = decoder.worker;
     for (const l of listeners) l(stats);
     if (again || ready.length || deferredText.size || root.flags) requestFrame();
   }
@@ -1131,6 +1292,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       ),
     destroy() {
       destroyed = true;
+      decoder.destroy();
       canvas.removeEventListener("webglcontextlost", onLost, false);
       canvas.removeEventListener("webglcontextrestored", onRestored, false);
       images.reset();

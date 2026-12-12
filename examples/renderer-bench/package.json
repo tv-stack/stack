@@ -9,7 +9,8 @@
     "build": "node scripts/images.mjs && vite build",
     "preview": "vite preview --port 5190 --host",
     "bench": "node scripts/bench.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "tizen": "node scripts/tizen.mjs"
   },
   "dependencies": {
     "@solidjs/universal": "^2.0.5",

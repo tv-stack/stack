@@ -282,8 +282,55 @@ export function mounted(name: string): void {
   if (params.has("run")) {
     settled()
       .then(() => run(name))
-      .then(show);
+      .then((r) => {
+        show(r);
+        report(name, r, params);
+      });
   }
+  // Back (a TV remote's Back key, Escape, Backspace) returns to the launcher.
+  document.addEventListener("keydown", (e) => {
+    if (e.isTrusted && (e.keyCode === 10009 || e.keyCode === 461 || e.keyCode === 27 || e.keyCode === 8))
+      location.href = "./index.html" + keepReport(location.search);
+  });
+}
+
+// Only the report address goes back to the launcher.
+function keepReport(query: string): string {
+  const report = new URLSearchParams(query).get("report");
+  return report ? "?report=" + encodeURIComponent(report) : "";
+}
+
+/**
+ * After a run: keeps the result for the launcher (localStorage), POSTs it to `report` (the
+ * collector of scripts/tizen.mjs on the computer) and logs it, then goes on to `next` if given.
+ */
+function report(name: string, r: Result, params: URLSearchParams): void {
+  // The page's name (tvstack, solidtv): the launcher and the collector key results by it.
+  const app = (/(\w+)\.html/.exec(location.pathname) || [])[1] || name;
+  const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean } } }).__renderer;
+  const text = JSON.stringify({
+    app,
+    ...r,
+    imageWorker: renderer && renderer.stats ? renderer.stats.imageWorker : undefined,
+    userAgent: navigator.userAgent,
+    screen: [screen.width, screen.height],
+  });
+  console.log("BENCH_RESULT " + text);
+  try {
+    localStorage.setItem("bench:" + app, text);
+  } catch {
+    // Private mode: the screen and the collector still have it.
+  }
+  const url = params.get("report");
+  if (url) {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    // text/plain: a simple request, no CORS preflight.
+    xhr.setRequestHeader("Content-Type", "text/plain");
+    xhr.send(text);
+  }
+  const next = params.get("next");
+  if (next) setTimeout(() => (location.href = next), 5000);
 }
 
 function box(): HTMLElement {

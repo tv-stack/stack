@@ -8,7 +8,10 @@ export const VERTEX_BYTES = VERTEX_FLOATS * 4;
 /** Floats per quad (4 vertices). */
 export const QUAD_FLOATS = VERTEX_FLOATS * 4;
 
-/** Quad kinds, in `params.w` as `kind * 16 + texture unit`. */
+/**
+ * Quad kinds, in `params.w` as `layer * 256 + kind * 16 + texture unit`: the vertex shader adds
+ * its layer's offset to the position (see {@link MAX_LAYERS}).
+ */
 export const KIND_BOX = 0;
 export const KIND_IMAGE = 1;
 export const KIND_TEXT = 2;
@@ -16,6 +19,13 @@ export const KIND_SHADOW = 3;
 
 /** How many texture units a batch may use. */
 export const MAX_UNITS = 8;
+
+/**
+ * Translate layers: offsets the vertex shader adds to the quads of a layer, so moving a layer
+ * moves everything in it with one uniform. Layer 0 is the screen (offset 0). 64 offsets fit the
+ * 128 vertex uniform vectors every WebGL1 GPU has.
+ */
+export const MAX_LAYERS = 64;
 
 const VERTEX = `
 attribute vec2 a_pos;
@@ -26,6 +36,7 @@ attribute vec4 a_params;
 attribute vec4 a_color;
 attribute vec4 a_border;
 uniform vec2 u_res;
+uniform vec2 u_offset[${MAX_LAYERS}];
 varying vec2 v_local;
 varying vec2 v_size;
 varying vec2 v_uv;
@@ -33,11 +44,13 @@ varying vec4 v_params;
 varying vec4 v_color;
 varying vec4 v_border;
 void main() {
-  gl_Position = vec4(a_pos.x / u_res.x * 2.0 - 1.0, 1.0 - a_pos.y / u_res.y * 2.0, 0.0, 1.0);
+  float layer = floor(a_params.w / 256.0 + 0.001);
+  vec2 pos = a_pos + u_offset[int(layer)];
+  gl_Position = vec4(pos.x / u_res.x * 2.0 - 1.0, 1.0 - pos.y / u_res.y * 2.0, 0.0, 1.0);
   v_local = a_local;
   v_size = a_size;
   v_uv = a_uv;
-  v_params = a_params;
+  v_params = vec4(a_params.xyz, a_params.w - layer * 256.0);
   v_color = vec4(a_color.rgb * a_color.a, a_color.a);
   v_border = vec4(a_border.rgb * a_border.a, a_border.a);
 }`;
@@ -121,6 +134,7 @@ export class GLBackend {
   declare ibo: WebGLBuffer | null;
   declare white: WebGLTexture | null;
   declare uRes: WebGLUniformLocation | null;
+  declare uOffset: WebGLUniformLocation | null;
   declare vboBytes: number;
   declare iboBytes: number;
   /** 32-bit indices (OES_element_index_uint or WebGL2). */
@@ -146,6 +160,7 @@ export class GLBackend {
     this.ibo = null;
     this.white = null;
     this.uRes = null;
+    this.uOffset = null;
     this.vboBytes = 0;
     this.iboBytes = 0;
     this.uintIndices = false;
@@ -178,6 +193,7 @@ export class GLBackend {
     gl.useProgram(p);
     this.program = p;
     this.uRes = gl.getUniformLocation(p, "u_res");
+    this.uOffset = gl.getUniformLocation(p, "u_offset");
     for (let u = 0; u < MAX_UNITS; u++) gl.uniform1i(gl.getUniformLocation(p, "u_t" + u), u);
 
     this.vbo = gl.createBuffer();
@@ -278,6 +294,11 @@ export class GLBackend {
       this.iboBytes = bytes;
     } else gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, view);
     this.uploadBytes += view.byteLength;
+  }
+
+  /** Sets the layers' offsets (x, y pairs in canvas pixels, layer 0 first). */
+  setOffsets(offsets: Float32Array): void {
+    this.gl.uniform2fv(this.uOffset, offsets);
   }
 
   /** Clears and draws the batches; with `damage`, only inside it. */

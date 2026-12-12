@@ -111,6 +111,13 @@ export interface NodeProps {
   itemSize?: number;
   /** Hidden nodes and their children are not drawn. */
   hidden?: boolean;
+  /**
+   * Makes the node a translate layer: moving it (x, y, or a parent's move) moves its children on
+   * the GPU with one uniform, without writing their quads again. For containers that scroll (a
+   * page, a rail's content). Children of a layer are not culled against the screen, so keep what
+   * is in it bounded (a virtual list). At most 63 layers are active; more act as plain nodes.
+   */
+  layer?: boolean;
 }
 
 let nextId = 1;
@@ -139,6 +146,7 @@ export class Node {
   declare _pivotY: number;
   declare _alpha: number;
   declare _clip: boolean;
+  declare _layer: boolean;
   declare _hidden: boolean;
   declare _color: number;
   declare _colorEnd: number;
@@ -169,7 +177,17 @@ export class Node {
   declare _absolute: boolean;
   declare _itemSize: number;
 
-  /** World transform, set by the renderer: position of the node's origin, scale and alpha. */
+  /**
+   * Set by the renderer: the node's translate layer (0: not one), and for a layer, where its
+   * children's space starts on the stage.
+   */
+  declare layerIndex: number;
+  declare ox: number;
+  declare oy: number;
+  /**
+   * World transform, set by the renderer: position of the node's origin (in the space of the
+   * nearest layer above it: the stage when there is none), scale and alpha.
+   */
   declare wx: number;
   declare wy: number;
   declare ws: number;
@@ -196,6 +214,10 @@ export class Node {
     this._pivotY = 0.5;
     this._alpha = 1;
     this._clip = false;
+    this._layer = false;
+    this.layerIndex = 0;
+    this.ox = 0;
+    this.oy = 0;
     this._hidden = false;
     this._color = 0;
     this._colorEnd = 0;
@@ -392,6 +414,16 @@ export class Node {
   set clip(v: boolean) {
     if (v !== this._clip) {
       this._clip = v;
+      if (this.owner) this.owner.invalidateDisplay();
+      this.mark(DIRTY_TRANSFORM);
+    }
+  }
+  get layer(): boolean {
+    return this._layer;
+  }
+  set layer(v: boolean) {
+    if (v !== this._layer) {
+      this._layer = v;
       if (this.owner) this.owner.invalidateDisplay();
       this.mark(DIRTY_TRANSFORM);
     }
@@ -626,7 +658,15 @@ export class Node {
 
   /** The node's box on the screen (stage pixels), from the last frame's world transform. */
   screenRect(): { x: number; y: number; w: number; h: number } {
-    return { x: this.wx, y: this.wy, w: this._w * this.ws, h: this._h * this.ws };
+    let ox = 0;
+    let oy = 0;
+    for (let p = this.parent; p; p = p.parent)
+      if (p.layerIndex > 0) {
+        ox = p.ox;
+        oy = p.oy;
+        break;
+      }
+    return { x: this.wx + ox, y: this.wy + oy, w: this._w * this.ws, h: this._h * this.ws };
   }
 }
 

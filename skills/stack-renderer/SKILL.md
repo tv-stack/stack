@@ -17,7 +17,8 @@ on a slow CPU, and by the benchmark.
 - Order: tickers (animations) → uploads of decoded images (within `uploadBudget` ms, at least
   one) → `runLayout` (dirty containers only, deepest first) → `update` (world transforms down the
   dirty paths; `writeNode` for nodes whose look changed; `shiftNode` for nodes that only moved,
-  which adds the move to the positions of their quads) → atlas `trim` → `rebuild` (only when the
+  which adds the move to the positions of their quads; a layer that only moved updates its
+  offset and stops there) → atlas `trim` → `rebuild` (only when the
   draw order changed) → `flushVertices` (`bufferSubData` of merged dirty slot ranges) → one
   `drawElements` per batch.
 - A node's quads live in fixed **slots** of one `Float32Array` (4 vertices × 14 floats). The
@@ -28,6 +29,15 @@ on a slow CPU, and by the benchmark.
   `CHILD` up the path to the root. A setter that changes the look marks `VISUAL`; a size change
   marks the parent's layout. Changing what is drawn at all (alpha to or from 0, hidden, insert,
   remove) invalidates the draw order.
+- **Layers** (`layer: true`, the virtual list's content): quads under a layer are written in its
+  space and carry its index in `params.w` (`layer * 256 + kind * 16 + unit`); the vertex shader
+  adds `u_offset[layer]`. `wx`/`wy` are positions in the nearest layer's space (`screenRect()`
+  adds the layer's `ox`/`oy`). Quads in a layer are not culled; their missing textures wait in
+  `needy` and are checked every 4th frame of a move. 63 layers at most (`MAX_LAYERS` in `gl.ts`).
+- Images: `createImageDecoder` (`src/images.ts`) runs a worker made from the text of
+  `workerMain` (so that function must use nothing from outside it) that loads with
+  XMLHttpRequest, decodes and resizes with `createImageBitmap`, and transfers the bitmap back.
+  Resizing on the main thread stalled frames in Chrome; keep it in the worker.
 - Transforms are translate plus uniform scale only, so clips stay scissor rectangles. Do not add
   rotation without a plan for clips.
 - Textures are described on the CPU (image URL and size, text line and font), so a lost context
@@ -88,6 +98,23 @@ Pages take `?run` (run the script on load and show the result on screen), `?fps`
 both apps), `?stats` (the renderer's own overlay), `?damage` and `?virtual=0` (ours). On a TV,
 open `http://<computer's LAN address>:5190/tvstack.html?run` from the dev server (it listens on
 the LAN), in the TV's browser or a packaged app that loads that URL.
+
+### On a Samsung Tizen TV
+
+```bash
+pnpm build
+pnpm --filter example-renderer-bench tizen -- --package-only   # build and sign only
+pnpm --filter example-renderer-bench tizen -- <TV_IP>          # also sdb connect, install, run, collect
+```
+
+`scripts/tizen.mjs` builds each page with `BENCH_TIZEN=<page>` (classic scripts: module scripts
+may be refused from the app's `file:` URLs), writes `config.xml`, an icon and `bench-config.js`
+(the collector's address, auto-run), signs with the active profile of
+`~/tizen-studio-data/profile/profiles.xml`, installs with `tizen install` and starts the app with
+`tizen run`. The launcher runs both renderers; each POSTs its result to the collector on port
+5191, which writes `results/tv-<app>.json`. The TV needs Developer Mode with the computer's IP;
+when `sdb connect` fails, report its output. To check the packaged pages without a TV, open
+`dist-tizen/index.html` in Chrome started with `--allow-file-access-from-files`.
 
 Headless Chrome on a desktop is not a TV: CPU throttling slows JavaScript but not the GPU, and
 the GPU is the machine's own. Report it as such, and get TV numbers before deciding on

@@ -8,8 +8,8 @@
 // 4 times slower), each run opens the page in a fresh browser context (a cold cache) with a
 // 1920x1080 viewport, waits until the first screen's images are uploaded, then calls
 // window.__bench.run() (src/bench.ts) and reads the JS heap after a garbage collection. The table
-// has the median of the runs. A CPU profile of one more run at the first rate above 1 tells where
-// the main thread's time goes, by chunk (vite.config.js puts each library in its own chunk).
+// has the median of the runs. CPU profiles of as many more runs at the first rate above 1 tell
+// where the main thread's time goes, by chunk (vite.config.js puts each library in its own chunk).
 //
 // Chrome: CHROME_PATH, else the usual install paths. Headless Chrome draws with the machine's GPU
 // when it has one (the results name it); the GPU is not throttled, only the main thread.
@@ -27,6 +27,9 @@ const arg = (name, fallback) => {
 };
 const rates = arg("throttle", "1,4,6").split(",").map(Number);
 const runs = Number(arg("runs", "3"));
+// Main-thread time is noisier than frame times (anything else running on the machine shows up in
+// it): more profiled runs give a steadier median.
+const profileRuns = Number(arg("profile-runs", String(runs)));
 const port = Number(arg("port", "5192"));
 const only = arg("apps", "tvstack,tvstack-all,solidtv").split(",");
 const APPS = [
@@ -165,11 +168,20 @@ for (const app of APPS) {
     results.push(med);
   }
 }
+// Profiles: `--profile-runs` per app (default `--runs`), the apps taking turns (so a busier machine for a while hits them
+// all); the median run by busy time is kept.
 const profileRate = rates.find((r) => r > 1) || rates[0];
 const profiles = {};
-for (const app of APPS) {
-  if (app.id === "tvstack-all") continue;
-  profiles[app.id] = (await once(app, profileRate, true)).cpu;
+const profiled = {};
+for (let r = 0; r < profileRuns; r++)
+  for (const app of APPS) {
+    const cpu = (await once(app, profileRate, true)).cpu;
+    (profiled[app.id] ||= []).push(cpu);
+    console.log(`${app.name} profile x${profileRate} run ${r + 1}: main thread busy ${cpu.busyMs} ms`);
+  }
+for (const [id, list] of Object.entries(profiled)) {
+  list.sort((a, b) => a.busyMs - b.busyMs);
+  profiles[id] = { ...list[Math.floor((list.length - 1) / 2)], busyRuns: list.map((p) => p.busyMs) };
 }
 await browser.close();
 await new Promise((r) => server.httpServer.close(r));
@@ -198,7 +210,7 @@ for (const [k, s] of Object.entries(sizes))
     .map(([c, z]) => `${c} ${kb(z)}`)
     .join(", ")} |\n`;
 for (const [k, p] of Object.entries(profiles)) {
-  md += `\nMain thread at ${profileRate}x, ${k} (busy ${p.busyMs} of ${p.totalMs} ms): `;
+  md += `\nMain thread at ${profileRate}x, ${k} (busy ${p.busyMs} of ${p.totalMs} ms, median of ${p.busyRuns.join(" / ")}): `;
   md += p.rows
     .slice(0, 8)
     .map((r) => `${r.bucket} ${r.share}%`)

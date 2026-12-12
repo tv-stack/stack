@@ -38,20 +38,39 @@ const groups = [
   { name: "solidtv-solid", test: /@solidtv[\\/]solid/, priority: 1 },
 ];
 
+// BENCH_TIZEN=<page>: the build of one page for the packaged Tizen app (scripts/tizen.mjs). Its
+// files load from file: URLs, where module scripts may be refused: one classic script per page
+// (iife, no chunks), into dist-tizen/.
+const tizen = process.env.BENCH_TIZEN;
+const classicScripts = {
+  name: "classic-scripts",
+  transformIndexHtml: {
+    order: "post",
+    handler: (html) =>
+      html
+        .replace(/<script (async )?type="module" crossorigin/g, "<script defer")
+        .replace(/<link rel="modulepreload"[^>]*>/g, ""),
+  },
+};
+
 export default defineConfig({
   base: "./",
   oxc: { jsx: "preserve" },
-  plugins: [universalJsx, polyfills],
+  plugins: tizen ? [universalJsx, polyfills, classicScripts] : [universalJsx, polyfills],
   // @solidtv/solid ships .jsx that the plugin above compiles: keep it out of the pre-bundle.
   optimizeDeps: { exclude: ["@solidtv/solid"] },
   build: {
     target: "chrome68",
-    manifest: true,
+    manifest: !tizen,
+    outDir: tizen ? "dist-tizen" : "dist",
+    emptyOutDir: !tizen,
     // BENCH_PROFILE=1: readable function names in CPU profiles (sizes are measured without it).
     minify: !process.env.BENCH_PROFILE,
     rolldownOptions: {
-      input: { index: page("index"), tvstack: page("tvstack"), solidtv: page("solidtv") },
-      output: { codeSplitting: { groups } },
+      input: tizen
+        ? { [tizen]: page(tizen) }
+        : { index: page("index"), tvstack: page("tvstack"), solidtv: page("solidtv") },
+      output: tizen ? { format: "iife", codeSplitting: false } : { codeSplitting: { groups } },
     },
   },
   server: { port: 5190 },

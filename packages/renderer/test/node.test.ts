@@ -122,3 +122,35 @@ describe("text layout", () => {
     expect(r.lines[0]!.x).toBe(80);
   });
 });
+
+describe("translate layers", () => {
+  test("setting layer marks the node to be moved to its own space", () => {
+    const n = new Node();
+    n.flags = 0;
+    n.layer = true;
+    expect(n.layer).toBe(true);
+    expect(n.flags & DIRTY_TRANSFORM).toBeTruthy();
+  });
+
+  test("screenRect adds the origin of the nearest active layer above the node", () => {
+    const page = new Node({ w: 1920, h: 1080 });
+    const rail = new Node({ w: 1920, h: 400 });
+    const card = new Node({ w: 240, h: 360 });
+    page.insert(rail);
+    rail.insert(card);
+    // As the renderer leaves them: the rail is layer 2, its children placed in its space.
+    page.layerIndex = 1;
+    page.ox = 0;
+    page.oy = -300;
+    rail.layerIndex = 2;
+    rail.ox = -480;
+    rail.oy = 340;
+    card.wx = 64 + 264 * 3;
+    card.wy = 0;
+    card.ws = 1;
+    expect(card.screenRect()).toEqual({ x: -480 + 856, y: 340, w: 240, h: 360 });
+    // Not a layer any more (or none was free): the next one up counts.
+    rail.layerIndex = 0;
+    expect(card.screenRect()).toEqual({ x: 856, y: -300, w: 240, h: 360 });
+  });
+});

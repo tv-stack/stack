@@ -19,3 +19,4 @@ examples/host/cdn/
 examples/host/public/builtin/
 # The renderer bench's generated images (examples/renderer-bench/scripts/images.mjs).
 examples/renderer-bench/public/img/
+examples/renderer-bench/dist-tizen/

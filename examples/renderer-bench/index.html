@@ -7,7 +7,7 @@
     <style>
       body {
         margin: 0;
-        padding: 48px;
+        padding: 48px 96px;
         background: #0b0b0f;
         color: #e8e8ec;
         font: 28px sans-serif;
@@ -15,22 +15,125 @@
       a {
         color: #fff;
         display: block;
-        margin: 16px 0;
+        margin: 12px 0;
+        padding: 12px 20px;
+        border: 3px solid transparent;
+        border-radius: 8px;
+        text-decoration: none;
+      }
+      a.on {
+        border-color: #fff;
+        background: #23232e;
       }
       code {
         color: #a0a0b0;
       }
+      pre {
+        font: 22px monospace;
+        color: #7cff7c;
+        white-space: pre-wrap;
+      }
     </style>
+    <!-- The report address (scripts/tizen.mjs writes it into the packaged app). -->
+    <script src="./bench-config.js"></script>
   </head>
   <body>
     <h1>Renderer bench</h1>
     <p>
-      The same home screen on two renderers. Add <code>?run</code> to run the scripted keys and show the result,
-      <code>?fps</code> for a frame counter.
+      The same home screen on two renderers. Up and Down pick, Enter opens, Back returns here. A run presses the keys
+      itself: do not touch the remote until its result shows. <code>?run</code> runs the scripted keys,
+      <code>?fps</code> shows a frame counter, <code>?stats</code> the renderer's overlay.
     </p>
-    <a href="./tvstack.html?run">@tv-stack/renderer (run)</a>
-    <a href="./tvstack.html?fps&amp;stats">@tv-stack/renderer (play, with the fps overlays)</a>
-    <a href="./solidtv.html?run">@solidtv/renderer (run)</a>
-    <a href="./solidtv.html?fps">@solidtv/renderer (play, with the fps overlay)</a>
+    <div id="links"></div>
+    <pre id="results"></pre>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var report = params.get("report") || window.BENCH_REPORT || "";
+        var tail = report ? "&report=" + encodeURIComponent(report) : "";
+        var home = "./index.html" + (report ? "?report=" + encodeURIComponent(report) : "");
+        var solidRun = "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
+        var items = [
+          [
+            "Run both (ours, then @solidtv/renderer)",
+            "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(solidRun),
+          ],
+          ["@tv-stack/renderer: run", "./tvstack.html?run&fps" + tail],
+          ["@solidtv/renderer: run", "./solidtv.html?run&fps" + tail],
+          ["@tv-stack/renderer: play (fps and stats overlays)", "./tvstack.html?fps&stats" + tail],
+          ["@solidtv/renderer: play (fps overlay)", "./solidtv.html?fps" + tail],
+        ];
+        var box = document.getElementById("links");
+        var links = items.map(function (it) {
+          var a = document.createElement("a");
+          a.textContent = it[0];
+          a.href = it[1];
+          box.appendChild(a);
+          return a;
+        });
+        var at = 0;
+        var pick = function (i) {
+          links[at].className = "";
+          at = (i + links.length) % links.length;
+          links[at].className = "on";
+        };
+        pick(0);
+        document.addEventListener("keydown", function (e) {
+          if (e.keyCode === 38) pick(at - 1);
+          else if (e.keyCode === 40) pick(at + 1);
+          else if (e.keyCode === 13) location.href = links[at].href;
+          else if (e.keyCode === 10009 && window.tizen) window.tizen.application.getCurrentApplication().exit();
+          else return;
+          e.preventDefault();
+        });
+        var out = [];
+        ["tvstack", "solidtv"].forEach(function (app) {
+          var text = null;
+          try {
+            text = localStorage.getItem("bench:" + app);
+          } catch (e) {}
+          if (!text) return;
+          var r = JSON.parse(text);
+          out.push(
+            r.renderer +
+              ": fps " +
+              r.fpsAvg +
+              " (1% low " +
+              r.fpsP1Low +
+              "), dropped " +
+              r.dropped +
+              ", frame p95 " +
+              r.frameP95 +
+              " ms, max " +
+              r.frameMax +
+              " ms, rAF work " +
+              r.rafMsAvg +
+              " ms" +
+              ", draw calls " +
+              r.drawCallsAvg +
+              ", textures " +
+              (r.textureBytes / 1048576).toFixed(1) +
+              " MB" +
+              ", first frame " +
+              r.firstFrameMs +
+              " ms",
+          );
+        });
+        if (out.length)
+          document.getElementById("results").textContent = "Last results on this device:\n" + out.join("\n");
+        if (report) document.getElementById("results").textContent += "\nResults are also sent to " + report;
+        // The packaged app (scripts/tizen.mjs) starts "Run both" once per launch.
+        if (window.BENCH_AUTO && !sessionStorage.getItem("bench:auto")) {
+          sessionStorage.setItem("bench:auto", "1");
+          document.getElementById("results").textContent += '\nStarting "Run both" in 3 s (press a key to stay here).';
+          var timer = setTimeout(function () {
+            location.href = links[0].href;
+          }, 3000);
+          document.addEventListener("keydown", function () {
+            clearTimeout(timer);
+          });
+        }
+      })();
+    </script>
   </body>
 </html>

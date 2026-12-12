@@ -117,7 +117,7 @@ function Rail(props: { rail: RailData; index: number; ctx: Ctx; virtual: boolean
       </text>
       <view ref={viewport} y={52} w={STAGE.width} h={CARD.height + CARD.text}>
         {props.virtual ? null : (
-          <view ref={content} layout="row" itemSize={CARD.width} gap={CARD.gap} padding={[0, PAD, 0, PAD]}>
+          <view ref={content} layer layout="row" itemSize={CARD.width} gap={CARD.gap} padding={[0, PAD, 0, PAD]}>
             <For each={props.rail.items}>{(item, i) => card(item, i())}</For>
           </view>
         )}
@@ -196,7 +196,7 @@ export function App(props: { animator: Animator; virtual: boolean }) {
   };
   return (
     <>
-      <view ref={page} focusGroup={{ topology: "column" }}>
+      <view ref={page} layer focusGroup={{ topology: "column" }}>
         <Hero ctx={ctx} />
         <For each={RAILS}>{(rail, i) => <Rail rail={rail} index={i()} ctx={ctx} virtual={props.virtual} />}</For>
       </view>

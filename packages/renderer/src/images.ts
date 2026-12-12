@@ -7,32 +7,118 @@ export interface Decoded {
   close(): void;
 }
 
+/** Decodes images for the renderer. */
+export interface ImageDecoder {
+  /** Decodes the image at `url` at `w` x `h` (0: its own size). */
+  decode(url: string, w: number, h: number): Promise<Decoded>;
+  /** Whether decoding runs in a Web Worker. */
+  readonly worker: boolean;
+  /** Stops the worker. */
+  destroy(): void;
+}
+
+const BITMAP_OPTIONS: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
+
+function fromBitmap(bitmap: ImageBitmap): Decoded {
+  return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+}
+
 /**
- * Decodes an image at `w` x `h` (0: its own size). With `createImageBitmap`, the fetch and the
- * decode (and the resize) run off the main thread; else an `<img>` with `decode()`.
+ * The worker's code. It runs in the worker (as the text of this function), so it uses nothing
+ * from outside it. For each `{ id, url, w, h }` it fetches the image, decodes it with
+ * `createImageBitmap` (resized to `w` x `h`; where the resize options are refused, decoded at its
+ * own size and scaled on an `OffscreenCanvas` when there is one) and sends the bitmap back
+ * (transferred, so no copy). `{ id, error }` on failure; `{ ready, ok }` first, which says whether
+ * the worker can decode at all.
  */
-export function decodeImage(url: string, w: number, h: number): Promise<Decoded> {
-  if (typeof createImageBitmap === "function" && typeof fetch === "function") {
-    return fetch(url, { mode: "cors", credentials: "same-origin" })
-      .then((r) => {
-        if (!r.ok) throw new Error(`Image ${url}: HTTP ${r.status}`);
-        return r.blob();
-      })
+function workerMain(): void {
+  const scope = self as unknown as {
+    onmessage: (e: MessageEvent) => void;
+    postMessage(message: unknown, transfer?: Transferable[]): void;
+  };
+  const ok = typeof createImageBitmap === "function" && typeof XMLHttpRequest === "function";
+  // XMLHttpRequest, not fetch: a packaged TV app loads its own files from file: URLs, which fetch
+  // refuses (status 0 is a file read).
+  const load = (url: string): Promise<Blob> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", url);
+      xhr.responseType = "blob";
+      xhr.onload = () =>
+        (xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response
+          ? resolve(xhr.response as Blob)
+          : reject(new Error("HTTP " + xhr.status));
+      xhr.onerror = () => reject(new Error("network error"));
+      xhr.send();
+    });
+  scope.postMessage({ ready: true, ok });
+  const base: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
+  const scaled = (blob: Blob, w: number, h: number): Promise<ImageBitmap> => {
+    const resize: ImageBitmapOptions = {
+      premultiplyAlpha: "premultiply",
+      colorSpaceConversion: "none",
+      resizeWidth: w,
+      resizeHeight: h,
+      resizeQuality: "medium",
+    };
+    return createImageBitmap(blob, resize).then(
+      (b) => b,
+      () =>
+        createImageBitmap(blob, base).then((full) => {
+          const Offscreen = (self as unknown as { OffscreenCanvas?: new (w: number, h: number) => OffscreenCanvas })
+            .OffscreenCanvas;
+          if (!Offscreen || (full.width === w && full.height === h)) return full;
+          const canvas = new Offscreen(w, h);
+          const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D | null;
+          if (!ctx) return full;
+          ctx.drawImage(full, 0, 0, w, h);
+          full.close();
+          return canvas.transferToImageBitmap();
+        }),
+    );
+  };
+  scope.onmessage = (e: MessageEvent) => {
+    const d = e.data as { id: number; url: string; w: number; h: number };
+    load(d.url)
+      .then((blob) => (d.w > 0 && d.h > 0 ? scaled(blob, d.w, d.h) : createImageBitmap(blob, base)))
+      .then(
+        (bitmap) => scope.postMessage({ id: d.id, bitmap }, [bitmap]),
+        (err) => scope.postMessage({ id: d.id, error: String((err && err.message) || err) }),
+      );
+  };
+}
+
+/** The file at `url` (XMLHttpRequest: it also reads the file: URLs of a packaged TV app). */
+function loadBlob(url: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", url);
+    xhr.responseType = "blob";
+    xhr.onload = () =>
+      (xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response
+        ? resolve(xhr.response as Blob)
+        : reject(new Error(`Image ${url}: HTTP ${xhr.status}`));
+    xhr.onerror = () => reject(new Error(`Image ${url} did not load.`));
+    xhr.send();
+  });
+}
+
+/** Decodes on the main thread's event loop: the file and `createImageBitmap`, else an `<img>`. */
+function decodeHere(url: string, w: number, h: number): Promise<Decoded> {
+  if (typeof createImageBitmap === "function") {
+    return loadBlob(url)
       .then((blob) => {
-        const options: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
-        if (w > 0 && h > 0) {
-          options.resizeWidth = w;
-          options.resizeHeight = h;
-          options.resizeQuality = "medium";
-        }
-        return createImageBitmap(blob, options).catch(() => createImageBitmap(blob));
+        if (!(w > 0 && h > 0)) return createImageBitmap(blob, BITMAP_OPTIONS);
+        const options: ImageBitmapOptions = {
+          premultiplyAlpha: "premultiply",
+          colorSpaceConversion: "none",
+          resizeWidth: w,
+          resizeHeight: h,
+          resizeQuality: "medium",
+        };
+        return createImageBitmap(blob, options).catch(() => createImageBitmap(blob, BITMAP_OPTIONS));
       })
-      .then((bitmap) => ({
-        source: bitmap,
-        width: bitmap.width,
-        height: bitmap.height,
-        close: () => bitmap.close(),
-      }));
+      .then(fromBitmap);
   }
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -45,4 +131,93 @@ export function decodeImage(url: string, w: number, h: number): Promise<Decoded>
     img.onerror = () => reject(new Error(`Image ${url} did not load.`));
     img.src = url;
   });
+}
+
+/**
+ * Makes the renderer's image decoder. With `worker` (and where the engine allows a worker made
+ * from a `blob:` URL that has `XMLHttpRequest` and `createImageBitmap`), the load, the decode and the
+ * resize run in a Web Worker: the main thread only receives the bitmap. Otherwise, or when the
+ * worker cannot start (a Content-Security-Policy without `worker-src blob:`), on the main thread.
+ */
+export function createImageDecoder(worker: boolean): ImageDecoder {
+  let w: Worker | null = null;
+  let ok: boolean | null = null;
+  let ids = 0;
+  const waiting = new Map<
+    number,
+    { url: string; w: number; h: number; resolve(d: Decoded): void; reject(e: Error): void }
+  >();
+  // Requests made before the worker said whether it can decode.
+  const queue: number[] = [];
+
+  const fallBack = () => {
+    ok = false;
+    if (w) w.terminate();
+    w = null;
+    waiting.forEach((p, id) => {
+      waiting.delete(id);
+      decodeHere(p.url, p.w, p.h).then(p.resolve, p.reject);
+    });
+    queue.length = 0;
+  };
+  const send = (id: number) => {
+    const p = waiting.get(id);
+    if (p && w) w.postMessage({ id, url: p.url, w: p.w, h: p.h });
+  };
+
+  if (worker && typeof Worker === "function" && typeof Blob === "function" && typeof URL !== "undefined") {
+    try {
+      const src = URL.createObjectURL(new Blob(["(" + workerMain.toString() + ")()"], { type: "text/javascript" }));
+      w = new Worker(src);
+      URL.revokeObjectURL(src);
+      w.onmessage = (e: MessageEvent) => {
+        const d = e.data as { ready?: boolean; ok?: boolean; id: number; bitmap?: ImageBitmap; error?: string };
+        if (d.ready) {
+          if (!d.ok) return fallBack();
+          ok = true;
+          for (const id of queue) send(id);
+          queue.length = 0;
+          return;
+        }
+        const p = waiting.get(d.id);
+        if (!p) {
+          if (d.bitmap) d.bitmap.close();
+          return;
+        }
+        waiting.delete(d.id);
+        if (d.bitmap) p.resolve(fromBitmap(d.bitmap));
+        else p.reject(new Error(`Image ${p.url}: ${d.error}`));
+      };
+      w.onerror = (e) => {
+        e.preventDefault();
+        fallBack();
+      };
+    } catch {
+      w = null;
+      ok = false;
+    }
+  } else ok = false;
+
+  return {
+    get worker() {
+      return ok !== false && w !== null;
+    },
+    decode(url, width, height) {
+      if (ok === false || !w) return decodeHere(url, width, height);
+      // The worker runs at a blob: URL: give it absolute URLs.
+      const abs = new URL(url, location.href).href;
+      return new Promise((resolve, reject) => {
+        const id = ++ids;
+        waiting.set(id, { url: abs, w: width, h: height, resolve, reject });
+        if (ok) send(id);
+        else queue.push(id);
+      });
+    },
+    destroy() {
+      if (w) w.terminate();
+      w = null;
+      ok = false;
+      waiting.clear();
+    },
+  };
 }

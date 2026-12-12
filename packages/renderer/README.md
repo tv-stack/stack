@@ -11,11 +11,13 @@ is built for a steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+
   screen is 1 draw call per frame.
 - **Only what changed is uploaded.** Each quad has a fixed slot in the buffer; a frame uploads the
   slots that changed (`bufferSubData` of merged ranges). A node that only moved gets its quads
-  shifted, not rewritten.
+  shifted, not rewritten, and a **layer** (a scrolling page or rail) moves everything in it with
+  one shader uniform: no quad of it is touched.
 - **Bounded textures.** Images go to shelf-packed atlas pages (big ones to their own page), text
   lines to alpha atlas pages; both under a byte budget with LRU eviction that never evicts what
-  was drawn in the last 2 frames. Uploads are spread over frames under a time budget, decoding is
-  off the main thread (`createImageBitmap`).
+  was drawn in the last 2 frames. Uploads are spread over frames under a time budget. Images are
+  loaded, decoded and resized to the size they are drawn in a Web Worker: the main thread only
+  uploads them.
 
 **Status: step 0 (a spike)** to measure whether this design holds 60 fps where it matters. See
 [Benchmark](#benchmark). Not published yet.
@@ -54,22 +56,23 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 
 ### `createRenderer(options)`
 
-| Option              | Default         | What it does                                                                                                                                                      |
-| ------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canvas`            | a new canvas    | The canvas to draw on.                                                                                                                                            |
-| `target`            | `document.body` | Where a new canvas goes.                                                                                                                                          |
-| `width`, `height`   | 1920, 1080      | The stage: the coordinate space of the nodes.                                                                                                                     |
-| `ratio`             | 1               | Canvas pixels per stage pixel (0.6667 draws a 1920 stage on a 1280x720 canvas).                                                                                   |
-| `clearColor`        | opaque black    | Background.                                                                                                                                                       |
-| `imageBudget`       | 96 MB           | Bytes of image textures to keep before evicting the least recently drawn.                                                                                         |
-| `textBudget`        | 16 MB           | Bytes of text textures (one byte per texel).                                                                                                                      |
-| `atlasSize`         | 2048            | Size of an atlas page (lowered to the GPU's limit).                                                                                                               |
-| `uploadBudget`      | 4               | Milliseconds per frame for texture uploads and text rasterising; at least one upload per frame.                                                                   |
-| `preloadMargin`     | 540             | Images this far outside the screen (stage pixels) are loaded ahead.                                                                                               |
-| `resizeImages`      | `false`         | Decodes images at their drawn size (less texture memory, but Chrome stalls frames while it resizes: 10 dropped frames per run at 6x in the benchmark, 0 without). |
-| `damage`            | `false`         | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                              |
-| `webgl2`            | `false`         | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                               |
-| `contextAttributes` |                 | Extra context attributes.                                                                                                                                         |
+| Option              | Default         | What it does                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canvas`            | a new canvas    | The canvas to draw on.                                                                                                                                                                                                                                                                                                                                            |
+| `target`            | `document.body` | Where a new canvas goes.                                                                                                                                                                                                                                                                                                                                          |
+| `width`, `height`   | 1920, 1080      | The stage: the coordinate space of the nodes.                                                                                                                                                                                                                                                                                                                     |
+| `ratio`             | 1               | Canvas pixels per stage pixel (0.6667 draws a 1920 stage on a 1280x720 canvas).                                                                                                                                                                                                                                                                                   |
+| `clearColor`        | opaque black    | Background.                                                                                                                                                                                                                                                                                                                                                       |
+| `imageBudget`       | 96 MB           | Bytes of image textures to keep before evicting the least recently drawn.                                                                                                                                                                                                                                                                                         |
+| `textBudget`        | 16 MB           | Bytes of text textures (one byte per texel).                                                                                                                                                                                                                                                                                                                      |
+| `atlasSize`         | 2048            | Size of an atlas page (lowered to the GPU's limit).                                                                                                                                                                                                                                                                                                               |
+| `uploadBudget`      | 4               | Milliseconds per frame for texture uploads and text rasterising; at least one upload per frame.                                                                                                                                                                                                                                                                   |
+| `preloadMargin`     | 540             | Images this far outside the screen (stage pixels) are loaded ahead.                                                                                                                                                                                                                                                                                               |
+| `resizeImages`      | `true`          | Decodes images at their drawn size, so an atlas holds no more pixels than the screen shows. `false` keeps the file's size and lets the GPU scale it.                                                                                                                                                                                                              |
+| `imageWorker`       | `true`          | Loads, decodes and resizes images in a Web Worker (from a `blob:` URL). Falls back to the main thread where a worker cannot start (a CSP without `worker-src blob:`) or lacks `createImageBitmap`. Resizing on the main thread stalls frames in Chrome (10 dropped frames per run at 6x in the benchmark): without the worker, think about `resizeImages: false`. |
+| `damage`            | `false`         | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                                                                                                                                                                                                                              |
+| `webgl2`            | `false`         | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                                                                                                                                                                                                                               |
+| `contextAttributes` |                 | Extra context attributes.                                                                                                                                                                                                                                                                                                                                         |
 
 The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `createNode(props)`,
 `requestFrame()`, `addTicker(tick)` (runs before each frame while it returns `true`),
@@ -87,14 +90,30 @@ Every property is a setter that marks what it changes; `node.set(props)` sets se
 | `clip`                                                                                | Children are clipped to the box.                                                                   |
 | `color`, `colorEnd`, `gradient`                                                       | Fill, or a `vertical`/`horizontal` gradient; the text color of a text node; the tint of an image.  |
 | `radius`, `border: { width, color }`, `shadow: { color, blur, spread, x, y }`         | Rounded corners, an inside border, a blurred shadow.                                               |
-| `src`                                                                                 | Image URL, drawn over the fill, scaled to the box (decoded at the box size with `resizeImages`).   |
+| `src`                                                                                 | Image URL, drawn over the fill, decoded at the box size (see `resizeImages`).                      |
 | `text`, `fontSize`, `fontFamily`, `fontWeight`, `lineHeight`, `maxLines`, `textAlign` | Text (wraps at `w` when set; the last line ends with an ellipsis past `maxLines`).                 |
 | `layout`, `gap`, `padding`, `justify`, `align`                                        | `row` or `column` layout of the children.                                                          |
 | `grow`, `absolute`                                                                    | A child's share of the free space; outside the layout.                                             |
 | `itemSize`                                                                            | Every child has this size along the row or column: placed by index, without measuring (fast path). |
+| `layer`                                                                               | A translate layer (below).                                                                         |
 
 Tree: `insert(child, before?)`, `remove(child)`, `clear()`. A text node's size comes from its text
 (`measure()` is sync). `screenRect()` gives the node's box on the stage.
+
+### Layers
+
+`layer: true` makes a node a translate layer. Its children's quads are written in the layer's own
+space, and the vertex shader adds the layer's offset: moving the layer (its `x`/`y`, or a parent
+that moves it) changes one uniform and touches none of its quads. Use it on what scrolls: a page
+that scrolls up and down, a rail's content (the virtual list's content is a layer by itself).
+
+- The quads of a layer are not culled against the screen (they move without being visited), so
+  keep what is in a layer bounded: a virtual list, a page of a few rails. Images and text in it
+  still load only when they come within `preloadMargin` of the screen.
+- Offsets are whole canvas pixels, so text stays sharp while it scrolls.
+- 63 layers can be active at once (the GPU's uniform space); a layer past that acts as a plain
+  node. Layers nest.
+- A clip inside a moving layer rebuilds the draw order while it moves (its scissor moves).
 
 ### Layout
 
@@ -108,7 +127,8 @@ Only dirty containers are laid out again, deepest first.
 `renderer.stats` after each drawn frame: `frames`, `idle` (requests that found nothing to do),
 `drawCalls`, `quads`, `uploadBytes`, `textureBytes` (`imageBytes` + `textBytes`),
 `pendingUploads`, `frameMs` and its parts (`uploadMs`, `layoutMs`, `updateMs`, `drawMs`),
-`written` (nodes rewritten or shifted), `rebuilt` (the draw order was rebuilt), `contextLosses`.
+`written` (nodes rewritten or shifted), `rebuilt` (the draw order was rebuilt), `contextLosses`,
+`imageWorker` (images are decoded in a worker).
 
 ## Opt-in parts
 
@@ -263,18 +283,46 @@ It writes `examples/renderer-bench/results/results.{md,json}`. `CHROME_PATH` pic
 
 ### Run it on a TV
 
-```bash
-pnpm --filter example-renderer-bench dev   # listens on the LAN, port 5190
-```
+**Samsung Tizen TV (packaged app).** `scripts/tizen.mjs` builds the benchmark as a Tizen web app
+(`.wgt`: the pages, posters and fonts inside it, one classic script per page), signs it, installs
+it with `sdb`, starts it and collects the results:
 
-On the TV, open `http://<your computer's LAN address>:5190/tvstack.html?run` (and
-`solidtv.html?run`) in the TV's browser, or in a packaged web app (webOS `appinfo.json` /
-Tizen `config.xml` whose start page redirects to that URL). With `?run` the script runs on load
-and the result is shown on screen. To drive it with the remote instead, open
-`tvstack.html?fps&stats`:
+1. On the TV: open Apps, type `12345` on the remote, turn Developer Mode on, enter this computer's
+   LAN address as the Host PC IP, then restart the TV (hold the power button until it restarts).
+   The TV and the computer must be on the same network.
+2. On the computer: Tizen Studio with the TV extension and a Samsung certificate profile
+   (Certificate Manager) made for this TV.
+3. Run, with the TV's address:
 
-- `?fps` (both pages): a DOM box with the browser's fps (all `requestAnimationFrame` callbacks)
-  and the worst frame gap of the last second.
+   ```bash
+   pnpm build
+   pnpm --filter example-renderer-bench tizen -- 192.168.1.20
+   ```
+
+   It runs `sdb connect <TV>:26101`, `tizen package -t wgt -s <active profile>`, `tizen install`
+   and `tizen run`, then listens on port 5191. The app's launcher starts "Run both" by itself
+   (ours, then @solidtv/renderer, 5 s apart; `--manual` to pick with the remote instead). Do not
+   touch the remote during a run. Each result shows on the TV, comes back to the launcher (Up,
+   Down, Enter; Back to leave), and is POSTed to the computer, which prints it and writes
+   `examples/renderer-bench/results/tv-<app>.json` (with the TV's user agent).
+
+   Options: `--profile <name>`, `--host <this computer's address>`, `--port <collector>`,
+   `--package-only` (no TV: just `dist-tizen/Renderer bench.wgt`). `TIZEN_CLI` and `SDB` point at
+   the tools when they are not in `~/tizen-studio`. When `sdb connect` fails, Developer Mode is
+   off or has another Host PC IP.
+
+**Any TV browser, or webOS.** `pnpm --filter example-renderer-bench dev` serves the pages on the
+LAN (port 5190): open `http://<computer>:5190/` (the launcher), or
+`http://<computer>:5190/tvstack.html?run&fps` and `solidtv.html?run&fps` directly. Add
+`&report=http://<computer>:5191/results` to have results POSTed to a collector.
+
+**Reading the screen:**
+
+- The result box (bottom left, after a run): fps average and 1% low, dropped frames, frame time
+  p50/p95/max, the renderer's JavaScript per frame (`rAF work`), draw calls, texture MB, first
+  frame. 60 fps with 0 dropped frames and a p95 of 16.7 ms is a steady 60 Hz.
+- `?fps` (both pages, top right): the browser's frame rate (all `requestAnimationFrame`
+  callbacks) and the worst frame gap of the last second.
 - `?stats` (ours): the renderer's overlay. `fps` counts drawn frames; `gap` is the worst time
   between two drawn frames (above 17 ms is a dropped frame at 60 Hz); `work` is the JavaScript
   and GL call time of the last frame; then draw calls, quads and texture MB. Hold an arrow key:
@@ -284,11 +332,13 @@ and the result is shown on screen. To drive it with the remote instead, open
 
 The build lowers syntax to Chromium 68, and the code calls no newer built-in (`pnpm legacy`).
 WebGL1 only, with `OES_element_index_uint` for more than 16383 quads (or WebGL2 with `webgl2`).
-Text uses Canvas2D (`fillText`, `measureText`). Images are fetched and decoded with
-`createImageBitmap` (with `resizeImages`, resized to the node's size; when an engine refuses the
-options, at the image's own size), and with an `<img>` and `decode()` where `createImageBitmap`
-is missing. The fetch and decode are on the main thread's event loop (the decode itself runs
-off it); a Web Worker decoder is not done.
+Text uses Canvas2D (`fillText`, `measureText`). Images are loaded with `XMLHttpRequest` (which
+also reads the `file:` URLs of a packaged TV app; `fetch` does not) and decoded with
+`createImageBitmap` in a Web Worker made from a `blob:` URL, resized there to the node's size
+(when an engine refuses the resize options: on an `OffscreenCanvas` where there is one, else at
+the image's own size). Without a worker, the same runs on the main thread's event loop, and an
+`<img>` with `decode()` where `createImageBitmap` is missing. `renderer.stats.imageWorker` says
+which one runs.
 
 ## Limits (step 0)
 

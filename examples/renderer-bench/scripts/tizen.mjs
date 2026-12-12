@@ -1,0 +1,169 @@
+// Builds the benchmark as a Tizen TV web app (.wgt), signs it, installs it on a TV and starts it,
+// then collects the results the TV sends back.
+//
+//   pnpm build                                                   # the packages
+//   pnpm --filter example-renderer-bench tizen -- <TV_IP>        # build, sign, install, launch
+//   pnpm --filter example-renderer-bench tizen -- --package-only # build and sign only
+//
+// Options: --manual (the launcher waits for a pick instead of starting "Run both" by itself),
+// --profile <name> (the Tizen Studio security profile; default: the active one in
+// ~/tizen-studio-data/profile/profiles.xml), --host <this computer's address as the TV sees it>
+// (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191).
+//
+// The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
+// 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
+// app opens a launcher; "Run both" runs our renderer, then @solidtv/renderer, and each POSTs its
+// result to http://<host>:<port>/results, which this script prints and writes to
+// results/tv-<app>.json. It keeps listening until both results are in (Ctrl-C to stop earlier).
+//
+// Tools: TIZEN_CLI (default ~/tizen-studio/tools/ide/bin/tizen) and SDB (default
+// ~/tizen-studio/tools/sdb, else the VS Code Tizen extension's copy).
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { homedir, networkInterfaces } from "node:os";
+import { fileURLToPath } from "node:url";
+import { png } from "./images.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const args = process.argv.slice(2).filter((a) => a !== "--");
+const flag = (name) => args.includes(`--${name}`);
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : fallback;
+};
+const tvIp = args.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a) && args[args.indexOf(a) - 1] !== "--host");
+const packageOnly = flag("package-only");
+if (!tvIp && !packageOnly) {
+  console.error("Usage: pnpm --filter example-renderer-bench tizen -- <TV_IP> [--profile <name>] [--host <ip>]");
+  process.exit(1);
+}
+
+const PACKAGE = "tvstkbench";
+const APP_ID = `${PACKAGE}.RendererBench`;
+const port = Number(opt("port", "5191"));
+const home = homedir();
+const tizenCli = process.env.TIZEN_CLI || `${home}/tizen-studio/tools/ide/bin/tizen`;
+const sdb =
+  process.env.SDB ||
+  [`${home}/tizen-studio/tools/sdb`, `${home}/.tizen-extension-platform/server/sdktools/data/tools/sdb`].find((p) =>
+    existsSync(p),
+  );
+const profile =
+  opt("profile") ||
+  (/<profiles active="([^"]+)"/.exec(readFileSync(`${home}/tizen-studio-data/profile/profiles.xml`, "utf8")) || [])[1];
+if (!existsSync(tizenCli)) throw new Error(`No Tizen CLI at ${tizenCli} (set TIZEN_CLI).`);
+if (!profile)
+  throw new Error("No security profile: make one in Tizen Studio's Certificate Manager, or pass --profile.");
+
+// This computer's address on the TV's network.
+const host =
+  opt("host") ||
+  (() => {
+    const all = Object.values(networkInterfaces())
+      .flat()
+      .filter((a) => a && a.family === "IPv4" && !a.internal)
+      .map((a) => a.address);
+    const prefix = tvIp ? tvIp.split(".").slice(0, 3).join(".") + "." : "";
+    return all.find((a) => prefix && a.startsWith(prefix)) || all[0];
+  })();
+const report = `http://${host}:${port}/results`;
+
+const run = (cmd, list, options = {}) => {
+  console.log(`$ ${[cmd, ...list].join(" ")}`);
+  const r = spawnSync(cmd, list, { stdio: "inherit", ...options });
+  if (r.status !== 0) throw new Error(`${cmd} ${list[0]} failed (exit ${r.status}).`);
+};
+
+// 1. Build: one classic-script page per build (vite.config.js, BENCH_TIZEN).
+const out = root + "dist-tizen/";
+rmSync(out, { recursive: true, force: true });
+run("node", ["scripts/images.mjs"], { cwd: root });
+for (const page of ["index", "tvstack", "solidtv"])
+  run("npx", ["vite", "build", "--logLevel", "warn"], { cwd: root, env: { ...process.env, BENCH_TIZEN: page } });
+
+// 2. The app: config.xml, an icon, where to send results.
+// The launcher starts "Run both" by itself once per launch, unless --manual.
+writeFileSync(
+  out + "bench-config.js",
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\n`,
+);
+writeFileSync(
+  out + "icon.png",
+  png(117, 117, (x, y) => (Math.hypot(x - 58, y - 58) < 40 ? [124, 255, 124] : [11, 11, 15])),
+);
+writeFileSync(
+  out + "config.xml",
+  `<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://tv-stack.github.io/renderer-bench" version="1.0.0" viewmodes="maximized">
+  <tizen:application id="${APP_ID}" package="${PACKAGE}" required_version="2.3"/>
+  <content src="index.html"/>
+  <feature name="http://tizen.org/feature/screen.size.all"/>
+  <icon src="icon.png"/>
+  <name>Renderer bench</name>
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>
+`,
+);
+
+// 3. Sign and package.
+for (const f of readdirSync(out)) if (f.endsWith(".wgt")) rmSync(out + f);
+run(tizenCli, ["package", "-t", "wgt", "-s", profile, "--", out]);
+const wgt = readdirSync(out).find((f) => f.endsWith(".wgt"));
+if (!wgt) throw new Error("tizen package made no .wgt (see its output above).");
+console.log(`Package: ${out}${wgt}`);
+if (packageOnly) process.exit(0);
+
+// 4. Connect, install, launch.
+if (!sdb) throw new Error("No sdb found (set SDB).");
+const connect = execFileSync(sdb, ["connect", `${tvIp}:26101`], { encoding: "utf8" });
+console.log(connect.trim());
+if (!/connected/.test(connect) || /failed|unable|error/i.test(connect))
+  throw new Error(
+    `sdb could not connect to ${tvIp}:26101. On the TV: Developer Mode on, Host PC IP ${host}, then restart the TV.`,
+  );
+const devices = execFileSync(sdb, ["devices"], { encoding: "utf8" });
+const serial = (devices.split("\n").find((l) => l.startsWith(`${tvIp}:`)) || "").split(/\s+/)[0] || `${tvIp}:26101`;
+run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
+
+// 5. The collector, then the app.
+const want = new Set(["tvstack", "solidtv"]);
+const server = createServer((req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  if (req.method !== "POST" || !req.url.startsWith("/results")) return res.end();
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    res.end("ok");
+    try {
+      const r = JSON.parse(body);
+      mkdirSync(root + "results", { recursive: true });
+      writeFileSync(root + `results/tv-${r.app}.json`, JSON.stringify(r, null, 2) + "\n");
+      console.log(
+        `\n${r.renderer} on the TV: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
+          `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
+          `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms\n` +
+          `  ${r.userAgent}\n  written to results/tv-${r.app}.json`,
+      );
+      want.delete(r.app);
+      if (!want.size) {
+        console.log("Both results are in.");
+        server.close();
+      }
+    } catch (e) {
+      console.log("A result that is not JSON:", body.slice(0, 200));
+    }
+  });
+});
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Listening for results on ${report}`);
+  run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
+  console.log(
+    flag("manual")
+      ? 'On the TV: pick "Run both" and press Enter; do not touch the remote until the launcher shows again.'
+      : "The TV runs both renderers by itself in a few seconds; do not touch the remote until the launcher shows again.",
+  );
+});
