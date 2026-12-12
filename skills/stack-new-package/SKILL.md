@@ -51,7 +51,10 @@ Then:
    or `node` and put helper modules in `src/node/`: `NODE_ONLY` in `scripts/legacy-check.mjs`
    skips `dist/vite.js`, `dist/node.js` and `dist/node/`. Another name needs a change there.
 5. Write `README.md` (what it is, install, usage of each entry point, options, rules, what is
-   tested on old engines, limits) and add one row to the table in the root `README.md`.
+   tested on old engines, limits) and add one row to the table in the root `README.md`. Give it
+   docs pages on the website too: `docs/{en,vi}/<name>/` in `tv-stack/tv-stack.github.io` (the page
+   `/<name>/`), linked from the README and from the homepage's stack card (its `docs` list in
+   `data/stacks.json`); see the `stack-docs` skill.
 6. Add the package to the table in `AGENTS.md` and to every skill it changes.
 
 ## Check

@@ -1,5 +1,9 @@
 # @tv-stack/micro
 
+**Docs: https://tv-stack.github.io/micro/** (English) and
+https://tv-stack.github.io/vi/micro/ (Vietnamese): this README in long form, one page per
+topic, with diagrams.
+
 A small layer on [Module Federation](https://module-federation.io) for TV apps. A **host** (the
 TV app's shell) loads **mini apps** (federation remotes) that are built and deployed on their own,
 at runtime, from the URL of their `mf-manifest.json`. Host and mini apps share one copy of the
@@ -79,6 +83,8 @@ The host is built with no remotes. It registers them at runtime, so a mini app i
 updated) without rebuilding the host.
 
 ## Host usage
+
+On the docs site: https://tv-stack.github.io/micro/host
 
 ```ts
 import { createMicroHost } from "@tv-stack/micro";
@@ -178,6 +184,8 @@ import { MiniApp } from "@tv-stack/micro/solid";
 
 ## Mini app usage
 
+On the docs site: https://tv-stack.github.io/micro/mini-app
+
 A mini app exposes one module, `./entry`, whose default export is its entry:
 
 ```tsx
@@ -219,6 +227,8 @@ Deploying a mini app:
   old versions available to hosts that still use them.
 
 ## Build preset
+
+On the docs site: https://tv-stack.github.io/micro/build-preset
 
 `@tv-stack/micro/vite` is `@module-federation/vite` with the tv-stack defaults. Use it for the host
 and for each mini app:
@@ -264,6 +274,8 @@ Solid JSX: compile it with your Solid plugin and set `oxc: { jsx: "preserve" }` 
 so Vite's own JSX transform stays out (the examples in this repository do this).
 
 ## Plugin hooks
+
+On the docs site: https://tv-stack.github.io/micro/plugin-hooks
 
 A `MicroPlugin` is a federation runtime plugin with three more hooks. Pass plugins in `plugins` or
 `host.use(plugin)`:
@@ -330,6 +342,8 @@ README, "How every chunk is verified").
 
 ## Compat rules
 
+On the docs site: https://tv-stack.github.io/micro/compat
+
 When a mini app is loaded from its `mf-manifest.json`, the host compares the manifest's `shared`
 list with its own shared versions (`host.shared()`), before any code of the mini app is fetched.
 A dependency is an **issue** when all of these hold:
@@ -359,6 +373,8 @@ A mini app registered with a `remoteEntry.js` URL (no manifest) is not checked.
 
 ## Old TV engines
 
+On the docs site: https://tv-stack.github.io/micro/old-engines
+
 The target is **Chromium 68** and newer: the web engines of webOS and Tizen TVs of recent years.
 
 What the build does for it:
@@ -387,6 +403,8 @@ Try a new release on the oldest device you support.
 ES module remotes need `<script type="module">` and dynamic `import()`: Chromium 63 and newer.
 
 ## Limits
+
+On the docs site: https://tv-stack.github.io/micro/limits
 
 - **Code is never unloaded.** `update` loads the new version's modules next to the old ones; the
   old ones stay in memory until the page reloads. Switching versions often in one session grows

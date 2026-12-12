@@ -1,5 +1,9 @@
 # @tv-stack/hot-update
 
+**Docs: https://tv-stack.github.io/hot-update/** (English) and
+https://tv-stack.github.io/vi/hot-update/ (Vietnamese): this README in long form, one page
+per topic, with diagrams.
+
 Updates the **web part** of a TV app (its JavaScript, CSS and assets) without a store release. It is
 a plugin of the [`@tv-stack/micro`](../micro/README.md) host: each mini app (a Module Federation
 remote) can get new versions from a static CDN, while the shell that the store installed stays the
@@ -52,6 +56,8 @@ The `hot-update` CLI comes with the package (`pnpm exec hot-update --help`).
 
 ## How it fits together
 
+On the docs site: https://tv-stack.github.io/hot-update/how-it-works
+
 ```text
  store package (installed by the TV's store)          static CDN (any host, CORS on)
  +-------------------------------------------+        +------------------------------------+
@@ -74,6 +80,8 @@ The `hot-update` CLI comes with the package (`pnpm exec hot-update --help`).
 ## Usage
 
 ### The shell
+
+On the docs site: https://tv-stack.github.io/hot-update/shell
 
 ```ts
 import { createMicroHost } from "@tv-stack/micro";
@@ -116,6 +124,8 @@ if (updates.status().state === "ready" && userIsOnTheHomeScreen) await updates.a
 
 ### The mini app's build
 
+On the docs site: https://tv-stack.github.io/hot-update/mini-app-build
+
 Build the mini app with the micro preset as usual, with three settings that let every file be
 loaded from verified bytes:
 
@@ -136,6 +146,8 @@ verify (a static import cycle between chunks, an import of a URL outside the rel
 specifier) and says why.
 
 ### A release
+
+On the docs site: https://tv-stack.github.io/hot-update/releases
 
 ```bash
 # Once: a key pair (keep the private key out of git; give it to CI as a secret).
@@ -197,6 +209,8 @@ pnpm exec hot-update build --dir dist --out public/builtin/news --version 1.4.0 
 
 ### Statuses
 
+On the docs site: https://tv-stack.github.io/hot-update/statuses
+
 `onStatus` and `status()` give `{ state, ... }`:
 
 | `state`              | Meaning                                                                                                       |
@@ -234,6 +248,8 @@ When the mini app itself fails to load, the host's usual `MicroError` handling a
 
 ## Choosing the version at launch
 
+On the docs site: https://tv-stack.github.io/hot-update/launch
+
 At each launch, before the mini app loads (`decideLaunch`, exported and pure):
 
 1. **Kill switch on** (seen in the last manifest): the built-in version.
@@ -253,6 +269,8 @@ A version marked bad is never activated or downloaded again on that device. Publ
 build under a new version.
 
 ## Channels, rollout and kill switch
+
+On the docs site: https://tv-stack.github.io/hot-update/channels
 
 Each channel is one signed file, `<url><channel>.json`. Its payload is the release plus:
 
@@ -280,6 +298,8 @@ When either fails, the status is `needs-store-update` with the reason, nothing i
 and the current version stays. The micro host's own compat check still runs at load.
 
 ## How every chunk is verified
+
+On the docs site: https://tv-stack.github.io/hot-update/verification
 
 A Vite build of a mini app is many ES modules: the remote entry imports chunks, which import more
 chunks, statically and with `import()`. The federation runtime has hooks for the manifest
@@ -338,6 +358,8 @@ lists them as warnings.
 
 ## Signatures and hashes
 
+On the docs site: https://tv-stack.github.io/hot-update/signatures
+
 - Releases are signed with **ECDSA P-256 / SHA-256**: the signature is `r` and `s` (64 bytes,
   base64url) over the UTF-8 bytes of the payload string.
 - In the app, `webCrypto()` uses `crypto.subtle`. Chromium has it only in **secure contexts**:
@@ -350,6 +372,8 @@ lists them as warnings.
 - Every file's SHA-256 and size are checked when it is downloaded and, by default, at each launch.
 
 ## Keys
+
+On the docs site: https://tv-stack.github.io/hot-update/keys
 
 ```bash
 pnpm exec hot-update keygen --out ~/keys --key-id 2026-01
@@ -376,6 +400,8 @@ until then keep the channels signed with the old key pointing at known good vers
 key can sign anything those devices accept). Shells that trust only new keys are safe.
 
 ## The CLI
+
+On the docs site: https://tv-stack.github.io/hot-update/releases#the-cli
 
 ```text
 hot-update keygen  --out <dir> [--key-id <id>]
@@ -404,6 +430,8 @@ are in `@tv-stack/hot-update/node` for your own scripts: `buildRelease`, `publis
 
 ## Storage
 
+On the docs site: https://tv-stack.github.io/hot-update/storage
+
 Versions are kept in **IndexedDB** (one database, `tv-stack-hot-update`; files by SHA-256, so
 versions share their common files). Not in Cache Storage or a service worker:
 
@@ -416,6 +444,8 @@ are deleted, then files no stored version uses. A TV usually has some tens of MB
 storage; keep releases small (a mini app is often a few hundred KB).
 
 ## Platforms
+
+On the docs site: https://tv-stack.github.io/hot-update/platforms
 
 The store package must ship with settings that let it reach the CDN and run `blob:` modules. They
 cannot be changed by a hot update. Templates are in this package's `templates/` folder.
@@ -452,6 +482,8 @@ permission. The CSP is the same `<meta>` tag in the shell's `index.html`.
 
 ### Store policies
 
+On the docs site: https://tv-stack.github.io/hot-update/store-policies
+
 Check the current rules of each store before you rely on hot updates; these are the points that
 matter, as their policies read at the time of writing:
 
@@ -466,6 +498,8 @@ matter, as their policies read at the time of writing:
   Play. hot-update only ever runs JavaScript, CSS and assets in the WebView.
 
 ## Old TV engines
+
+On the docs site: https://tv-stack.github.io/hot-update/old-engines
 
 The target is Chromium 68 and newer, like `@tv-stack/micro`:
 
@@ -488,6 +522,8 @@ package, the `config.xml`/`appinfo.json`/WebView settings above, and the time to
 a release on a slow TV.
 
 ## Limits
+
+On the docs site: https://tv-stack.github.io/hot-update/limits
 
 - **Mini apps only.** The shell (host page, federation runtime, shared singletons) is updated by
   the store; so are the app's config, CSP and permissions.
