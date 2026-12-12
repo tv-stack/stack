@@ -3,6 +3,10 @@
     "min": 3479,
     "gzip": 1654
   },
+  "plain-focus": {
+    "min": 7299,
+    "gzip": 2949
+  },
   "plain-host": {
     "min": 4336,
     "gzip": 1953
@@ -14,5 +18,9 @@
   "plain-remote": {
     "min": 126,
     "gzip": 126
+  },
+  "plain-renderer": {
+    "min": 42078,
+    "gzip": 15869
   }
 }

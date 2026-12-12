@@ -8,7 +8,7 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 ## Opt-in: an app pays only for what it imports
 
 - Each optional part is a subpath export (`@js-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`,
-  `@js-stack/api/auth`, `@js-stack/api/solid`), built from its own
+  `@js-stack/api/auth`, `@js-stack/api/solid`, `@tv-stack/renderer/animation`), built from its own
   `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
   subpath. Types may be shared through a types-only file (`src/types.ts`).
 - Packages are `"sideEffects": false` and built one file per module (`preserveModules` in
@@ -23,9 +23,12 @@ and gzips it.
 
 - **Plain apps** (`plain-*.ts`): must hold no module matching `OPT_IN`; `plain-remote` must also
   hold none of the host side (`HOST_SIDE`: micro's host modules and all of hot-update), and
-  `plain-host` nothing of hot-update. `plain-api` (the `@js-stack/api` client alone) holds nothing
-  of micro or hot-update, and the other plain apps nothing of api. They must not grow more than 1% (at least 8 bytes) past
-  `scripts/size-baseline.json`. `plain-hot-update` is the host with `createHotUpdate`.
+  `plain-host` nothing of hot-update, `plain-renderer` nothing of focus, `plain-focus` nothing of
+  the renderer. `plain-api` (the `@js-stack/api` client alone) holds nothing of micro or
+  hot-update, and the other plain apps nothing of api. They must not grow more than 1% (at least
+  8 bytes) past `scripts/size-baseline.json`. `plain-hot-update` is the host with
+  `createHotUpdate`; `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine
+  with a rail.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
   (`// vs: plain-remote`), else `plain-host`.
 
@@ -33,7 +36,8 @@ Adding an opt-in subpath:
 
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
 2. Add its dist module to `OPT_IN` (micro's `solid`, `vite` and `polyfills`, hot-update's
-   `js-crypto`, `node` and `node/*`, api's `auth` and `solid` today).
+   `js-crypto`, `node` and `node/*`, api's `auth` and `solid`, renderer's `animation`, `virtual`,
+   `stats`, `solid` and `solid/jsx-runtime` today).
 3. `pnpm build && pnpm size`.
 
 When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit

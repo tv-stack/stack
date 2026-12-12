@@ -1,0 +1,64 @@
+{
+  "name": "@tv-stack/renderer",
+  "version": "0.0.0",
+  "description": "A TV renderer: a retained node tree drawn with WebGL1 on demand by one shader in as few draw calls as textures and clips allow, with Canvas2D text in an alpha atlas, shelf-packed image atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay and Solid 2 JSX.",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./animation": {
+      "types": "./dist/animation.d.ts",
+      "import": "./dist/animation.js"
+    },
+    "./virtual": {
+      "types": "./dist/virtual.d.ts",
+      "import": "./dist/virtual.js"
+    },
+    "./stats": {
+      "types": "./dist/stats.d.ts",
+      "import": "./dist/stats.js"
+    },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "import": "./dist/solid.js"
+    },
+    "./solid/jsx-runtime": {
+      "types": "./dist/solid/jsx-runtime.d.ts",
+      "import": "./dist/solid/jsx-runtime.js"
+    }
+  },
+  "scripts": {
+    "build": "rolldown -c rolldown.config.js && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@solidjs/universal": "^2.0.5",
+    "@tv-stack/focus": "workspace:*",
+    "@types/node": "^22.0.0",
+    "solid-js": "^2.0.5"
+  },
+  "peerDependencies": {
+    "@solidjs/universal": "^2.0.5",
+    "@tv-stack/focus": "workspace:*",
+    "solid-js": "^2.0.5"
+  },
+  "peerDependenciesMeta": {
+    "@solidjs/universal": {
+      "optional": true
+    },
+    "@tv-stack/focus": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  }
+}

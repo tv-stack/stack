@@ -9,7 +9,9 @@ Read `AGENTS.md` first. `packages/micro` is the complete example: copy its shape
 `packages/hot-update` shows the rest: a package that depends on another workspace package, a
 Node-only subpath with its own folder (`src/node/`), and a CLI (`bin/`). `packages/api` is a
 `@js-stack` package: no dependency, a framework-free root entry, and a framework integration as an
-opt-in subpath with optional peers.
+opt-in subpath with optional peers. `packages/renderer` shows a nested subpath
+(`./solid/jsx-runtime` from `src/solid/jsx-runtime.ts`) and an optional workspace peer
+(`@tv-stack/focus`, imported only as a type).
 
 The scope: `@tv-stack/<name>` for a package made for TV apps; `@js-stack/<name>` for one that works
 in any JavaScript project (browsers, Node 18+, Deno, Bun, workers) and whose root entry imports no

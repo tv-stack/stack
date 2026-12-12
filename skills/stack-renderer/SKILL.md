@@ -1,0 +1,188 @@
+---
+name: stack-renderer
+description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, animation, virtual lists, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
+---
+
+# Renderer and focus
+
+Read `AGENTS.md`, then `packages/renderer/README.md` and `packages/focus/README.md`. The goal of
+the renderer is a steady 60 fps on TV hardware: every change is judged by what it costs per frame
+on a slow CPU, and by the benchmark.
+
+## How a frame works (`packages/renderer/src/renderer.ts`)
+
+- Nothing changed, nothing happens: `renderFrame` returns before any GL call when no node is
+  dirty (`root.flags`), the draw order is valid (`displayDirty`), and no upload or text waits.
+  Something that should redraw must `mark()` a node or call `invalidateDisplay`/`requestFrame`.
+- A frame that ran but changed nothing on the screen is not drawn (`shown`): `writeQuad`,
+  `shiftSlot` and `release` call `see()` with the quad's old and new bounds plus its layer's
+  offset; `rebuild` hashes the on-screen slots of the new order; a change of a layer's (rounded)
+  offset counts. On a TV every presented frame costs (below), so keep new changes going through
+  `see()` or setting `shown`.
+- Order: tickers (animations) → uploads of decoded images (within `uploadBudget` ms, at least
+  one) → `runLayout` (dirty containers only, deepest first) → `update` (world transforms down the
+  dirty paths; `writeNode` for nodes whose look changed; `shiftNode` for nodes that only moved,
+  which adds the move to the positions of their quads; a layer that only moved updates its
+  offset and stops there) → atlas `trim` → `rebuild` (only when the
+  draw order changed) → `flushVertices` (`bufferSubData` of merged dirty slot ranges) → one
+  `drawElements` per batch.
+- A node's quads live in fixed **slots** of one `Float32Array` (4 vertices × 14 floats). Each slot
+  has a program (`PROGRAM_*` in `gl.ts`, chosen in `writeNode`: a fill or image with a radius or
+  border is `SHAPE`/`SHAPE_IMAGE`, without one `FILL`/`IMAGE`; `TEXT`; `SHADOW`) and a layer. A
+  new program for a slot rebuilds the draw order. The index buffer gives the draw order.
+- `rebuild` batches by program, texture (one per batch, unit 0), clip and layer: a quad joins the
+  latest batch with its key unless a batch after it overlaps the quad (same layer, by bounds;
+  quads of other layers never pass each other), looking back 32 batches. Empty quads are left
+  out. The bounds each quad had then are kept (`orderBounds`): a quad that grows out of them
+  (`outgrown`) is checked against the quads it was batched past (`orderIndex`, `slotBatch`), and
+  only an overlap rebuilds the order, so a focus scale animation does not rebuild every frame.
+- Dirty flags (`src/node.ts`): `TRANSFORM`, `ALPHA`, `VISUAL`, `TEXT`, `SIZE`, `LAYOUT`, and
+  `CHILD` up the path to the root. A setter that changes the look marks `VISUAL`; a size change
+  marks the parent's layout. Changing what is drawn at all (alpha to or from 0, hidden, insert,
+  remove) invalidates the draw order.
+- **Layers** (`layer: true`, the virtual list's content): quads under a layer are written in its
+  space and carry its index in `params.w`; the vertex shader adds `u_offset[layer]` (a uniform per
+  program: `GLBackend` uploads the offsets to a program when they changed since it last had them). `wx`/`wy` are positions in the nearest layer's space (`screenRect()`
+  adds the layer's `ox`/`oy`). Quads in a layer are not culled; their missing textures wait in
+  `needy` and are checked every 4th frame of a move. 63 layers at most (`MAX_LAYERS` in `gl.ts`).
+- Images: `createImageDecoder` (`src/images.ts`) runs a worker made from the text of
+  `workerMain` (so that function must use nothing from outside it) that loads with
+  XMLHttpRequest, decodes and resizes with `createImageBitmap`, and transfers the bitmap back.
+  Resizing on the main thread stalled frames in Chrome; keep it in the worker. Chromium 69
+  (Tizen 5.5) takes the resize options and ignores them: the worker checks the bitmap's size and
+  scales it on an `OffscreenCanvas` when it is wrong. Keep that check. The worker also reads
+  whether the file is opaque (`opaqueFile`: JPEG, PNG without alpha or `tRNS`, passed to the
+  worker as an argument); `writeNode` drops the fill under an opaque image at full alpha.
+- Image sharpness: the image quad's UVs put its first and last pixel centres on the first and
+  last texel centres, so at its own size an image maps texel on pixel (an inset of half a texel
+  at both ends, as there was before, blurs every poster). A node drawn bigger than its image
+  (`ws > 1`, a focused card) is put in `settling` when written; the first frame that does not
+  write it again asks for the image at the drawn size (a variant: `variantKey`,
+  `variantUsers`, `Pending.variant`), drawn on whole pixels. `dropVariant` frees it as soon as
+  the node's size changes; `TextureCache.add(..., shortLived)` puts it where a page has room, else
+  on its own small page, never on a new 2048 page. Check sharpness with the variance of the
+  Laplacian of a poster in a canvas capture (a good downscale of the bench's posters is about
+  135-150).
+- Preloading: `renderer.preload(src, w, h)` puts the image's key (`imageKeyFor`: the same key a
+  node of that size uses) in `preloadQueue`; `pumpPreloads` sends at most 2 to the decoder, none
+  while a node's image decodes (`nodeDecodes`) and none before the first frame (it cost 120 ms of
+  first frame on the TV). A `Pending` knows whether a node asked for it (`forNode`) and how many
+  preloads hold it (`holders`); a preload-only one no one holds is dropped on arrival.
+  `uploadReady` uploads one of `readyPreloads` a frame, after the nodes' images, only once nothing
+  has animated for `PRELOAD_QUIET` (200 ms): an upload can stall the TV's GPU. A preloaded upload
+  touches no node, so it draws no frame. `./virtual`'s `preload`/`preloadItem` preload the made
+  items too (a made item in a rail far down asks only once within `preloadMargin`) and cancel
+  what leaves the range. Measure it with the second pass (`tizen --warm`).
+- Tweens end once what is left moves less than a quarter pixel (`unit` in `animation.ts`).
+- The fragment shaders (`FRAGMENTS` in `gl.ts`, after `HEAD`) are the cost on a TV: on the 2020
+  Samsung (Mali) a full-screen layer of a plain texture or color costs well under 2 ms, one with
+  the rounded-rect distance about 5 ms. They run in `mediump` (texture coordinates `highp`); the
+  distance is computed from the quad's center (`v_p`, `v_hs`). Keep the distance out of the
+  programs of quads without a radius, border or shadow, and no texture choice by branch. Time a
+  shader change on a TV (below), not on a desktop.
+- A TV presents a WebGL canvas that changes every frame at about 50 fps whatever the drawing
+  costs (a bare `clear` at 960x540 too): frames are lost by presenting more often, not only by
+  drawing slowly. Count drawn frames (the bench's `counters.draws` per `requestAnimationFrame`)
+  when comparing on a TV.
+- Transforms are translate plus uniform scale only, so clips stay scissor rectangles. Do not add
+  rotation without a plan for clips.
+- Textures are described on the CPU (image URL and size, text line and font), so a lost context
+  is rebuilt from the tree (`webglcontextrestored`).
+
+## Rules
+
+- No allocation in the per-frame paths (`update`, `shiftNode`, `collect`, `rebuild`,
+  `flushVertices`): no closures, `concat`, `filter`, template strings per node per frame.
+  `writeNode` may allocate (it runs when a look changes).
+- The texture caches never evict what was drawn in the last 2 frames (`keepFrames`); they go over
+  the budget instead and say so (`over`). Keep that rule and its test in `atlas.test.ts`.
+- Text is drawn by Canvas2D into an alpha atlas, one entry per line (font, size, line). A new
+  line past the upload budget waits for the next frame (`deferredText`), except on the first
+  frame.
+- Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats` or `solid`,
+  and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
+- Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
+- Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT: it may be read for
+  reference, and adapted code is credited in a comment and in the README.
+
+## Focus (`packages/focus/src/engine.ts`)
+
+Each move returns the rule that decided it (`linear`, `grid`, `spatial`, `scope`, `edge`,
+`initial`, `focus`, `removed`) and how the entered group picked its item (`history`, `nearest`,
+`first`, `last`, `self`). A new behavior gets a rule name, a line in the README and a test.
+
+## Tests
+
+```bash
+pnpm vitest run packages/renderer packages/focus
+```
+
+They run without WebGL (see the `stack-testing` skill). Drawing is checked in a browser with the
+benchmark example.
+
+## The benchmark (`examples/renderer-bench`)
+
+The same OTT home screen twice: `src/tvstack/` (this renderer, Solid through
+`@tv-stack/renderer/solid`) and `src/solidtv/` (`@solidtv/renderer` 2.1 with `@solidtv/solid`).
+`src/bench.ts` is loaded first by both: it counts WebGL calls and texture bytes, times
+`requestAnimationFrame` callbacks, and runs the key script (`window.__bench.run`).
+
+```bash
+pnpm build                                                    # packages and the example
+pnpm --filter example-renderer-bench bench -- --throttle 1,4,6 --runs 3
+pnpm --filter example-renderer-bench dev                      # http://localhost:5190
+```
+
+`scripts/bench.mjs` serves the build on port 5192, runs each app in a fresh headless Chrome
+context per CPU throttling rate, takes medians, profiles one run at the first rate above 1, and
+writes `results/results.json` and `results/results.md` (paste those tables into the README and
+the PR). Options: `--throttle`, `--runs`, `--port`, `--apps tvstack,tvstack-all,solidtv`
+(`tvstack-all` turns the virtual rails off). Build with `BENCH_PROFILE=1` for unminified function
+names in the profile.
+
+Pages take `?run` (run the script on load and show the result on screen), `?fps` (a DOM fps box,
+both apps), `?stats` (the renderer's own overlay), `?damage` and `?virtual=0` (ours). On a TV,
+open `http://<computer's LAN address>:5190/tvstack.html?run` from the dev server (it listens on
+the LAN), in the TV's browser or a packaged app that loads that URL.
+
+### On a Samsung Tizen TV
+
+```bash
+pnpm build
+pnpm --filter example-renderer-bench tizen -- --package-only   # build and sign only
+pnpm --filter example-renderer-bench tizen -- <TV_IP>          # also sdb connect, install, run, collect
+```
+
+`scripts/tizen.mjs` builds each page with `BENCH_TIZEN=<page>` (classic scripts: module scripts
+may be refused from the app's `file:` URLs), writes `config.xml`, an icon and `bench-config.js`
+(the collector's address, auto-run), signs with the active profile of
+`~/tizen-studio-data/profile/profiles.xml`, installs with `tizen install` and starts the app with
+`tizen run`. The launcher runs both renderers (each first in turn, by a count in the TV's
+`localStorage`); each POSTs its result to the collector on port 5191, which writes
+`results/tv-<app>.json`. `--runs <n>` starts the app n times and writes the median of each number
+with every run (`runs`); use 5 when comparing: one run moves p50 by ±0.3 ms, and even medians of 5
+move it by 0.1-0.2 ms between sessions (it falls between the idle 16.7 ms and the drawn ~20 ms
+frames). `--warm` (`BENCH_WARM`, the pages' `?warm`) runs the script twice per page and writes
+the second pass to `results/tv-<app>-warm.json`; its launches report a first frame about 100 ms
+later, so take the first frame from a run without it. The TV needs Developer Mode with the computer's IP;
+when `sdb connect` fails, report its output. A Samsung distributor certificate installs only on
+the TVs whose DUIDs it lists: the script reads the TV's (`sdb shell 0 getduid`) and stops before
+`tizen install` when the profile's certificate does not list it (pick another profile with
+`--profile`; `--profiles` when only the VS Code Tizen extension's `profiles.xml` lists it, which
+points the CLI's `profiles.path` at it for the signing step only). To check the packaged pages without a TV, open
+`dist-tizen/index.html` in Chrome started with `--allow-file-access-from-files`.
+
+To see inside a run on the TV (its tracing returns almost nothing; the Runtime domain works):
+`sdb -s <TV>:26101 shell 0 was_kill tvstkbench.RendererBench`, then
+`sdb -s <TV>:26101 shell 0 debug tvstkbench.RendererBench` (prints `port: <n>`), then
+`sdb -s <TV>:26101 forward tcp:<free local port> tcp:<n>`; `http://127.0.0.1:<local>/json/list` gives
+the page's WebSocket for the DevTools protocol. Sample `__renderer.stats` per
+`requestAnimationFrame` with `Page.addScriptToEvaluateOnNewDocument`, or record a frame's
+`useProgram`/`bindTexture`/`scissor`/`drawElements` calls and replay them several times a frame
+(with one program swapped or left out) to time the scene's GPU cost: the frame time grows by
+the scene's cost per extra replay. `readPixels` does not wait for the GPU there. Pick a local port nothing else listens on
+(a desktop Chrome with remote debugging often holds 9222/9333).
+
+Headless Chrome on a desktop is not a TV: CPU throttling slows JavaScript but not the GPU, and
+the GPU is the machine's own. Report it as such, and get TV numbers before deciding on
+performance alone.

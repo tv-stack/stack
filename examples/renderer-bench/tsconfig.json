@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "preserve",
+    "jsxImportSource": "@tv-stack/renderer/solid",
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}

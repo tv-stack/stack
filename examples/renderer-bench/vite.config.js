@@ -1,0 +1,78 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vite";
+import { LEGACY_POLYFILLS } from "@js-stack/micro/polyfills";
+
+const page = (name) => fileURLToPath(new URL(`./${name}.html`, import.meta.url));
+
+// Solid JSX in universal mode, for the runtime of each app: src/solidtv (and @solidtv/solid's own
+// .jsx files) on @solidtv/solid, the rest on @tv-stack/renderer/solid.
+const universalJsx = {
+  name: "solid-universal-jsx",
+  enforce: "pre",
+  transform: {
+    filter: { id: /\.[jt]sx$/ },
+    async handler(code, id) {
+      const { transformAsync } = await import("@solidjs/compiler");
+      const moduleName = /\/src\/solidtv\/|\/@solidtv\/solid\//.test(id)
+        ? "@solidtv/solid"
+        : "@tv-stack/renderer/solid";
+      const out = await transformAsync(code, { filename: id, moduleName, generate: "universal", sourceMap: true });
+      return { code: out.code, map: out.map };
+    },
+  },
+};
+
+// The polyfills Solid 2 needs on Chromium 68 (globalThis, queueMicrotask, ...), first in every page.
+const polyfills = {
+  name: "legacy-polyfills",
+  transformIndexHtml: () => [{ tag: "script", children: LEGACY_POLYFILLS, injectTo: "head-prepend" }],
+};
+
+// Each renderer and its framework in a chunk of its own, so a CPU profile (scripts/bench.mjs)
+// tells where the time goes. The sizes of each app add up its chunks.
+const groups = [
+  { name: "solid", test: /[\\/](solid-js|@solidjs)[\\/]/, priority: 5 },
+  { name: "tvstack-renderer", test: /packages[\\/]renderer[\\/]dist[\\/]/, priority: 4 },
+  { name: "tvstack-focus", test: /packages[\\/]focus[\\/]dist[\\/]/, priority: 3 },
+  { name: "solidtv-renderer", test: /@solidtv[\\/]renderer/, priority: 2 },
+  { name: "solidtv-solid", test: /@solidtv[\\/]solid/, priority: 1 },
+];
+
+// BENCH_TIZEN=<page>: the build of one page for the packaged Tizen app (scripts/tizen.mjs). Its
+// files load from file: URLs, where module scripts may be refused: one classic script per page
+// (iife, no chunks), into dist-tizen/.
+const tizen = process.env.BENCH_TIZEN;
+const classicScripts = {
+  name: "classic-scripts",
+  transformIndexHtml: {
+    order: "post",
+    handler: (html) =>
+      html
+        .replace(/<script (async )?type="module" crossorigin/g, "<script defer")
+        .replace(/<link rel="modulepreload"[^>]*>/g, ""),
+  },
+};
+
+export default defineConfig({
+  base: "./",
+  oxc: { jsx: "preserve" },
+  plugins: tizen ? [universalJsx, polyfills, classicScripts] : [universalJsx, polyfills],
+  // @solidtv/solid ships .jsx that the plugin above compiles: keep it out of the pre-bundle.
+  optimizeDeps: { exclude: ["@solidtv/solid"] },
+  build: {
+    target: "chrome68",
+    manifest: !tizen,
+    outDir: tizen ? "dist-tizen" : "dist",
+    emptyOutDir: !tizen,
+    // BENCH_PROFILE=1: readable function names in CPU profiles (sizes are measured without it).
+    minify: !process.env.BENCH_PROFILE,
+    rolldownOptions: {
+      input: tizen
+        ? { [tizen]: page(tizen) }
+        : { index: page("index"), tvstack: page("tvstack"), solidtv: page("solidtv") },
+      output: tizen ? { format: "iife", codeSplitting: false } : { codeSplitting: { groups } },
+    },
+  },
+  server: { port: 5190 },
+  preview: { port: 5190 },
+});

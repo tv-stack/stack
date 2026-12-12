@@ -1,0 +1,148 @@
+import { describe, expect, test } from "vitest";
+import { ShelfPacker, TextureCache } from "@tv-stack/renderer";
+
+describe("ShelfPacker", () => {
+  test("packs rectangles of a height on one shelf and opens a new shelf for taller ones", () => {
+    const p = new ShelfPacker(100, 100);
+    expect(p.alloc(40, 20)).toEqual({ x: 0, y: 0, w: 40, h: 20 });
+    expect(p.alloc(40, 20)).toEqual({ x: 40, y: 0, w: 40, h: 20 });
+    // No room on the first shelf's right: a new shelf.
+    expect(p.alloc(40, 20)).toEqual({ x: 0, y: 20, w: 40, h: 20 });
+    // Much taller: its own shelf.
+    expect(p.alloc(30, 50)).toEqual({ x: 0, y: 40, w: 30, h: 50 });
+    expect(p.alloc(30, 50)).toEqual({ x: 30, y: 40, w: 30, h: 50 });
+    expect(p.alloc(10, 20)).toEqual({ x: 80, y: 0, w: 10, h: 20 });
+    expect(p.alloc(200, 10)).toBeUndefined();
+  });
+
+  test("a freed rectangle leaves a hole its shelf reuses", () => {
+    const p = new ShelfPacker(100, 20);
+    const a = p.alloc(30, 20)!;
+    p.alloc(30, 20);
+    p.alloc(30, 20);
+    expect(p.alloc(30, 20)).toBeUndefined();
+    p.free(a);
+    expect(p.alloc(20, 20)).toEqual({ x: 0, y: 0, w: 20, h: 20 });
+    expect(p.alloc(10, 20)).toEqual({ x: 20, y: 0, w: 10, h: 20 });
+    expect(p.alloc(10, 20)).toEqual({ x: 90, y: 0, w: 10, h: 20 });
+  });
+
+  test("a shelf is reused once all its rectangles are freed", () => {
+    const p = new ShelfPacker(100, 40);
+    const a = p.alloc(60, 20)!;
+    const b = p.alloc(60, 20)!;
+    expect(p.alloc(60, 20)).toBeUndefined();
+    p.free(a);
+    // Freed, and the shelf was not the last: its space comes back as a whole shelf.
+    expect(p.alloc(60, 20)).toEqual({ x: 0, y: 0, w: 60, h: 20 });
+    p.free(b);
+    expect(p.live).toBe(1);
+  });
+});
+
+function setup(budget: number, pageSize = 100) {
+  const made: string[] = [];
+  let n = 0;
+  const cache = new TextureCache<string>(
+    {
+      create: (w, h) => {
+        const t = `t${++n}:${w}x${h}`;
+        made.push("+" + t);
+        return t;
+      },
+      delete: (t) => void made.push("-" + t),
+    },
+    { pageSize, budget, bytesPerPixel: 1, padding: 0 },
+  );
+  return { cache, made };
+}
+
+describe("TextureCache", () => {
+  test("entries share an atlas page; big ones get their own page", () => {
+    const { cache, made } = setup(Infinity);
+    const a = cache.add("a", 40, 40, 1);
+    const b = cache.add("b", 40, 40, 1);
+    expect(a.page).toBe(b.page);
+    const big = cache.add("big", 80, 30, 1);
+    expect(big.page).not.toBe(a.page);
+    expect(big.page.packer).toBeUndefined();
+    expect(made).toEqual(["+t1:100x100", "+t2:80x30"]);
+    expect(cache.bytes).toBe(100 * 100 + 80 * 30);
+  });
+
+  test("a short-lived entry goes where a page has room, else on its own page, never on a new shared page", () => {
+    const { cache, made } = setup(Infinity);
+    cache.add("a", 40, 40, 1);
+    const fits = cache.add("v1", 40, 40, 1, true);
+    expect(fits.page.packer).toBeDefined();
+    cache.add("b", 40, 40, 1);
+    cache.add("c", 40, 40, 1);
+    const full = cache.add("v2", 45, 45, 1, true);
+    expect(full.page.packer).toBeUndefined();
+    cache.evict(full);
+    expect(made).toEqual(["+t1:100x100", "+t2:45x45", "-t2:45x45"]);
+  });
+
+  test("over budget: the least recently drawn entry goes first, and an emptied page is deleted", () => {
+    const { cache, made } = setup(100 * 100 + 60 * 60);
+    cache.add("old", 60, 60, 1); // own page (over half): 3600 bytes
+    cache.add("a", 40, 40, 2); // atlas page: 10000
+    // Another own page would go over the budget: "old" (frame 1) is evicted, its page deleted.
+    const evicted: string[] = [];
+    cache.get("a")!.onEvict = () => evicted.push("a");
+    cache.add("new", 60, 60, 10);
+    expect(cache.get("old")).toBeUndefined();
+    expect(cache.get("a")).toBeDefined();
+    expect(made).toContain("-t1:60x60");
+    expect(cache.evictions).toBe(1);
+    expect(evicted).toEqual([]);
+  });
+
+  test("never evicts what was drawn in the last 2 frames or is in the draw list", () => {
+    const { cache } = setup(60 * 60);
+    const drawn = cache.add("drawn", 60, 60, 9);
+    // Frame 10: drawn at 9 is recent; the cache goes over budget instead.
+    cache.add("next", 60, 60, 10);
+    expect(cache.get("drawn")).toBe(drawn);
+    expect(cache.over).toBe(true);
+    // In the draw list: kept however old.
+    drawn.inList = true;
+    drawn.used = 1;
+    cache.trim(100);
+    expect(cache.get("drawn")).toBe(drawn);
+    // "next" (frame 10) is old by frame 100 and not in the list: evicted to get back within budget.
+    expect(cache.get("next")).toBeUndefined();
+    expect(cache.over).toBe(false);
+  });
+
+  test("LRU order: used decides, not insertion", () => {
+    const { cache } = setup(100 * 100);
+    const keys = ["a", "b", "c", "d"];
+    for (const k of keys) cache.add(k, 50, 50, 1);
+    cache.get("a")!.used = 50;
+    cache.get("c")!.used = 40;
+    // The page is full: the next entry must evict (no new page within the budget), one at a
+    // time, least recently drawn first, and takes the freed place.
+    const e = cache.add("e", 50, 50, 100);
+    expect(cache.get("b")).toBeUndefined();
+    expect(e.rect).toEqual({ x: 50, y: 0, w: 50, h: 50 });
+    cache.add("f", 50, 50, 100);
+    expect(cache.get("d")).toBeUndefined();
+    cache.add("g", 50, 50, 100);
+    expect(cache.get("c")).toBeUndefined();
+    expect(cache.get("a")).toBeDefined();
+    expect(cache.pages).toHaveLength(1);
+    expect(cache.evictions).toBe(3);
+  });
+
+  test("reset evicts everything and deletes the pages (context loss)", () => {
+    const { cache, made } = setup(Infinity);
+    const evicted: string[] = [];
+    cache.add("a", 10, 10, 1).onEvict = () => evicted.push("a");
+    cache.add("big", 90, 90, 1).onEvict = () => evicted.push("big");
+    cache.reset();
+    expect(evicted.sort()).toEqual(["a", "big"]);
+    expect(cache.bytes).toBe(0);
+    expect(made.filter((m) => m[0] === "-")).toHaveLength(2);
+  });
+});
