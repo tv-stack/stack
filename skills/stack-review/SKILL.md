@@ -61,6 +61,8 @@ Present the review in this order:
 ### Docs and guidance
 
 - [ ] The package README covers every new option, hook, error code, default and limit.
+- [ ] The docs website pages say the same (a linked PR in `tv-stack/tv-stack.github.io`, English
+      and Vietnamese), or the PR says why none is needed.
 - [ ] `AGENTS.md` and the affected skills match the code; new commands were run.
 - [ ] `pnpm format:check` passes.
 

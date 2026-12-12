@@ -33,6 +33,8 @@ Other folders:
 - `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
 - `scripts/example-check.mjs`: runs the built example in headless Chrome.
 - `skills/`: skills for coding agents (see Skills below).
+- The docs website is in another repository, `tv-stack/tv-stack.github.io` (see Docs below);
+  this repository has no website folder and no Pages workflow.
 - `rolldown.shared.js`: `packageConfig` (the build of every package: one ESM file per module, entry
   points from `exports`, deps and peers external, syntax for Chromium 68) and `solidJsx` (Solid 2
   JSX for the DOM, used by the examples' Vite configs).
@@ -190,8 +192,16 @@ folders, read them through the `read` option, and keep versions in `fake-indexed
 - Each package has its full docs in `packages/<name>/README.md`: what it is, install, usage of
   every entry point, options tables, hooks, rules, what is tested on old engines, limits. The root
   `README.md` lists every package with one line and a link.
+- The docs website is the long form of the READMEs, one page per topic, in English and
+  Vietnamese: https://tv-stack.github.io/stack/ (`/stack/micro/`, `/stack/hot-update/`; Vietnamese
+  under `/vi/stack/`). It is **not built in this repository**: its pages are Markdown in the
+  `tv-stack/tv-stack.github.io` repository (`docs/en/stack/` and `docs/vi/stack/`), built by that
+  repository's `node src/build.mjs` and served by its Pages. Each README links to its package's
+  pages. See the `stack-docs` skill.
 - A change to an API, option, default, error code or limit updates the package README in the same
-  PR.
+  PR, and the matching docs pages, in both languages, in a pull request to
+  `tv-stack/tv-stack.github.io` (link the two PRs). A new package gets its own folder of pages
+  there (`docs/{en,vi}/stack/<name>/`).
 - Do not name other UI libraries or products in the docs to compare with them.
 
 ## Commits and pull requests
@@ -224,6 +234,7 @@ Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
 - **stack-opt-in-and-legacy** (`skills/stack-opt-in-and-legacy/SKILL.md`): keep optional parts out of apps that do not import them (subpaths, size check) and keep the output running on Chromium 68 (legacy check, polyfills).
 - **stack-testing** (`skills/stack-testing/SKILL.md`): unit tests from source, fake mini apps on a real federation instance, Solid tests, the browser example check.
 - **stack-hot-update** (`skills/stack-hot-update/SKILL.md`): work on `@tv-stack/hot-update`: launch choice and rollback, the signed manifest, `blob:` module loading and the links the CLI records, IndexedDB, the CLI and keys, the example releases, platform templates.
+- **stack-docs** (`skills/stack-docs/SKILL.md`): change the docs website pages of the packages (in `tv-stack/tv-stack.github.io`) to match the code, in English and Vietnamese, and check them.
 - **stack-review** (`skills/stack-review/SKILL.md`): review a PR against these rules.
 
 When a task matches one of them, read its `SKILL.md` first.
