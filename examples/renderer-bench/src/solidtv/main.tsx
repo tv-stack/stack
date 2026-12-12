@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 // The home screen on @solidtv/solid 2.0.0-1 and @solidtv/renderer 2.1 (WebGL, MSDF text, the
-// default shaders for rounded corners, borders and shadows), set up as tvui's apps/ott does.
+// default shaders for rounded corners, borders and shadows), set up as tv-ui's apps/ott does.
 import { mounted } from "../bench";
 import { Config, createRenderer, loadFonts } from "@solidtv/solid";
 import { useFocusManager } from "@solidtv/solid/primitives";

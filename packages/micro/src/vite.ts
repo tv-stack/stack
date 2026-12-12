@@ -15,7 +15,7 @@ export const TV_TARGET = "chrome68";
 export const DEFAULT_SINGLETONS = ["solid-js", "@solidjs/*", "react", "react-dom", "vue"];
 
 /** Singletons the TV preset adds to {@link DEFAULT_SINGLETONS}: the Solid TV renderer and its UI kit. */
-export const TV_SINGLETONS = ["@solidtv/solid", "@solidtv/renderer", "@tvui-kit/*"];
+export const TV_SINGLETONS = ["@solidtv/solid", "@solidtv/renderer", "@tv-ui/*"];
 
 /**
  * A preset of defaults for a kind of app. `"tv"`: build for Chromium 68 ({@link TV_TARGET}), put
