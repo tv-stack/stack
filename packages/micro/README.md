@@ -424,7 +424,7 @@ plugins: [microFederation({ name: "news", preset: "tv", exposes: { "./entry": ".
   mini app runs on the host's page and needs nothing more (its own `index.html` gets them too, for
   running it alone).
 - The TV singletons on top of the framework ones: `TV_SINGLETONS`, `@solidtv/solid`,
-  `@solidtv/renderer`, `@tvui-kit/*`.
+  `@solidtv/renderer`, `@tv-ui/*`.
 
 Each part can be changed on its own: `buildTarget`, `polyfills` and `singletons` win over the
 preset (`microFederation({ name: "shell", preset: "tv", buildTarget: "chrome79" })`), and without

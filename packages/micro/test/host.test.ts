@@ -111,10 +111,10 @@ describe("host API", () => {
 
   test("shared(): the host's versions come from the federation instance; options.shared overrides", () => {
     expect(setup({}).host.shared()).toEqual({ "solid-js": { version: "2.0.5", singleton: true } });
-    const { host } = setup({}, { shared: { "solid-js": "2.3.0", "@tvui-kit/core": { version: "0.4.0" } } });
+    const { host } = setup({}, { shared: { "solid-js": "2.3.0", "@tv-ui/core": { version: "0.4.0" } } });
     expect(host.shared()).toEqual({
       "solid-js": { version: "2.3.0", singleton: true },
-      "@tvui-kit/core": { version: "0.4.0" },
+      "@tv-ui/core": { version: "0.4.0" },
     });
   });
 });

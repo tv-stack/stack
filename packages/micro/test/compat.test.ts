@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { MicroCompatError, checkShared, satisfies } from "@js-stack/micro";
 
-const host = { "solid-js": { version: "2.0.5", singleton: true }, "@tvui-kit/core": { version: "0.3.0" } };
+const host = { "solid-js": { version: "2.0.5", singleton: true }, "@tv-ui/core": { version: "0.3.0" } };
 
 test("a mini app built against the host's range or an older one fits", () => {
   expect(checkShared(host, [{ name: "solid-js", requiredVersion: "^2.0.0", singleton: true }])).toEqual([]);
@@ -22,7 +22,7 @@ test("the host's singleton flag counts as much as the mini app's", () => {
 });
 
 test("a non-singleton on both sides is not an issue: the mini app loads its own copy", () => {
-  expect(checkShared(host, [{ name: "@tvui-kit/core", requiredVersion: "^0.4.0", singleton: false }])).toEqual([]);
+  expect(checkShared(host, [{ name: "@tv-ui/core", requiredVersion: "^0.4.0", singleton: false }])).toEqual([]);
 });
 
 test("a dependency the host does not provide, or with no range, is not an issue", () => {
@@ -43,14 +43,14 @@ test("ranges: caret, tilde, comparators, x, or", () => {
 test("the compat error names every dependency, what is needed and what the host has", () => {
   const error = new MicroCompatError("news", [
     { name: "solid-js", required: "^2.1.0", host: "2.0.5" },
-    { name: "@tvui-kit/component", required: "^0.5.0", host: "0.4.2" },
+    { name: "@tv-ui/component", required: "^0.5.0", host: "0.4.2" },
   ]);
   expect(error.code).toBe("INCOMPATIBLE");
   expect(error.app).toBe("news");
   expect(error.message).toBe(
     'Mini app "news" needs newer shared dependencies than this host has:\n' +
       "  - solid-js: needs ^2.1.0, the host has 2.0.5\n" +
-      "  - @tvui-kit/component: needs ^0.5.0, the host has 0.4.2\n" +
+      "  - @tv-ui/component: needs ^0.5.0, the host has 0.4.2\n" +
       "Update the host app, or build the mini app against the host's versions.",
   );
 });

@@ -32,7 +32,7 @@ writeFileSync(
       "@solidjs/web": "^2.0.5",
       "@solidjs/router": "^1.0.0",
       "@solidtv/solid": "^3.0.0",
-      "@tvui-kit/core": "^0.3.0",
+      "@tv-ui/core": "^0.3.0",
       lodash: "^4.17.21",
     },
     devDependencies: { "@solidjs/compiler": "^2.0.5" },
@@ -54,7 +54,7 @@ function preset(options: Parameters<typeof microFederation>[0]) {
 
 test("DEFAULT_SINGLETONS holds framework runtimes only; the TV packages are in TV_SINGLETONS", () => {
   expect(DEFAULT_SINGLETONS).toEqual(["solid-js", "@solidjs/*", "react", "react-dom", "vue"]);
-  expect(TV_SINGLETONS).toEqual(["@solidtv/solid", "@solidtv/renderer", "@tvui-kit/*"]);
+  expect(TV_SINGLETONS).toEqual(["@solidtv/solid", "@solidtv/renderer", "@tv-ui/*"]);
   expect(TV_TARGET).toBe("chrome68");
 });
 
@@ -71,9 +71,9 @@ test("singletons: react, react-dom, vue and Solid's runtimes match, by exact nam
   expect(sharedSingletons({ root }).vue).toEqual({ singleton: true, shareKey: "vue", requiredVersion: "^3.5.0" });
 });
 
-test("singletons: the TV preset adds @solidtv/* and @tvui-kit/*; an explicit list replaces both", () => {
+test("singletons: the TV preset adds @solidtv/* and @tv-ui/*; an explicit list replaces both", () => {
   expect(Object.keys(sharedSingletons({ root, preset: "tv" }))).toEqual(
-    expect.arrayContaining(["@solidtv/solid", "@tvui-kit/core", "react", "solid-js"]),
+    expect.arrayContaining(["@solidtv/solid", "@tv-ui/core", "react", "solid-js"]),
   );
   expect(Object.keys(sharedSingletons({ root, preset: "tv", singletons: ["vue"] }))).toEqual(["vue"]);
 });
@@ -99,7 +99,7 @@ test("preset tv: Chromium 68 target, the legacy polyfills first in index.html, t
   expect(await plugin.transformIndexHtml()).toEqual([
     { tag: "script", children: LEGACY_POLYFILLS, injectTo: "head-prepend" },
   ]);
-  expect(Object.keys(mf.shared)).toEqual(expect.arrayContaining(["@solidtv/solid", "@tvui-kit/core", "solid-js"]));
+  expect(Object.keys(mf.shared)).toEqual(expect.arrayContaining(["@solidtv/solid", "@tv-ui/core", "solid-js"]));
   expect(mf).not.toHaveProperty("preset");
 });
 
