@@ -11,9 +11,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@js-stack/micro": "workspace:*",
     "@solidjs/web": "^2.0.5",
     "@tv-stack/hot-update": "workspace:*",
-    "@tv-stack/micro": "workspace:*",
     "solid-js": "^2.0.5"
   },
   "devDependencies": {

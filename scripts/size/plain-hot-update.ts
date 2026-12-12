@@ -1,6 +1,6 @@
 // The plain host with hot updates of one mini app: the base for hot-update's opt-in parts. It must
 // hold no module of an opt-in subpath (js-crypto, node; solid, remote, vite).
-import { createMicroHost } from "@tv-stack/micro";
+import { createMicroHost } from "@js-stack/micro";
 import { createHotUpdate } from "@tv-stack/hot-update";
 
 const updates = createHotUpdate({

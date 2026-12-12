@@ -7,7 +7,7 @@
 //   logical assignment and numeric separators. Dynamic import() and import.meta (Chromium 63/64)
 //   are allowed.
 // - APIs: no call of a built-in added after Chromium 68 (String.prototype.replaceAll,
-//   Promise.allSettled, ...), except those LEGACY_POLYFILLS of @tv-stack/micro/vite defines
+//   Promise.allSettled, ...), except those LEGACY_POLYFILLS of @js-stack/micro/vite defines
 //   (globalThis, queueMicrotask, Array.prototype.flat/flatMap, Object.fromEntries): Solid 2 and the
 //   federation runtime call them, so every built index.html must start with that script. A text
 //   scan: it may miss a use, and a method of the same name on another object fails it too.
@@ -33,7 +33,7 @@ const APIS = [
   [/\bObject\.hasOwn\b/, "Object.hasOwn (Chromium 93)"],
   [/\bWeakRef\b|\bFinalizationRegistry\b/, "WeakRef (Chromium 84)"],
 ];
-// The first script of every built index.html: the polyfills of @tv-stack/micro/vite.
+// The first script of every built index.html: the polyfills of @js-stack/micro/vite.
 const POLYFILL_MARK = 'if (typeof globalThis === "undefined") g.globalThis = g;';
 
 function files(dir) {

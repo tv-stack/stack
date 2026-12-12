@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MicroCompatError, checkShared, satisfies } from "@tv-stack/micro";
+import { MicroCompatError, checkShared, satisfies } from "@js-stack/micro";
 
 const host = { "solid-js": { version: "2.0.5", singleton: true }, "@tvui-kit/core": { version: "0.3.0" } };
 

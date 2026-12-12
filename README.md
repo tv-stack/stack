@@ -1,14 +1,15 @@
 # tv-stack
 
 Shared packages for TV apps (webOS, Tizen and other TV web engines, Chromium 68 and newer), in
-one pnpm workspace. Published under the `@tv-stack` scope.
+one pnpm workspace. Published under the `@tv-stack` scope, and under `@js-stack`
+for packages usable in any JavaScript project.
 
 Docs: https://tv-stack.github.io/micro/ and https://tv-stack.github.io/hot-update/ (English), and
 https://tv-stack.github.io/vi/micro/ and https://tv-stack.github.io/vi/hot-update/ (Vietnamese).
 
 | Package                                                 | What it is                                                                                                                                                                                                                                          |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@tv-stack/micro`](packages/micro/README.md)           | Mini apps on Module Federation: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.                     |
+| [`@js-stack/micro`](packages/micro/README.md)           | Mini apps on Module Federation: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.                     |
 | [`@tv-stack/hot-update`](packages/hot-update/README.md) | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases. |
 
 ## Try the example

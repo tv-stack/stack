@@ -1,6 +1,6 @@
 // Runs the built example in headless Chrome, as `pnpm dev` does but on the production build.
 //
-// @tv-stack/micro, with ?direct (the host loads examples/hello from its mf-manifest.json on :5181):
+// @js-stack/micro, with ?direct (the host loads examples/hello from its mf-manifest.json on :5181):
 //
 // 1. MiniApp renders the mini app's component in the host's tree, and it reacts to a press.
 // 2. solid-js and @solidjs/web are loaded once, from the host (shared singletons).

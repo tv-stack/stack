@@ -1,4 +1,4 @@
-// Bundle-size check for the packages (@tv-stack/micro, @tv-stack/hot-update). Each app in scripts/size is bundled the way an app would be
+// Bundle-size check for the packages (@js-stack/micro, @tv-stack/hot-update). Each app in scripts/size is bundled the way an app would be
 // (rolldown, minified, the built packages' dist) and gzipped. The Module Federation runtime and
 // solid-js are left out (external): the federation build plugin puts the runtime in every host
 // anyway, and the check is about what the packages add.
@@ -55,7 +55,7 @@ for (const file of apps) {
   const r = await measure(file);
   results[name] = r;
   if (!r.modules.some((m) => /\/micro\/dist\//.test(m)))
-    errors.push(`${name} contains no @tv-stack/micro module: is the package built?`);
+    errors.push(`${name} contains no @js-stack/micro module: is the package built?`);
   if (name.startsWith("plain-")) {
     const leaked = r.modules.filter(
       (m) =>

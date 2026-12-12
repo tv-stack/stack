@@ -11,7 +11,7 @@ export const PACKAGE_TARGET = "chrome68";
 // Rolldown config for one workspace package: ESM in dist, its deps, peers, Node built-ins and own
 // subpaths external. Every entry point is an export of package.json (`./dist/<path>.js` built from
 // `src/<path>.ts`), and modules are kept one file each, so an app's bundler drops what the app does
-// not import (opt-in subpaths such as `@tv-stack/micro/solid` cost nothing until imported).
+// not import (opt-in subpaths such as `@js-stack/micro/solid` cost nothing until imported).
 export function packageConfig(dir) {
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   const deps = [...Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies }), pkg.name];

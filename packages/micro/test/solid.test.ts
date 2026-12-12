@@ -1,9 +1,9 @@
 import { createInstance } from "@module-federation/runtime";
 import { createEffect, createRoot, createSignal, flush } from "solid-js";
 import { expect, test, vi } from "vitest";
-import { createMicroHost } from "@tv-stack/micro";
-import { defineMiniApp } from "@tv-stack/micro/remote";
-import { MiniApp } from "@tv-stack/micro/solid";
+import { createMicroHost } from "@js-stack/micro";
+import { defineMiniApp } from "@js-stack/micro/remote";
+import { MiniApp } from "@js-stack/micro/solid";
 import { fakeRemotes, type FakeRemote } from "./fake-remote";
 
 let n = 0;

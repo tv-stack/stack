@@ -1,7 +1,7 @@
 import { createHash, createPrivateKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import type { RemoteShared } from "@tv-stack/micro";
+import type { RemoteShared } from "@js-stack/micro";
 import { loadOrder } from "../loader";
 import { storedName } from "../manifest";
 import {
@@ -317,7 +317,7 @@ export function loadPrivateKey(file?: string, env: NodeJS.ProcessEnv = process.e
  * The Content-Security-Policy a shell with hot updates needs: `connect-src` the CDN (manifests
  * and files are fetched), `blob:` for scripts, styles, images, fonts and media (verified files
  * run from `blob:` URLs), and the hash of each inline script of the shell's built `index.html`
- * (the legacy polyfills of @tv-stack/micro/vite). `cdn` is an origin (`https://cdn.example.com`).
+ * (the legacy polyfills of @js-stack/micro/vite). `cdn` is an origin (`https://cdn.example.com`).
  */
 export function contentSecurityPolicy(cdn: string, html?: string): string {
   const origin = new URL(cdn).origin;

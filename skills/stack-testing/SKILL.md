@@ -1,6 +1,6 @@
 ---
 name: stack-testing
-description: How to test tv-stack - Vitest from source, @tv-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, and the browser check of the built example (scripts/example-check.mjs). Use when writing or fixing tests, or deciding what a change needs tested.
+description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, and the browser check of the built example (scripts/example-check.mjs). Use when writing or fixing tests, or deciding what a change needs tested.
 ---
 
 # Testing
@@ -12,13 +12,13 @@ pnpm typecheck                                       # types, tests included
 pnpm build && pnpm example:check                     # the built example in headless Chrome
 ```
 
-`vitest.config.js` maps `@tv-stack/<pkg>` and `@tv-stack/<pkg>/<sub>` to `src`, and uses Solid's
+`vitest.config.js` maps `@tv-stack/<pkg>`, `@js-stack/<pkg>` and their `/<sub>` paths to `src`, and uses Solid's
 client build (`browser` condition), so tests need no build.
 
-## Unit tests of @tv-stack/micro
+## Unit tests of @js-stack/micro
 
-Tests import the package by its public names (`@tv-stack/micro`, `@tv-stack/micro/remote`,
-`@tv-stack/micro/solid`), not relative paths.
+Tests import the package by its public names (`@js-stack/micro`, `@js-stack/micro/remote`,
+`@js-stack/micro/solid`), not relative paths.
 
 Mini apps are faked, the federation runtime is real: `fakeRemotes({ name: FakeRemote })` in
 `packages/micro/test/fake-remote.ts` returns `{ plugin, urls, requests }`. Its plugin answers the

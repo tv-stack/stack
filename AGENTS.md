@@ -7,12 +7,12 @@ Keep project rules here; `CLAUDE.md` imports this file.
 
 tv-stack is a pnpm monorepo of shared packages for TV apps: web apps that run on the engines of
 webOS and Tizen TVs (Chromium 68 and newer) and similar devices, usually written with Solid 2
-(`solid-js` ^2.0.5). Packages are published under the `@tv-stack` scope (not published yet: do not
-publish to npm from an agent).
+(`solid-js` ^2.0.5). Packages are published under the `@tv-stack` scope, and those usable in any JavaScript
+project under `@js-stack` (not published yet: do not publish to npm from an agent).
 
 | Package                | Folder                | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@tv-stack/micro`      | `packages/micro`      | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only). Docs: `packages/micro/README.md`.                                                                                                                                                                                                                                                                                                                                           |
+| `@js-stack/micro`      | `packages/micro`      | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only). Docs: `packages/micro/README.md`.                                                                                                                                                                                                                                                                                                                                           |
 | `@tv-stack/hot-update` | `packages/hot-update` | Updates of mini apps without a store release, as a micro host plugin. Root: `createHotUpdate` (`src/hot-update.ts`: launch choice, check, download, `markReady`, the plugin), `decideLaunch`/`needsStoreUpdate` (`src/select.ts`), the signed manifest (`src/manifest.ts`, `src/types.ts`), rollout (`src/rollout.ts`), IndexedDB (`src/store.ts`), `blob:` modules from verified bytes (`src/loader.ts`), WebCrypto (`src/crypto.ts`), errors (`src/errors.ts`). Opt-in subpaths: `./js-crypto` (SHA-256 and P-256 in JavaScript), `./node` (release tooling and the CLI, Node only: `src/node/*`). Bin: `bin/hot-update.js`. Platform templates: `templates/`. Docs: `packages/hot-update/README.md`. |
 
 Other folders:
@@ -40,8 +40,8 @@ Other folders:
   JSX for the DOM, used by the examples' Vite configs).
 - `tsconfig.base.json`: compiler options. Each package's `tsconfig.json` (used by `pnpm typecheck`,
   includes `src` and `test`) and `tsconfig.build.json` (emits `dist` types from `src`).
-- `vitest.config.js`: tests run from source: `@tv-stack/<pkg>` maps to `packages/<pkg>/src/index.ts`,
-  `@tv-stack/<pkg>/<sub>` to `packages/<pkg>/src/<sub>.ts`.
+- `vitest.config.js`: tests run from source: `@tv-stack/<pkg>` and `@js-stack/<pkg>` map to
+  `packages/<pkg>/src/index.ts`, `@tv-stack/<pkg>/<sub>` and `@js-stack/<pkg>/<sub>` to `packages/<pkg>/src/<sub>.ts`.
 - `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, build,
   typecheck, test, size, legacy and example checks.
 
@@ -110,23 +110,23 @@ does not cover it.
 
 ### Packages and exports
 
-- A package is `packages/<name>`, named `@tv-stack/<name>`, ESM only, `"sideEffects": false`,
+- A package is `packages/<name>`, named `@tv-stack/<name>` (`@js-stack/<name>` when usable in any JavaScript project), ESM only, `"sideEffects": false`,
   built by `rolldown -c rolldown.config.js` (which calls `packageConfig`) and
   `tsc -p tsconfig.build.json --emitDeclarationOnly`.
 - Every entry point is an export in `package.json`: `"./<sub>": { "types": "./dist/<sub>.d.ts",
 "import": "./dist/<sub>.js" }`, built from `src/<sub>.ts`. **Adding a subpath is adding one entry
   to `exports`**: the build, Vitest and the size check find it from there and from the file name.
-- Optional parts are their own subpath and are never imported by the root entry: `@tv-stack/micro`
+- Optional parts are their own subpath and are never imported by the root entry: `@js-stack/micro`
   must not import `./solid`, `./remote` or `./vite`. A subpath's file starts with a comment that
   says how to import it.
-- Node-only code (Vite plugins, release tooling) is its own subpath (`@tv-stack/micro/vite`,
+- Node-only code (Vite plugins, release tooling) is its own subpath (`@js-stack/micro/vite`,
   `@tv-stack/hot-update/node` with its modules in `src/node/`); it may import `node:*`, `vite`,
   `@module-federation/vite` (peers) and `acorn`. Browser code must not. A CLI is a small file in
   the package's `bin/` that imports the built Node subpath (`packages/hot-update/bin/hot-update.js`).
 - Dependencies a package uses at runtime are `dependencies` or `peerDependencies` (optional peers
   for opt-in subpaths: `peerDependenciesMeta`), so `packageConfig` keeps them external. A missing
   one gets bundled into `dist` (the build then shows `node_modules/...` files in `dist`).
-- `@module-federation/runtime` is pinned to an exact version in `@tv-stack/micro`, and
+- `@module-federation/runtime` is pinned to an exact version in `@js-stack/micro`, and
   `@module-federation/vite` to the same tested version in its devDependencies. Change both
   together, run every check, and update "Versions" in `packages/micro/README.md`.
 
@@ -181,7 +181,7 @@ does not cover it.
 ## Tests
 
 Vitest runs the packages from source. Tests are in `packages/<name>/test/*.test.ts` (or next to the
-code as `src/**/*.test.ts`). `@tv-stack/micro` tests run a real federation instance
+code as `src/**/*.test.ts`). `@js-stack/micro` tests run a real federation instance
 (`createInstance`) with fake mini apps served by a plugin (`packages/micro/test/fake-remote.ts`):
 no network. `@tv-stack/hot-update` tests build real releases from fake mini app builds into temp
 folders, read them through the `read` option, and keep versions in `fake-indexeddb`
@@ -210,7 +210,7 @@ folders, read them through the `read` option, and keep versions in `fake-indexed
 
 - Branch from the latest `origin/main`; branches are named `<user>/<topic>`.
 - Commit messages and PR titles are short sentences in plain English that name what changed,
-  without a `feat:` or `fix:` prefix: `Add @tv-stack/micro`, `Micro: retry a failed manifest`.
+  without a `feat:` or `fix:` prefix: `Add @js-stack/micro`, `Micro: retry a failed manifest`.
 - The PR body opens with a paragraph on what the PR adds and why, then sections (what is added by
   package, how it was tested, open questions), and the commands that were run.
 - Say in the body when the plain apps' sizes changed and why; otherwise say that they did not.
@@ -232,7 +232,7 @@ AGENTS.md and the skills describe the repo as it is, so they change in the same 
 Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
 
 - **stack-new-package** (`skills/stack-new-package/SKILL.md`): add a package to the workspace (package.json, build, tsconfig, tests, size and legacy checks, docs, AGENTS.md).
-- **stack-micro** (`skills/stack-micro/SKILL.md`): work on `@tv-stack/micro`: host API, plugin hooks, compat check, the build preset, the example, Module Federation versions.
+- **stack-micro** (`skills/stack-micro/SKILL.md`): work on `@js-stack/micro`: host API, plugin hooks, compat check, the build preset, the example, Module Federation versions.
 - **stack-opt-in-and-legacy** (`skills/stack-opt-in-and-legacy/SKILL.md`): keep optional parts out of apps that do not import them (subpaths, size check) and keep the output running on Chromium 68 (legacy check, polyfills).
 - **stack-testing** (`skills/stack-testing/SKILL.md`): unit tests from source, fake mini apps on a real federation instance, Solid tests, the browser example check.
 - **stack-hot-update** (`skills/stack-hot-update/SKILL.md`): work on `@tv-stack/hot-update`: launch choice and rollback, the signed manifest, `blob:` module loading and the links the CLI records, IndexedDB, the CLI and keys, the example releases, platform templates.

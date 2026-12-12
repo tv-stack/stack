@@ -1,5 +1,5 @@
 {
-  "name": "@tv-stack/micro",
+  "name": "@js-stack/micro",
   "version": "0.0.0",
   "description": "A small layer on Module Federation for TV apps: a host loads mini apps (remotes) by name and manifest URL, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.",
   "type": "module",

@@ -25,12 +25,12 @@ export type Unmount = () => void;
 
 /**
  * What a mini app exposes (by convention as `./entry`, written with `defineMiniApp` from
- * `@tv-stack/micro/remote`). It needs `mount`, `component`, or both:
+ * `@js-stack/micro/remote`). It needs `mount`, `component`, or both:
  *
  * - `mount(target, context)` draws into a target the host gives (a DOM element, a renderer node)
  *   and returns how to undo it. Any framework, or none.
  * - `component` is a component of the host's framework (with Solid, a Solid component that the
- *   `@tv-stack/micro/solid` helper renders inside the host's own tree).
+ *   `@js-stack/micro/solid` helper renders inside the host's own tree).
  */
 export interface MiniAppEntry<P = Record<string, unknown>, C = unknown> {
   meta?: MiniAppMeta;

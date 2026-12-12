@@ -99,7 +99,7 @@ export function createMicroHost(options: MicroHostOptions = {}): MicroHost {
   let federation: Federation | undefined;
 
   const compat: MicroPlugin = {
-    name: "tv-stack-micro:compat",
+    name: "js-stack-micro:compat",
     loadRemoteSnapshot(args) {
       const mode = options.compat ?? "error";
       const name = args.moduleInfo.name;

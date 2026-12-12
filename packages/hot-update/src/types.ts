@@ -1,4 +1,4 @@
-import type { RemoteShared } from "@tv-stack/micro";
+import type { RemoteShared } from "@js-stack/micro";
 
 /** The `format` of a signed channel manifest this version of the package reads. */
 export const MANIFEST_FORMAT = "tv-stack-hot-update/1";

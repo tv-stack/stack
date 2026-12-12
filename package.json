@@ -15,10 +15,10 @@
     "example:check": "node scripts/example-check.mjs"
   },
   "devDependencies": {
+    "@js-stack/micro": "workspace:*",
     "@solidjs/compiler": "^2.0.4",
     "@solidjs/web": "^2.0.5",
     "@tv-stack/hot-update": "workspace:*",
-    "@tv-stack/micro": "workspace:*",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",
     "playwright-core": "^1.66.0",
