@@ -1,6 +1,6 @@
 ---
 name: stack-docs
-description: Change the docs website of the tv-stack packages (https://tv-stack.github.io/stack/, built in the tv-stack/tv-stack.github.io repository from Markdown in docs/en/stack and docs/vi/stack) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
+description: Change the docs website of the tv-stack packages (https://tv-stack.github.io/micro/ and /hot-update/, built in the tv-stack/tv-stack.github.io repository from Markdown in docs/en/<package> and docs/vi/<package>) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
 ---
 
 # The docs website
@@ -8,25 +8,29 @@ description: Change the docs website of the tv-stack packages (https://tv-stack.
 Read `AGENTS.md` (Docs) first. The package READMEs (`packages/<name>/README.md`) are the short
 form of the docs and live here; the website is the long form and lives in another repository:
 
-| What                    | Where                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------- |
-| The site                | https://tv-stack.github.io/stack/ (Vietnamese: https://tv-stack.github.io/vi/stack/)  |
-| Its repository          | `tv-stack/tv-stack.github.io` (the org's homepage; Pages serves its `main` branch)    |
-| English pages           | `docs/en/stack/index.md`, `docs/en/stack/micro/*.md`, `docs/en/stack/hot-update/*.md` |
-| Vietnamese pages        | `docs/vi/stack/...`, the same files                                                   |
-| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                   |
+| What                    | Where                                                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| The site                | https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/ (Vietnamese: `/vi/micro/`, `/vi/hot-update/`) |
+| Its repository          | `tv-stack/tv-stack.github.io` (the org's homepage; Pages serves its `main` branch)                                      |
+| English pages           | `docs/en/micro/*.md`, `docs/en/hot-update/*.md`                                                                         |
+| Vietnamese pages        | `docs/vi/micro/*.md`, `docs/vi/hot-update/*.md`, the same files                                                         |
+| Homepage card           | the `stack` entry of `data/stacks.json`: one button per package (`docs`)                                                |
+| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                                                     |
 
 `docs/<lang>/<path>.md` is the page `/<path>` (English) or `/vi/<path>`; `index.md` is its
-folder's page. That repository's README says how pages are written (frontmatter, links, the
+folder's page. There is no `/stack/` section: each package is a folder at the root, and the
+sidebar has one group per folder, ordered by the `order` of its `index.md` (which also sets the
+`source` repository of its edit links). That repository's README says how pages are written (frontmatter, links, the
 diagram blocks); read it before editing.
 
 ## Which page holds what
 
-micro (`/stack/micro/`): `index` (what it adds, when to use it, sizes), `install`, `host`
+micro (`/micro/`): `index` (what it adds, when to use it, sizes, how it works with hot-update,
+the example, requirements), `install`, `host`
 (`createMicroHost` options, the host object, fallbacks, `MiniApp`), `mini-app`, `build-preset`,
 `plugin-hooks`, `compat`, `errors`, `old-engines`, `limits`.
 
-hot-update (`/stack/hot-update/`): `index` (what it does, install, sizes), `how-it-works`,
+hot-update (`/hot-update/`): `index` (what it does, install, sizes), `how-it-works`,
 `shell` (`createHotUpdate` options, the `HotUpdate` object), `mini-app-build`, `releases` (the
 CLI, the release folder, `@tv-stack/hot-update/node`), `keys`, `channels` (rollout, kill switch,
 what needs a store update), `launch`, `verification`, `signatures`, `storage`, `platforms`,
@@ -45,14 +49,14 @@ what needs a store update), `launch`, `verification`, `signatures`, `storage`, `
    Edit the English page and its Vietnamese twin (same path under `docs/vi/`, same `order`). Keep
    code, API names and option names in English; translate the prose.
 
-3. Write links as English site paths (`/stack/hot-update/shell#options`); a heading that other
+3. Write links as English site paths (`/hot-update/shell#options`); a heading that other
    pages link to has a fixed id (`## Options {#options}`), so the link works in both languages.
 4. Build and check, then commit the sources and the built pages together:
 
    ```bash
    node src/build.mjs          # writes the pages; fails on a missing translation or a broken link or #id
    node src/build.mjs --check  # what that repository's CI runs
-   node src/serve.mjs          # http://localhost:4400/stack/
+   node src/serve.mjs          # http://localhost:4400/micro/
    ```
 
 5. Open the pull request there and link it from the code's PR (and back).

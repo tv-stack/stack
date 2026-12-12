@@ -52,8 +52,9 @@ Then:
    skips `dist/vite.js`, `dist/node.js` and `dist/node/`. Another name needs a change there.
 5. Write `README.md` (what it is, install, usage of each entry point, options, rules, what is
    tested on old engines, limits) and add one row to the table in the root `README.md`. Give it
-   docs pages on the website too: `docs/{en,vi}/stack/<name>/` in `tv-stack/tv-stack.github.io`,
-   linked from the README and from `docs/{en,vi}/stack/index.md` (see the `stack-docs` skill).
+   docs pages on the website too: `docs/{en,vi}/<name>/` in `tv-stack/tv-stack.github.io` (the page
+   `/<name>/`), linked from the README and from the homepage's stack card (its `docs` list in
+   `data/stacks.json`); see the `stack-docs` skill.
 6. Add the package to the table in `AGENTS.md` and to every skill it changes.
 
 ## Check

@@ -3,8 +3,8 @@
 Shared packages for TV apps (webOS, Tizen and other TV web engines, Chromium 68 and newer), in
 one pnpm workspace. Published under the `@tv-stack` scope.
 
-Docs: https://tv-stack.github.io/stack/ (English) and https://tv-stack.github.io/vi/stack/
-(Vietnamese).
+Docs: https://tv-stack.github.io/micro/ and https://tv-stack.github.io/hot-update/ (English), and
+https://tv-stack.github.io/vi/micro/ and https://tv-stack.github.io/vi/hot-update/ (Vietnamese).
 
 | Package                                                 | What it is                                                                                                                                                                                                                                          |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

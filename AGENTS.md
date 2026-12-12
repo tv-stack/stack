@@ -193,15 +193,17 @@ folders, read them through the `read` option, and keep versions in `fake-indexed
   every entry point, options tables, hooks, rules, what is tested on old engines, limits. The root
   `README.md` lists every package with one line and a link.
 - The docs website is the long form of the READMEs, one page per topic, in English and
-  Vietnamese: https://tv-stack.github.io/stack/ (`/stack/micro/`, `/stack/hot-update/`; Vietnamese
-  under `/vi/stack/`). It is **not built in this repository**: its pages are Markdown in the
-  `tv-stack/tv-stack.github.io` repository (`docs/en/stack/` and `docs/vi/stack/`), built by that
+  Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/ and
+  https://tv-stack.github.io/hot-update/ (Vietnamese under `/vi/`: `/vi/micro/`, `/vi/hot-update/`).
+  It is **not built in this repository**: its pages are Markdown in the
+  `tv-stack/tv-stack.github.io` repository (`docs/en/<name>/` and `docs/vi/<name>/`), built by that
   repository's `node src/build.mjs` and served by its Pages. Each README links to its package's
   pages. See the `stack-docs` skill.
 - A change to an API, option, default, error code or limit updates the package README in the same
   PR, and the matching docs pages, in both languages, in a pull request to
   `tv-stack/tv-stack.github.io` (link the two PRs). A new package gets its own folder of pages
-  there (`docs/{en,vi}/stack/<name>/`).
+  there (`docs/{en,vi}/<name>/`) and a button on the homepage's stack card (`docs` in
+  `data/stacks.json`).
 - Do not name other UI libraries or products in the docs to compare with them.
 
 ## Commits and pull requests

@@ -6,7 +6,7 @@ description: Work on @tv-stack/micro - the Module Federation host API (createMic
 # @tv-stack/micro
 
 Read `AGENTS.md` and `packages/micro/README.md` (the user docs) first. The long form of those
-docs is https://tv-stack.github.io/stack/micro/.
+docs is https://tv-stack.github.io/micro/.
 
 ## Where things are
 
@@ -48,7 +48,7 @@ Rules when changing it:
   the hooks it uses (`beforeLoadApp`, `fetch`, `loadEntry`, `createScript`, `createLink`) needs
   its tests and `pnpm example:check` to pass (see the `stack-hot-update` skill).
 - A new option, hook, error code or default goes into `packages/micro/README.md` (the tables) in
-  the same PR, and into the matching docs pages (`docs/{en,vi}/stack/micro/` in
+  the same PR, and into the matching docs pages (`docs/{en,vi}/micro/` in
   `tv-stack/tv-stack.github.io`; see the `stack-docs` skill).
 
 ## The preset (`./vite`)

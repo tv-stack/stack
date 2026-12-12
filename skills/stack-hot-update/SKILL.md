@@ -7,7 +7,7 @@ description: Work on @tv-stack/hot-update - createHotUpdate (launch choice, pend
 
 Read `AGENTS.md`, `packages/hot-update/README.md` (the user docs) and the `stack-micro` skill
 first: hot-update is a `MicroPlugin`. The long form of the docs is
-https://tv-stack.github.io/stack/hot-update/; a change to an option, a status, an error code, the
+https://tv-stack.github.io/hot-update/; a change to an option, a status, an error code, the
 CLI, the release format or a limit updates its pages too (the `stack-docs` skill).
 
 ## Where things are
@@ -50,7 +50,7 @@ Rules when changing it:
 - `decideLaunch` stays pure (tests in `test/select.test.ts`); state changes outside it go through
   `save()` (serialized writes).
 - Errors are `HotUpdateError` with a code from `HotUpdateErrorCode`; a new code goes into the
-  README's table and the docs page of statuses and errors (`docs/{en,vi}/stack/hot-update/statuses.md`
+  README's table and the docs page of statuses and errors (`docs/{en,vi}/hot-update/statuses.md`
   in `tv-stack/tv-stack.github.io`; see the `stack-docs` skill).
 - Browser code runs on Chromium 68: no built-in newer than it; `BigInt` only in `js-crypto`.
 
