@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+.DS_Store
+# Module Federation type output of the dev server and the build.
+.__mf__temp/
+@mf-types/
+@mf-types.zip
+# Personal IDE settings, nothing shared.
+.idea/

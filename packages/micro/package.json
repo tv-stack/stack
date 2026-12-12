@@ -1,0 +1,59 @@
+{
+  "name": "@tv-stack/micro",
+  "version": "0.0.0",
+  "description": "A small layer on Module Federation for TV apps: a host loads mini apps (remotes) by name and manifest URL, checks their shared dependencies, mounts them, falls back when one fails, and passes the federation runtime's hooks to plugins.",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./remote": {
+      "types": "./dist/remote.d.ts",
+      "import": "./dist/remote.js"
+    },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "import": "./dist/solid.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
+    }
+  },
+  "scripts": {
+    "build": "rolldown -c rolldown.config.js && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@module-federation/runtime": "2.9.7"
+  },
+  "devDependencies": {
+    "@module-federation/vite": "1.26.0",
+    "@types/node": "^22.0.0",
+    "solid-js": "^2.0.5",
+    "vite": "^8.3.4"
+  },
+  "peerDependencies": {
+    "@module-federation/vite": "^1.26.0",
+    "solid-js": "^2.0.5",
+    "vite": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@module-federation/vite": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  }
+}

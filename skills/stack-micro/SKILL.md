@@ -1,0 +1,84 @@
+---
+name: stack-micro
+description: Work on @tv-stack/micro - the Module Federation host API (createMicroHost - register, update, load, mount), MicroPlugin hooks and the federation runtime hooks they pass through, the shared-dependency compat check, fallbacks and MicroError codes, the Solid MiniApp helper, defineMiniApp, the Vite preset (microFederation, singletons, Chromium 68 target, polyfills), the example host and mini app, and Module Federation version upgrades. Use when changing packages/micro or examples/, or when a mini app fails to load in the example.
+---
+
+# @tv-stack/micro
+
+Read `AGENTS.md` and `packages/micro/README.md` (the user docs) first.
+
+## Where things are
+
+| File                              | What                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `packages/micro/src/host.ts`      | `createMicroHost`: registration, load cache, compat plugin, fallbacks, mount.                           |
+| `packages/micro/src/compat.ts`    | `checkShared`, `satisfies` (the runtime's `satisfy`).                                                   |
+| `packages/micro/src/errors.ts`    | `MicroError`, `MicroCompatError`, `compatMessage`.                                                      |
+| `packages/micro/src/types.ts`     | `MiniAppEntry`, `MiniAppConfig`, `MicroPlugin`, `Fallback`, ...                                         |
+| `packages/micro/src/remote.ts`    | `./remote`: `defineMiniApp`.                                                                            |
+| `packages/micro/src/solid.ts`     | `./solid`: `MiniApp`.                                                                                   |
+| `packages/micro/src/vite.ts`      | `./vite`: `microFederation`, `sharedSingletons`, `DEFAULT_SINGLETONS`, `TV_TARGET`, `LEGACY_POLYFILLS`. |
+| `packages/micro/test/`            | Tests; `fake-remote.ts` serves fake mini apps to a real federation instance.                            |
+| `examples/host`, `examples/hello` | The shell host and the hello mini app.                                                                  |
+
+## How a load runs
+
+`host.load(name)`: plugins' `beforeLoadApp` (may change the manifest URL) → `registerRemotes`
+(with `force` when the URL changed) → `federation.loadRemote("<name>/entry")`: `beforeRequest` →
+`fetch` (manifest) → `loadRemoteSnapshot` (the compat plugin `tv-stack-micro:compat` throws
+`MicroCompatError` here) → `loadEntry` → `import()` of the entry → module. Then `asEntry` (default
+export or the module itself), `afterLoadApp`. Failures go through `toMicroError` and `recover`:
+plugins' `loadAppError`, the app's `fallback`, the host's `fallback`, else reject. A successful
+load is cached per name until `register`/`update`; a failed one is not.
+
+Rules when changing it:
+
+- Keep the root entry free of the subpaths (`./solid`, `./remote`, `./vite`). `pnpm size` fails
+  otherwise.
+- A new host hook gets a name the federation runtime does not use (check the hook names in
+  `@module-federation/runtime-core`'s `dist/core.d.ts`, `remote/index.d.ts`,
+  `shared/index.d.ts`, `plugins/snapshot/SnapshotHandler.d.ts`).
+- A thrown error inside a federation hook is rethrown by the runtime with
+  `[ Federation Runtime ]: ` prefixed to its message. Keep the typed error on the side (as
+  `refused` does) and restore it in `toMicroError`.
+- ES module remotes are loaded with `import()`: `createScript` does not run for them and the
+  remote's other chunks pass no hook. Say so if a change relies on seeing every file.
+- A new option, hook, error code or default goes into `packages/micro/README.md` (the tables) in
+  the same PR.
+
+## The preset (`./vite`)
+
+- Singletons: `sharedSingletons` reads the app's package.json and shares the matching deps with
+  `singleton: true`, `requiredVersion` (from the range; `^installed` for `workspace:`), and
+  `shareKey: name`. Keep the `shareKey`: without it `@module-federation/vite` 1.26 also shares a
+  built-in list of Solid 1 subpaths of `solid-js` in dev, and the dev server fails with
+  `"./jsx-dev-runtime" is not exported ... solid-js`.
+- Target: `build.target: "chrome68"` unless the config sets one; `generateBundle` lowers the
+  plain `.js` assets the federation plugin emits (the host's `mf-entry-bootstrap`), which Vite
+  does not.
+- `LEGACY_POLYFILLS` goes first in `index.html` (`transformIndexHtml`, `head-prepend`).
+
+## The example
+
+```bash
+pnpm dev                                         # builds micro, then host :5180 and mini app :5181
+pnpm build && pnpm example:check                 # the production build in headless Chrome
+pnpm --filter "./examples/*" --parallel preview  # serve the production build yourself
+```
+
+The examples import `@tv-stack/micro` from its `dist`: after changing the package, rebuild it
+(`pnpm dev` does) before looking at the example. Vite configs compile Solid JSX with `solidJsx`
+from `rolldown.shared.js` and set `oxc: { jsx: "preserve" }`.
+
+When the example breaks: open http://localhost:5180 and read the console; the dev servers' output
+shows plugin errors (`Internal server error: ...`). `window.__FEDERATION__.__SHARE__` lists which
+instance provided each shared package.
+
+## Upgrading Module Federation
+
+`@module-federation/runtime` is pinned (exact) in `dependencies`, `@module-federation/vite` in
+`devDependencies` (peer `^`). Upgrade both together, then run `pnpm build`, `pnpm test`,
+`pnpm legacy` (new runtime code may call newer built-ins: polyfill or report them),
+`pnpm example:check` and `pnpm dev` (the dev server has its own code paths), and update
+"Versions" in `packages/micro/README.md`. Check whether the Solid subpath list issue above is
+fixed; if so, the `shareKey` workaround may go.

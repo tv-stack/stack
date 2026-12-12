@@ -1,0 +1,61 @@
+---
+name: stack-review
+description: Review a tv-stack pull request or local change against the repo's rules - package shape and exports, opt-in subpaths and bundle size, Chromium 68 compatibility, Module Federation hook use, errors, tests, docs, AGENTS.md and skills kept current, and PR conventions. Use when asked to review a PR, a branch or uncommitted changes in this repo, or to check work before opening a PR.
+---
+
+# Review a change
+
+Start from the diff (`gh pr diff <n>` or `git diff origin/main...`) and read the whole changed
+files, not only the hunks.
+
+Present the review in this order:
+
+1. **Purpose**: what the change is for and what it touches.
+2. **Is the approach right**: right package and entry point, fits how the code already does it,
+   a simpler shape? Say so even when there is nothing to fix.
+3. **Findings**: concrete problems with file and line, most severe first, each marked blocking or
+   a nit.
+4. **Checks run**: the commands and their results, and what could not be checked (a real TV).
+
+## Checklist
+
+### Packages
+
+- [ ] New entry points are in `exports`; the root entry imports no subpath.
+- [ ] Runtime imports are `dependencies` or peers (no `dist/node_modules/` after `pnpm build`).
+- [ ] `@module-federation/runtime` stays pinned; a version change updates the README's "Versions".
+
+### Old engines (see `stack-opt-in-and-legacy`)
+
+- [ ] No built-in newer than Chromium 68 in browser code; no class fields in shipped classes.
+- [ ] `pnpm legacy` passes; a new polyfill is listed everywhere the skill says.
+
+### Size
+
+- [ ] `pnpm size` passes. A changed `scripts/size-baseline.json` is explained in the PR body.
+- [ ] A new opt-in subpath has a size app and is in `OPT_IN`.
+
+### Module Federation and the host
+
+- [ ] Federation hooks are passed through as they are; host hooks have names the runtime does not
+      use.
+- [ ] Errors are `MicroError` with the right `code`; the fallback order (plugins, app, host) holds.
+- [ ] Nothing is fetched or run for a mini app the compat check refuses.
+
+### Tests (see `stack-testing`)
+
+- [ ] Each new behavior has a test that names it; errors assert `code` and the message.
+- [ ] `pnpm test`, `pnpm typecheck` pass; `pnpm example:check` passes when the example or the
+      preset changed.
+
+### Docs and guidance
+
+- [ ] The package README covers every new option, hook, error code, default and limit.
+- [ ] `AGENTS.md` and the affected skills match the code; new commands were run.
+- [ ] `pnpm format:check` passes.
+
+### PR
+
+- [ ] Title and commits are plain sentences without `feat:`/`fix:` prefixes.
+- [ ] The body opens with what and why, lists what was tested and how, says whether the sizes
+      changed, and names what only a real device can confirm.

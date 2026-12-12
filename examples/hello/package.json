@@ -1,0 +1,20 @@
+{
+  "name": "example-hello",
+  "private": true,
+  "description": "A mini app (Module Federation remote) for the example host: exposes ./entry with defineMiniApp.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5181 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5181 --strictPort",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@solidjs/web": "^2.0.5",
+    "@tv-stack/micro": "workspace:*",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "vite": "^8.3.4"
+  }
+}

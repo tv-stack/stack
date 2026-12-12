@@ -1,0 +1,67 @@
+---
+name: stack-opt-in-and-legacy
+description: Keep tv-stack packages small and runnable on old TV engines - optional parts as subpath exports that the root entry never imports, the bundle-size check (scripts/size-check.mjs, scripts/size/*.ts, the baseline), and the Chromium 68 legacy check (scripts/legacy-check.mjs, LEGACY_POLYFILLS, build targets). Use when adding a subpath or a dependency, when pnpm size or pnpm legacy fails, or when asked about which TV engines are supported.
+---
+
+# Opt-in parts and old engines
+
+## Opt-in: an app pays only for what it imports
+
+- Each optional part is a subpath export (`@tv-stack/micro/solid`), built from its own
+  `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
+  subpath. Types may be shared through a types-only file (`src/types.ts`).
+- Packages are `"sideEffects": false` and built one file per module (`preserveModules` in
+  `packageConfig`), so a bundler drops what is not imported. Do not write a module that runs code
+  at import time.
+
+## The size check
+
+`scripts/size-check.mjs` bundles each app in `scripts/size/` with rolldown (minified, from the
+built `dist`, with `solid-js`, `@solidjs/*` and `@module-federation/*` external) and gzips it.
+
+- **Plain apps** (`plain-*.ts`): must hold no module matching `OPT_IN`; `plain-remote` must also
+  hold none of the host side (`HOST_SIDE`). They must not grow more than 1% (at least 8 bytes)
+  past `scripts/size-baseline.json`.
+- **Other apps**: the cost of one subpath over the plain app named in their first line
+  (`// vs: plain-remote`), else `plain-host`.
+
+Adding an opt-in subpath:
+
+1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
+2. Add its dist module to `OPT_IN` (`/\/micro\/dist\/(solid|vite)\.js$/`).
+3. `pnpm build && pnpm size`.
+
+When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit
+`scripts/size-baseline.json`, and say why in the PR body.
+
+## Old engines: Chromium 68
+
+The engines of webOS and Tizen TVs of recent years are Chromium 68 or newer.
+
+- Syntax is lowered by the builds: `transform.target: "chrome68"` in `packageConfig`
+  (`rolldown.shared.js`) and `build.target: "chrome68"` from the preset (`TV_TARGET`), which also
+  lowers the federation plugin's plain `.js` assets.
+- Built-ins are not polyfilled by the builds. `LEGACY_POLYFILLS` (`packages/micro/src/vite.ts`),
+  the first script of every host page, defines the ones Solid 2 and the federation runtime need:
+  `globalThis`, `queueMicrotask`, `Array.prototype.flat`/`flatMap`, `Object.fromEntries`. Package
+  code avoids built-ins newer than Chromium 68 altogether.
+
+`pnpm legacy` (`scripts/legacy-check.mjs`, after `pnpm build`) reads every `.js` in
+`packages/*/dist` (but `NODE_ONLY` modules) and `examples/*/dist`:
+
+- parses it as ES2020 and rejects optional chaining and `??` (the ES2020 parser rejects top-level
+  await, class fields, logical assignment);
+- scans for built-ins newer than Chromium 68 (`APIS`), the polyfilled ones excepted;
+- checks that each `dist/index.html` starts with the polyfills.
+
+When it fails:
+
+- Syntax in a package's `dist`: check `transform.target` in `packageConfig`.
+- Syntax in an example's `dist`: a file Vite did not lower. If it is an asset the federation
+  plugin emits, the preset's `generateBundle` should catch it (it lowers every `.js` asset).
+- A built-in: if it is in your code, do not use it. If a dependency needs it, add a guarded
+  polyfill to `LEGACY_POLYFILLS`, remove it from `APIS`, and update the polyfill lists in
+  `scripts/legacy-check.mjs`, `AGENTS.md`, this skill and `packages/micro/README.md`.
+
+What this does not prove: that the code runs on a real Chromium 68, webOS or Tizen device. The
+check is static, and `pnpm example:check` uses a current Chrome. Say that in PRs that touch it.
