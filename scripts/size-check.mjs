@@ -1,0 +1,97 @@
+// Bundle-size check for @tv-stack/micro. Each app in scripts/size is bundled the way an app would be
+// (rolldown, minified, the built packages' dist) and gzipped. The Module Federation runtime and
+// solid-js are left out (external): the federation build plugin puts the runtime in every host
+// anyway, and the check is about what micro adds.
+//
+// - The plain apps (plain-*.ts) must not contain any module of an opt-in subpath they do not
+//   import (OPT_IN), and must not grow past scripts/size-baseline.json by more than noise.
+//   plain-remote (a mini app's entry) must not contain the host side either.
+// - Every other app shows what one subpath costs on top of the plain app its first comment names
+//   (`// vs: plain-remote`), or plain-host.
+//
+// Run `pnpm build` first. `--write` records the current plain sizes as the baseline.
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { rolldown } from "rolldown";
+
+const dir = fileURLToPath(new URL("./size/", import.meta.url));
+const baselineFile = fileURLToPath(new URL("./size-baseline.json", import.meta.url));
+const write = process.argv.includes("--write");
+// Modules of the opt-in subpaths, in the packages' dist.
+const OPT_IN = /\/micro\/dist\/(solid|vite)\.js$/;
+// Modules of the host side, which a mini app's entry must not pull in.
+const HOST_SIDE = /\/micro\/dist\/(host|compat|errors|index)\.js$/;
+// Growth of a plain app that still counts as noise: 1% of its baseline, at least 8 bytes.
+const NOISE = 0.01;
+const EXTERNAL = /^(solid-js|@solidjs|@module-federation)(\/|$)/;
+
+async function measure(file) {
+  const bundle = await rolldown({ input: dir + file, external: (id) => EXTERNAL.test(id), logLevel: "silent" });
+  const { output } = await bundle.generate({ format: "esm", minify: true });
+  await bundle.close();
+  const chunks = output.filter((o) => o.type === "chunk");
+  const code = chunks.map((o) => o.code).join("\n");
+  const modules = chunks
+    .flatMap((o) => o.moduleIds ?? Object.keys(o.modules ?? {}))
+    .map((m) => m.replaceAll("\\", "/"));
+  return { min: Buffer.byteLength(code), gzip: gzipSync(code, { level: 9 }).length, modules };
+}
+
+const apps = readdirSync(dir)
+  .filter((f) => /\.[jt]sx?$/.test(f))
+  .sort((a, b) => Number(!a.startsWith("plain-")) - Number(!b.startsWith("plain-")) || a.localeCompare(b));
+const baseline = (() => {
+  try {
+    return JSON.parse(readFileSync(baselineFile, "utf8"));
+  } catch {
+    return {};
+  }
+})();
+const results = {};
+const errors = [];
+for (const file of apps) {
+  const name = file.replace(/\.[jt]sx?$/, "");
+  const r = await measure(file);
+  results[name] = r;
+  if (!r.modules.some((m) => /\/micro\/dist\//.test(m)))
+    errors.push(`${name} contains no @tv-stack/micro module: is the package built?`);
+  if (name.startsWith("plain-")) {
+    const leaked = r.modules.filter((m) => OPT_IN.test(m) || (name === "plain-remote" && HOST_SIDE.test(m)));
+    if (leaked.length) errors.push(`${name} contains modules it does not import:\n    ${leaked.join("\n    ")}`);
+    const base = baseline[name];
+    const budget = base && Math.max(8, Math.round(base.gzip * NOISE));
+    if (base && !write && r.gzip > base.gzip + budget)
+      errors.push(`${name} grew from ${base.gzip} to ${r.gzip} bytes gzipped (noise is ${budget})`);
+    if (!base && !write) errors.push(`${name} has no baseline: run node scripts/size-check.mjs --write`);
+  }
+}
+
+const against = (file) => /\/\/ vs: (plain-[\w-]+)/.exec(readFileSync(dir + file, "utf8"))?.[1] ?? "plain-host";
+const files = Object.fromEntries(apps.map((f) => [f.replace(/\.[jt]sx?$/, ""), f]));
+const rows = Object.entries(results).map(([name, r]) => {
+  const base = baseline[name];
+  const vsBase =
+    name.startsWith("plain-") && base
+      ? `${r.gzip - base.gzip >= 0 ? "+" : ""}${r.gzip - base.gzip} vs baseline ${base.gzip}`
+      : "";
+  const vs = against(files[name]);
+  const cost = !name.startsWith("plain-") && results[vs] ? `+${r.gzip - results[vs].gzip} over ${vs}` : "";
+  return `${name.padEnd(14)} ${String(r.min).padStart(6)} B min ${String(r.gzip).padStart(5)} B gzip   ${vsBase || cost}`;
+});
+console.log(`Bundle sizes (micro code only; solid-js and the federation runtime external):\n  ${rows.join("\n  ")}`);
+
+if (write) {
+  const out = Object.fromEntries(
+    Object.entries(results)
+      .filter(([n]) => n.startsWith("plain-"))
+      .map(([n, r]) => [n, { min: r.min, gzip: r.gzip }]),
+  );
+  writeFileSync(baselineFile, JSON.stringify(out, null, 2) + "\n");
+  console.log(`Baseline written to ${baselineFile}`);
+}
+if (errors.length) {
+  console.error(`Size check failed:\n  ${errors.join("\n  ")}`);
+  process.exit(1);
+}
+console.log("Size check passed: the plain apps hold no opt-in module, and the mini app entry none of the host.");

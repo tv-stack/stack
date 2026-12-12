@@ -1,0 +1,198 @@
+# AGENTS.md
+
+This file gives shared guidance to coding agents working in this repository.
+Keep project rules here; `CLAUDE.md` imports this file.
+
+## Project overview
+
+tv-stack is a pnpm monorepo of shared packages for TV apps: web apps that run on the engines of
+webOS and Tizen TVs (Chromium 68 and newer) and similar devices, usually written with Solid 2
+(`solid-js` ^2.0.5). Packages are published under the `@tv-stack` scope (not published yet: do not
+publish to npm from an agent).
+
+| Package           | Folder           | What it holds                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tv-stack/micro` | `packages/micro` | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only). Docs: `packages/micro/README.md`. |
+
+Other folders:
+
+- `examples/host` (the **shell** host) and `examples/hello` (the **hello** mini app): two Vite apps
+  built with the preset. The host registers the mini app at runtime from
+  `http://localhost:5181/mf-manifest.json` (or `VITE_HELLO_MANIFEST`), renders it with `MiniApp`
+  and with `host.mount`, and has a "missing" mini app that shows the fallback. Ports: host 5180,
+  mini app 5181 (dev and preview). They use the built `@tv-stack/micro` (its `dist`), not its source.
+- `scripts/size-check.mjs`, `scripts/size/*.ts`, `scripts/size-baseline.json`: the bundle-size check.
+- `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
+- `scripts/example-check.mjs`: runs the built example in headless Chrome.
+- `skills/`: skills for coding agents (see Skills below).
+- `rolldown.shared.js`: `packageConfig` (the build of every package: one ESM file per module, entry
+  points from `exports`, deps and peers external, syntax for Chromium 68) and `solidJsx` (Solid 2
+  JSX for the DOM, used by the examples' Vite configs).
+- `tsconfig.base.json`: compiler options. Each package's `tsconfig.json` (used by `pnpm typecheck`,
+  includes `src` and `test`) and `tsconfig.build.json` (emits `dist` types from `src`).
+- `vitest.config.js`: tests run from source: `@tv-stack/<pkg>` maps to `packages/<pkg>/src/index.ts`,
+  `@tv-stack/<pkg>/<sub>` to `packages/<pkg>/src/<sub>.ts`.
+- `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, build,
+  typecheck, test, size, legacy and example checks.
+
+## Commands
+
+pnpm 10 (`packageManager: pnpm@10.10.0`) and Node 22.12 or later (CI uses 24). Run every command
+from the repo root.
+
+```bash
+# Install
+pnpm install --frozen-lockfile
+
+# Build every package and the examples (packages first)
+pnpm build
+
+# Typecheck every package (sources and tests) and the examples
+pnpm typecheck
+
+# All unit tests (Vitest, from source: no build needed)
+pnpm test
+
+# One test file
+pnpm vitest run packages/micro/test/compat.test.ts
+
+# Bundle-size check (run `pnpm build` first: it measures the built dist)
+pnpm size
+
+# Record the current plain-app sizes as the new baseline (only when growth is intended; commit scripts/size-baseline.json)
+node scripts/size-check.mjs --write
+
+# Chromium 68 check of every built .js file and index.html (run `pnpm build` first)
+pnpm legacy
+
+# The built example in headless Chrome (run `pnpm build` first; CHROME_PATH if Chrome is not in a usual place)
+pnpm example:check
+
+# Prettier
+pnpm format:check
+pnpm format
+```
+
+Example:
+
+```bash
+# Build micro, then run both dev servers: host http://localhost:5180, mini app http://localhost:5181
+pnpm dev
+
+# The production build of both, served (after `pnpm build`)
+pnpm --filter "./examples/*" --parallel preview
+```
+
+There is no linter script. Before a PR, run `pnpm format:check`, `pnpm build`, `pnpm typecheck`,
+`pnpm test`, `pnpm size`, `pnpm legacy` and `pnpm example:check`. CI runs the same.
+
+## Code conventions
+
+These rules describe what the code already does. Follow the code around the change when a rule
+does not cover it.
+
+### Packages and exports
+
+- A package is `packages/<name>`, named `@tv-stack/<name>`, ESM only, `"sideEffects": false`,
+  built by `rolldown -c rolldown.config.js` (which calls `packageConfig`) and
+  `tsc -p tsconfig.build.json --emitDeclarationOnly`.
+- Every entry point is an export in `package.json`: `"./<sub>": { "types": "./dist/<sub>.d.ts",
+"import": "./dist/<sub>.js" }`, built from `src/<sub>.ts`. **Adding a subpath is adding one entry
+  to `exports`**: the build, Vitest and the size check find it from there and from the file name.
+- Optional parts are their own subpath and are never imported by the root entry: `@tv-stack/micro`
+  must not import `./solid`, `./remote` or `./vite`. A subpath's file starts with a comment that
+  says how to import it.
+- Node-only code (Vite plugins) is its own subpath; it may import `node:*`, `vite` and
+  `@module-federation/vite` (peers). Browser code must not.
+- Dependencies a package uses at runtime are `dependencies` or `peerDependencies` (optional peers
+  for opt-in subpaths: `peerDependenciesMeta`), so `packageConfig` keeps them external. A missing
+  one gets bundled into `dist` (the build then shows `node_modules/...` files in `dist`).
+- `@module-federation/runtime` is pinned to an exact version in `@tv-stack/micro`, and
+  `@module-federation/vite` to the same tested version in its devDependencies. Change both
+  together, run every check, and update "Versions" in `packages/micro/README.md`.
+
+### Code for old TV engines
+
+- Ship code that runs on Chromium 68. Syntax is lowered by the build (`transform.target:
+"chrome68"` in `packageConfig`; `build.target` in the preset). Built-ins are not: do not call
+  ones newer than Chromium 68 in browser code (`Object.fromEntries`, `Array.prototype.flat`,
+  `String.prototype.replaceAll`, `Promise.allSettled`, `structuredClone`, `Array.prototype.at`,
+  `Object.hasOwn`, ...). `globalThis`, `queueMicrotask`, `flat`/`flatMap` and `Object.fromEntries`
+  are polyfilled on the host's page by `LEGACY_POLYFILLS`, because Solid 2 and the federation
+  runtime use them; package code still avoids them.
+- No class fields in shipped classes (they compile to helpers): declare them with `declare` and
+  assign in the constructor (`packages/micro/src/errors.ts`).
+- `pnpm legacy` must pass. When a dependency needs another built-in, add it to `LEGACY_POLYFILLS`
+  in `packages/micro/src/vite.ts` and to the list in `scripts/legacy-check.mjs`'s header, in the
+  same PR.
+
+### Style
+
+- TypeScript, strict, `verbatimModuleSyntax` (type-only imports use `import type`).
+- Every exported function, type and option has a JSDoc comment in plain sentences.
+- Errors are `MicroError` with a `code` from `MicroErrorCode`; messages name the mini app
+  (`Mini app "news" ...`) and say what to do when there is something to do.
+- Prettier (`.prettierrc.json`, print width 120) formats everything; CI fails on unformatted files.
+
+### Module Federation
+
+- The host never lists remotes at build time; it registers them at runtime by manifest URL
+  (`host.register`, `host.update`). Mini apps expose `./entry` whose default export comes from
+  `defineMiniApp`.
+- Hooks of the federation runtime are passed through as they are: a `MicroPlugin` is a federation
+  runtime plugin. Host-level hooks have names the runtime does not use (`beforeLoadApp`,
+  `afterLoadApp`, `loadAppError`).
+- The compat check runs in the `loadRemoteSnapshot` hook (manifest parsed, no code fetched yet).
+  The runtime rethrows hook errors with a prefixed message; `toMicroError` in `src/host.ts` gives
+  the typed error back.
+- In a Vite config with Solid JSX: compile it with `solidJsx` (or your Solid plugin) and set
+  `oxc: { jsx: "preserve" }`.
+
+## Tests
+
+Vitest runs the packages from source. Tests are in `packages/<name>/test/*.test.ts` (or next to the
+code as `src/**/*.test.ts`). `@tv-stack/micro` tests run a real federation instance
+(`createInstance`) with fake mini apps served by a plugin (`packages/micro/test/fake-remote.ts`):
+no network. See the `stack-testing` skill.
+
+## Docs
+
+- Each package has its full docs in `packages/<name>/README.md`: what it is, install, usage of
+  every entry point, options tables, hooks, rules, what is tested on old engines, limits. The root
+  `README.md` lists every package with one line and a link.
+- A change to an API, option, default, error code or limit updates the package README in the same
+  PR.
+- Do not name other UI libraries or products in the docs to compare with them.
+
+## Commits and pull requests
+
+- Branch from the latest `origin/main`; branches are named `<user>/<topic>`.
+- Commit messages and PR titles are short sentences in plain English that name what changed,
+  without a `feat:` or `fix:` prefix: `Add @tv-stack/micro`, `Micro: retry a failed manifest`.
+- The PR body opens with a paragraph on what the PR adds and why, then sections (what is added by
+  package, how it was tested, open questions), and the commands that were run.
+- Say in the body when the plain apps' sizes changed and why; otherwise say that they did not.
+- Review a PR with the `stack-review` skill.
+
+## Keep this guidance current
+
+AGENTS.md and the skills describe the repo as it is, so they change in the same PR as the code:
+
+- A change that adds or alters a command, script, package, subpath, folder, convention, test setup
+  or docs rule updates `AGENTS.md` and every affected `skills/<name>/SKILL.md` in that PR. A rule
+  that no longer matches the code is a bug.
+- A new recurring workflow (something agents will be asked to do again) gets a new skill:
+  `skills/<name>/SKILL.md` with `name` and `description` frontmatter, listed under Skills below.
+- A command written here or in a skill must be one that was run and seen working.
+
+## Skills
+
+Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
+
+- **stack-new-package** (`skills/stack-new-package/SKILL.md`): add a package to the workspace (package.json, build, tsconfig, tests, size and legacy checks, docs, AGENTS.md).
+- **stack-micro** (`skills/stack-micro/SKILL.md`): work on `@tv-stack/micro`: host API, plugin hooks, compat check, the build preset, the example, Module Federation versions.
+- **stack-opt-in-and-legacy** (`skills/stack-opt-in-and-legacy/SKILL.md`): keep optional parts out of apps that do not import them (subpaths, size check) and keep the output running on Chromium 68 (legacy check, polyfills).
+- **stack-testing** (`skills/stack-testing/SKILL.md`): unit tests from source, fake mini apps on a real federation instance, Solid tests, the browser example check.
+- **stack-review** (`skills/stack-review/SKILL.md`): review a PR against these rules.
+
+When a task matches one of them, read its `SKILL.md` first.

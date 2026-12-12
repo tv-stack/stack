@@ -1,0 +1,61 @@
+---
+name: stack-new-package
+description: Add a new package to the tv-stack monorepo - packages/<name> with package.json exports, the shared rolldown build, tsconfig files, Vitest from source, size-check apps, the Chromium 68 legacy check, a full README and the AGENTS.md entry. Use when asked to create a new @tv-stack/* package or to split code into one.
+---
+
+# Add a package
+
+Read `AGENTS.md` first. `packages/micro` is the complete example: copy its shape.
+
+## Files
+
+```text
+packages/<name>/
+  package.json          name @tv-stack/<name>, "type": "module", "sideEffects": false, exports
+  rolldown.config.js    export default packageConfig(import.meta.dirname)
+  tsconfig.json         extends ../../tsconfig.base.json, include ["src", "test"]
+  tsconfig.build.json   rootDir src, outDir dist, include ["src"], excludes tests
+  README.md             the package's full docs
+  src/index.ts          the root entry
+  src/<sub>.ts          one file per opt-in subpath
+  test/*.test.ts        tests (Vitest)
+```
+
+`package.json`:
+
+- `"files": ["dist"]`, `"main"`/`"types"` pointing at `dist/index.*`.
+- `exports`: one entry per entry point, `"./<sub>": { "types": "./dist/<sub>.d.ts", "import":
+"./dist/<sub>.js" }`. `packageConfig` builds each from `src/<sub>.ts`; nothing else to configure.
+- `scripts`: `"build": "rolldown -c rolldown.config.js && tsc -p tsconfig.build.json --emitDeclarationOnly"`,
+  `"typecheck": "tsc -p tsconfig.json --noEmit"`.
+- Every package imported at runtime is in `dependencies` or `peerDependencies`; peers only an
+  opt-in subpath needs are optional (`peerDependenciesMeta`). Otherwise the build bundles them into
+  `dist` (you will see `dist/node_modules/...`).
+- Workspace packages depend on each other with `"workspace:*"`.
+
+Then:
+
+1. Add the package to the root `package.json` `devDependencies` as `"@tv-stack/<name>": "workspace:*"`
+   (the size check bundles from the root) and run `pnpm install`.
+2. Vitest and the size check need no config: `vitest.config.js` maps `@tv-stack/<name>` and
+   `@tv-stack/<name>/<sub>` to `src` by name.
+3. Add size apps in `scripts/size/` (a `plain-<name>.ts` for the root entry, one app per opt-in
+   subpath) and extend `OPT_IN` in `scripts/size-check.mjs`; then `node scripts/size-check.mjs --write`.
+   See the `stack-opt-in-and-legacy` skill.
+4. If the package has Node-only modules (a Vite plugin), add them to `NODE_ONLY` in
+   `scripts/legacy-check.mjs`.
+5. Write `README.md` (what it is, install, usage of each entry point, options, rules, what is
+   tested on old engines, limits) and add one row to the table in the root `README.md`.
+6. Add the package to the table in `AGENTS.md` and to every skill it changes.
+
+## Check
+
+```bash
+pnpm install
+pnpm build
+pnpm typecheck
+pnpm test
+pnpm size
+pnpm legacy
+pnpm format:check
+```

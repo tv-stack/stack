@@ -1,0 +1,20 @@
+{
+  "name": "example-host",
+  "private": true,
+  "description": "The example host (shell): loads the hello mini app from its mf-manifest.json with createMicroHost and renders it with MiniApp.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5180 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5180 --strictPort",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@solidjs/web": "^2.0.5",
+    "@tv-stack/micro": "workspace:*",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "vite": "^8.3.4"
+  }
+}
