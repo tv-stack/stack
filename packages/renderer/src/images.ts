@@ -3,6 +3,8 @@ export interface Decoded {
   source: TexImageSource;
   width: number;
   height: number;
+  /** Whether the file has no transparent pixels (a JPEG, a PNG without alpha or tRNS). */
+  opaque: boolean;
   /** Frees the decoded pixels after the upload (an `ImageBitmap`'s `close`). */
   close(): void;
 }
@@ -19,8 +21,25 @@ export interface ImageDecoder {
 
 const BITMAP_OPTIONS: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
 
-function fromBitmap(bitmap: ImageBitmap): Decoded {
-  return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+function fromBitmap(bitmap: ImageBitmap, opaque: boolean): Decoded {
+  return { source: bitmap, width: bitmap.width, height: bitmap.height, opaque, close: () => bitmap.close() };
+}
+
+/**
+ * Whether an image file has no transparent pixels, from its first bytes: a JPEG, or a PNG of a
+ * color type without alpha and no tRNS chunk before its pixels. Anything else counts as
+ * transparent. It is passed to the worker as an argument, so it uses nothing from outside.
+ */
+export function opaqueFile(b: Uint8Array): boolean {
+  if (b[0] === 0xff && b[1] === 0xd8) return true;
+  if (b[0] !== 0x89 || b[1] !== 0x50 || b[25] === 4 || b[25] === 6) return false;
+  for (let o = 8; o + 8 <= b.length;) {
+    const type = String.fromCharCode(b[o + 4]!, b[o + 5]!, b[o + 6]!, b[o + 7]!);
+    if (type === "tRNS") return false;
+    if (type === "IDAT") return true;
+    o += 12 + ((b[o]! << 24) | (b[o + 1]! << 16) | (b[o + 2]! << 8) | b[o + 3]!);
+  }
+  return false;
 }
 
 /**
@@ -28,10 +47,10 @@ function fromBitmap(bitmap: ImageBitmap): Decoded {
  * from outside it. For each `{ id, url, w, h }` it fetches the image, decodes it with
  * `createImageBitmap` (resized to `w` x `h`; where the resize options are refused, decoded at its
  * own size and scaled on an `OffscreenCanvas` when there is one) and sends the bitmap back
- * (transferred, so no copy). `{ id, error }` on failure; `{ ready, ok }` first, which says whether
+ * (transferred, so no copy) with whether the file is opaque. `{ id, error }` on failure; `{ ready, ok }` first, which says whether
  * the worker can decode at all.
  */
-function workerMain(): void {
+function workerMain(opaqueFile: (b: Uint8Array) => boolean): void {
   const scope = self as unknown as {
     onmessage: (e: MessageEvent) => void;
     postMessage(message: unknown, transfer?: Transferable[]): void;
@@ -39,14 +58,14 @@ function workerMain(): void {
   const ok = typeof createImageBitmap === "function" && typeof XMLHttpRequest === "function";
   // XMLHttpRequest, not fetch: a packaged TV app loads its own files from file: URLs, which fetch
   // refuses (status 0 is a file read).
-  const load = (url: string): Promise<Blob> =>
+  const load = (url: string): Promise<ArrayBuffer> =>
     new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("GET", url);
-      xhr.responseType = "blob";
+      xhr.responseType = "arraybuffer";
       xhr.onload = () =>
         (xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response
-          ? resolve(xhr.response as Blob)
+          ? resolve(xhr.response as ArrayBuffer)
           : reject(new Error("HTTP " + xhr.status));
       xhr.onerror = () => reject(new Error("network error"));
       xhr.send();
@@ -78,24 +97,29 @@ function workerMain(): void {
   };
   scope.onmessage = (e: MessageEvent) => {
     const d = e.data as { id: number; url: string; w: number; h: number };
+    let opaque = false;
     load(d.url)
-      .then((blob) => (d.w > 0 && d.h > 0 ? scaled(blob, d.w, d.h) : createImageBitmap(blob, base)))
+      .then((buffer) => {
+        opaque = opaqueFile(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4096)));
+        const blob = new Blob([buffer]);
+        return d.w > 0 && d.h > 0 ? scaled(blob, d.w, d.h) : createImageBitmap(blob, base);
+      })
       .then(
-        (bitmap) => scope.postMessage({ id: d.id, bitmap }, [bitmap]),
+        (bitmap) => scope.postMessage({ id: d.id, bitmap, opaque }, [bitmap]),
         (err) => scope.postMessage({ id: d.id, error: String((err && err.message) || err) }),
       );
   };
 }
 
 /** The file at `url` (XMLHttpRequest: it also reads the file: URLs of a packaged TV app). */
-function loadBlob(url: string): Promise<Blob> {
+function loadFile(url: string): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("GET", url);
-    xhr.responseType = "blob";
+    xhr.responseType = "arraybuffer";
     xhr.onload = () =>
       (xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response
-        ? resolve(xhr.response as Blob)
+        ? resolve(xhr.response as ArrayBuffer)
         : reject(new Error(`Image ${url}: HTTP ${xhr.status}`));
     xhr.onerror = () => reject(new Error(`Image ${url} did not load.`));
     xhr.send();
@@ -105,8 +129,11 @@ function loadBlob(url: string): Promise<Blob> {
 /** Decodes on the main thread's event loop: the file and `createImageBitmap`, else an `<img>`. */
 function decodeHere(url: string, w: number, h: number): Promise<Decoded> {
   if (typeof createImageBitmap === "function") {
-    return loadBlob(url)
-      .then((blob) => {
+    let opaque = false;
+    return loadFile(url)
+      .then((buffer) => {
+        opaque = opaqueFile(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4096)));
+        const blob = new Blob([buffer]);
         if (!(w > 0 && h > 0)) return createImageBitmap(blob, BITMAP_OPTIONS);
         const options: ImageBitmapOptions = {
           premultiplyAlpha: "premultiply",
@@ -117,13 +144,14 @@ function decodeHere(url: string, w: number, h: number): Promise<Decoded> {
         };
         return createImageBitmap(blob, options).catch(() => createImageBitmap(blob, BITMAP_OPTIONS));
       })
-      .then(fromBitmap);
+      .then((bitmap) => fromBitmap(bitmap, opaque));
   }
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      const done = () => resolve({ source: img, width: img.naturalWidth, height: img.naturalHeight, close: () => {} });
+      const done = () =>
+        resolve({ source: img, width: img.naturalWidth, height: img.naturalHeight, opaque: false, close: () => {} });
       if (typeof img.decode === "function") img.decode().then(done, done);
       else done();
     };
@@ -166,11 +194,20 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
 
   if (worker && typeof Worker === "function" && typeof Blob === "function" && typeof URL !== "undefined") {
     try {
-      const src = URL.createObjectURL(new Blob(["(" + workerMain.toString() + ")()"], { type: "text/javascript" }));
+      const src = URL.createObjectURL(
+        new Blob(["(" + workerMain.toString() + ")(" + opaqueFile.toString() + ")"], { type: "text/javascript" }),
+      );
       w = new Worker(src);
       URL.revokeObjectURL(src);
       w.onmessage = (e: MessageEvent) => {
-        const d = e.data as { ready?: boolean; ok?: boolean; id: number; bitmap?: ImageBitmap; error?: string };
+        const d = e.data as {
+          ready?: boolean;
+          ok?: boolean;
+          id: number;
+          bitmap?: ImageBitmap;
+          opaque?: boolean;
+          error?: string;
+        };
         if (d.ready) {
           if (!d.ok) return fallBack();
           ok = true;
@@ -184,7 +221,7 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
           return;
         }
         waiting.delete(d.id);
-        if (d.bitmap) p.resolve(fromBitmap(d.bitmap));
+        if (d.bitmap) p.resolve(fromBitmap(d.bitmap, !!d.opaque));
         else p.reject(new Error(`Image ${p.url}: ${d.error}`));
       };
       w.onerror = (e) => {

@@ -2,13 +2,15 @@ import { TextureCache, type Entry, type Page } from "./atlas";
 import { packColor, toRgba, type Color } from "./color";
 import {
   GLBackend,
-  KIND_BOX,
-  KIND_IMAGE,
-  KIND_SHADOW,
-  KIND_TEXT,
   MAX_LAYERS,
-  MAX_UNITS,
+  PROGRAM_FILL,
+  PROGRAM_IMAGE,
+  PROGRAM_SHADOW,
+  PROGRAM_SHAPE,
+  PROGRAM_SHAPE_IMAGE,
+  PROGRAM_TEXT,
   QUAD_FLOATS,
+  TEXTURED,
   VERTEX_FLOATS,
   intersect,
   type Batch,
@@ -162,6 +164,15 @@ interface DrawState {
   /** The layer the node's quads are in (null: the screen). */
   layer: Node | null;
   clip: Scissor | null;
+  /** The image at the node's drawn size, held while it is drawn bigger than its image (null: none). */
+  variantKey: string | null;
+  /** The key, URL and size of the image at the drawn size, from the last write (null: not bigger). */
+  wantKey: string | null;
+  wantSrc: string;
+  wantW: number;
+  wantH: number;
+  /** The `pass` of the node's last write. */
+  writtenPass: number;
 }
 
 interface Pending {
@@ -169,6 +180,8 @@ interface Pending {
   users: Set<Node>;
   decoded: Decoded | null;
   failed: boolean;
+  /** An image at a node's drawn size: dropped on arrival when no node wants it any more. */
+  variant: boolean;
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -207,7 +220,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const gl = new GLBackend(canvas, attributes, !!options.webgl2);
   const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
-  const units = Math.min(MAX_UNITS, gl.gl.getParameter(gl.gl.MAX_TEXTURE_IMAGE_UNITS) as number);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
   const decoder = createImageDecoder(options.imageWorker !== false);
@@ -220,7 +232,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     (clearRgba & 0xff) / 255,
   ];
 
-  const textUnits = Math.max(1, Math.floor(units / 4));
   const backend = (alpha: boolean) => ({
     create: (w: number, h: number) => gl.createTexture(w, h, alpha),
     delete: (t: WebGLTexture) => gl.deleteTexture(t),
@@ -228,15 +239,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const images = new TextureCache<WebGLTexture>(backend(false), {
     pageSize,
     budget: options.imageBudget === undefined ? 96 * 1024 * 1024 : options.imageBudget,
-    units: units - textUnits,
-    unitBase: 0,
   });
   const texts = new TextureCache<WebGLTexture>(backend(true), {
     pageSize,
     bytesPerPixel: 1,
     budget: options.textBudget === undefined ? 16 * 1024 * 1024 : options.textBudget,
-    units: textUnits,
-    unitBase: units - textUnits,
   });
   const canvasText = new CanvasText();
 
@@ -245,8 +252,25 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let data = new Float32Array(cap * QUAD_FLOATS);
   let u32 = new Uint32Array(data.buffer);
   let slotPage: (Page<WebGLTexture> | null)[] = [];
+  // Each slot's program and layer.
+  const slotProgram: number[] = [];
+  const slotLayer: number[] = [];
   let slotEntry: (Entry<WebGLTexture> | null)[] = [];
   let bounds = new Float32Array(cap * 4);
+  // The bounds of each drawn slot when the draw order was built, and whether it is in it (empty
+  // quads are, though they are not drawn): a quad that grows out of them may overlap a quad it was
+  // batched past, so the order is built again.
+  let orderBounds = new Float32Array(cap * 4);
+  let ordered = new Uint8Array(cap);
+  // Each drawn slot's place in the tree order and its batch (-1: not drawn).
+  let orderIndex = new Int32Array(cap);
+  let slotBatch = new Int32Array(cap);
+  // Whether this frame changed what the screen shows: a frame that did not is not drawn (the
+  // canvas keeps the last one), as at the end of an ease where the layers' rounded offsets no
+  // longer move, or when an image arrives for a card off the screen.
+  let shown = true;
+  let shownHash = 0;
+  const drawnOffsets = new Float32Array(MAX_LAYERS * 2);
   let used = 0;
   const freeSlots: number[] = [];
   let dirtySlots: number[] = [];
@@ -318,6 +342,18 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const b = new Float32Array(next * 4);
     b.set(bounds);
     bounds = b;
+    const ob = new Float32Array(next * 4);
+    ob.set(orderBounds);
+    orderBounds = ob;
+    const od = new Uint8Array(next);
+    od.set(ordered);
+    ordered = od;
+    const oi = new Int32Array(next);
+    oi.set(orderIndex);
+    orderIndex = oi;
+    const sb = new Int32Array(next);
+    sb.set(slotBatch);
+    slotBatch = sb;
     cap = next;
   }
 
@@ -326,6 +362,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (used === cap) grow();
     slotPage[used] = null;
     slotEntry[used] = null;
+    slotProgram[used] = PROGRAM_FILL;
+    slotLayer[used] = 0;
+    ordered[used] = 0;
     return used++;
   }
 
@@ -348,18 +387,18 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (slot < 0) return;
     const b = slot * 4;
     addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
+    if (ordered[slot]) see(slot, slotLayer[slot]!);
     slotPage[slot] = null;
     slotEntry[slot] = null;
     freeSlots.push(slot);
   }
 
   // Writes one quad: a box at x, y, w, h (canvas pixels) grown by `pad` on each side (shadows),
-  // with uv corners, the kind and unit, corner radius, border width, blur, and colors (c0 at the
+  // with uv corners, the program (-1: an empty quad, which keeps its program), corner radius, border width, blur, and colors (c0 at the
   // start of the gradient, c1 at its end; `horizontal` says which way).
   function writeQuad(
     slot: number,
-    kind: number,
-    unit: number,
+    program: number,
     x: number,
     y: number,
     w: number,
@@ -382,7 +421,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const y0 = y - pad;
     const x1 = x + w + pad;
     const y1 = y + h + pad;
-    const params = quadLayer * 256 + kind * 16 + unit;
+    const params = quadLayer;
+    if (program >= 0 && slotProgram[slot] !== program) {
+      // Another program is another batch.
+      slotProgram[slot] = program;
+      displayDirty = true;
+    }
+    slotLayer[slot] = quadLayer;
     for (let v = 0; v < 4; v++) {
       const right = v === 1 || v === 3;
       const bottom = v >= 2;
@@ -403,6 +448,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       o += 14;
     }
     const b = slot * 4;
+    if (ordered[slot]) see(slot, slotLayer[slot]!);
     if (damageOn) {
       addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
       addDamage(x0, y0, x1 - x0, y1 - y0);
@@ -411,11 +457,82 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     bounds[b + 1] = y0;
     bounds[b + 2] = x1 - x0;
     bounds[b + 3] = y1 - y0;
+    see(slot, quadLayer);
+    outgrown(slot);
     dirtySlots.push(slot);
+  }
+
+  // Notes when a quad (at its bounds, in `layer`) is on the screen.
+  function see(slot: number, layer: number): void {
+    if (shown) return;
+    const b = slot * 4;
+    const w = bounds[b + 2]!;
+    const h = bounds[b + 3]!;
+    const x = bounds[b]! + offsets[layer * 2]!;
+    const y = bounds[b + 1]! + offsets[layer * 2 + 1]!;
+    if (w > 0 && h > 0 && x < canvas.width && y < canvas.height && x + w > 0 && y + h > 0) shown = true;
+  }
+
+  // A quad in the draw order that left the bounds it was batched with: build the order again.
+  function outgrown(slot: number): void {
+    const b = slot * 4;
+    const x0 = bounds[b]!;
+    const y0 = bounds[b + 1]!;
+    const w = bounds[b + 2]!;
+    const h = bounds[b + 3]!;
+    if (
+      displayDirty ||
+      !ordered[slot] ||
+      w <= 0 ||
+      h <= 0 ||
+      (x0 >= orderBounds[b]! &&
+        y0 >= orderBounds[b + 1]! &&
+        x0 + w <= orderBounds[b]! + orderBounds[b + 2]! &&
+        y0 + h <= orderBounds[b + 1]! + orderBounds[b + 3]!)
+    )
+      return;
+    // Only the quads it was batched past matter: those drawn after it that come before it in
+    // the tree, and the other way round.
+    const own = slotBatch[slot]!;
+    const at = orderIndex[slot]!;
+    const layer = slotLayer[slot]!;
+    if (own < 0) {
+      displayDirty = true;
+      return;
+    }
+    for (let k = 0; k < batchCount; k++) {
+      const bt = batches[k]!;
+      if (k === own || bt.layer !== layer) continue;
+      for (const t of bt.slots) {
+        const i = orderIndex[t]!;
+        if (k > own ? i > at : i < at) continue;
+        const o = t * 4;
+        if (
+          x0 + w > bounds[o]! &&
+          x0 < bounds[o]! + bounds[o + 2]! &&
+          y0 + h > bounds[o + 1]! &&
+          y0 < bounds[o + 1]! + bounds[o + 3]!
+        ) {
+          displayDirty = true;
+          return;
+        }
+      }
+    }
+    orderBounds[b] = x0;
+    orderBounds[b + 1] = y0;
+    orderBounds[b + 2] = w;
+    orderBounds[b + 3] = h;
   }
 
   // --- nodes ---
   const imageUsers = new Map<string, Set<Node>>();
+  // Images at a node's drawn size, for nodes drawn bigger than their image (a focused card scaled
+  // up): asked for once the node's size stops changing, freed as soon as it changes again.
+  const variantUsers = new Map<string, Set<Node>>();
+  // Nodes drawn bigger than their image, written lately: each frame, the ones not written again
+  // have settled and ask for their image at that size.
+  const settling = new Set<Node>();
+  let pass = 0;
   const textUsers = new Map<string, Set<Node>>();
   const pending = new Map<string, Pending>();
   const ready: Pending[] = [];
@@ -440,6 +557,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         inView: false,
         layer: null,
         clip: null,
+        variantKey: null,
+        wantKey: null,
+        wantSrc: "",
+        wantW: 0,
+        wantH: 0,
+        writtenPass: 0,
       };
       node.draw = st;
     }
@@ -467,9 +590,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     displayDirty = true;
   }
 
-  function requestImage(key: string, url: string, w: number, h: number): void {
+  function requestImage(key: string, url: string, w: number, h: number, variant = false): void {
     if (pending.has(key)) return;
-    const p: Pending = { key, users: new Set(), decoded: null, failed: false };
+    const p: Pending = { key, users: new Set(), decoded: null, failed: false, variant };
     pending.set(key, p);
     decoder.decode(url, w, h).then(
       (d) => {
@@ -489,11 +612,20 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const p = ready.shift()!;
       pending.delete(p.key);
       const d = p.decoded!;
-      const entry = images.add(p.key, d.width, d.height, frame);
-      entry.onEvict = () => touchUsers(imageUsers, p.key);
+      if (p.variant && !variantUsers.has(p.key) && !imageUsers.has(p.key)) {
+        d.close();
+        continue;
+      }
+      const entry = images.add(p.key, d.width, d.height, frame, p.variant);
+      entry.opaque = d.opaque;
+      entry.onEvict = () => {
+        touchUsers(imageUsers, p.key);
+        touchUsers(variantUsers, p.key);
+      };
       gl.upload(entry.page.texture, entry.rect.x, entry.rect.y, d.source, false, d.width * d.height * 4);
       d.close();
       touchUsers(imageUsers, p.key);
+      touchUsers(variantUsers, p.key);
       force = false;
     }
   }
@@ -568,8 +700,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const c = packColor(node._shadowColor, a);
       writeQuad(
         st.shadow,
-        KIND_SHADOW,
-        0,
+        PROGRAM_SHADOW,
         x + (sh.x || 0) * s - spread,
         y + (sh.y || 0) * s - spread,
         w + 2 * spread,
@@ -590,11 +721,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     } else if (st.shadow >= 0) {
       // Kept as an empty quad (no pixels): a focus look that comes and goes does not rebuild
       // the draw order. Freed with the node.
-      writeQuad(st.shadow, KIND_BOX, 0, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
+      writeQuad(st.shadow, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
 
     // Image (looked up first: the border goes on the top quad).
     let entry: Entry<WebGLTexture> | null = null;
+    let variant = false;
     if (node._src !== null && w > 0 && h > 0) {
       const dw = resizeImages ? Math.round(node._w * r) : 0;
       const dh = resizeImages ? Math.round(node._h * r) : 0;
@@ -609,16 +741,44 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       st.imageEntry = entry;
       if (!entry && near) requestImage(key, node._src, dw, dh);
       if (!entry && !near) waits = true;
+      // Drawn bigger than its image: the image at the drawn size once the size settles (drawn
+      // 1:1, so as sharp as at scale 1); until then this one, scaled.
+      const vw = Math.round(w);
+      const vh = Math.round(h);
+      const want = resizeImages && inView && (vw > dw || vh > dh) ? node._src + "|" + vw + "x" + vh : null;
+      if (want !== st.variantKey) dropVariant(st, node);
+      st.wantKey = want;
+      if (want !== null) {
+        st.wantSrc = node._src;
+        st.wantW = vw;
+        st.wantH = vh;
+        const v = images.get(want);
+        if (v && st.variantKey === null) {
+          st.variantKey = want;
+          use(variantUsers, want, node);
+        }
+        if (v) {
+          entry = v;
+          variant = true;
+        } else if (st.variantKey === null) {
+          st.writtenPass = pass;
+          settling.add(node);
+        }
+      }
     } else if (st.imageKey !== null) {
       unuse(imageUsers, st.imageKey, node);
       st.imageKey = null;
       st.imageEntry = null;
+      dropVariant(st, node);
+      st.wantKey = null;
     }
     const isText = node._text !== null;
     const borderOnImage = entry !== null;
 
-    // Fill and border.
-    const fillAlpha = node._color & 0xff || (node._gradient ? node._colorEnd & 0xff : 0);
+    // Fill and border. An opaque image hides the fill under it (same box, same corners): it is
+    // not drawn, which saves filling those pixels twice.
+    const fillAlpha =
+      entry && entry.opaque && a >= 1 ? 0 : node._color & 0xff || (node._gradient ? node._colorEnd & 0xff : 0);
     if (!isText && (fillAlpha || (node._borderWidth && !borderOnImage))) {
       if (st.fill < 0) st.fill = alloc();
       const c0 = packColor(node._color, a);
@@ -626,8 +786,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const bw = borderOnImage ? 0 : node._borderWidth * s;
       writeQuad(
         st.fill,
-        KIND_BOX,
-        0,
+        node._radius || bw ? PROGRAM_SHAPE : PROGRAM_FILL,
         x,
         y,
         w,
@@ -648,7 +807,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     } else if (st.fill >= 0) {
       // Kept as an empty quad (no pixels): a focus look that comes and goes does not rebuild
       // the draw order. Freed with the node.
-      writeQuad(st.fill, KIND_BOX, 0, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
+      writeQuad(st.fill, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
 
     if (entry) {
@@ -656,19 +815,31 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const p = entry.page;
       const rc = entry.rect;
       const tint = packColor(0xffffffff, a);
+      // The first and last pixel centres sample the first and last texel centres: drawn at its
+      // own size (images are resized to it) the image maps 1:1, texel on pixel, with no bilinear
+      // blur; drawn bigger (a focused card) it never reads the atlas padding around it.
+      // The image at the drawn size goes on whole pixels (it moves by less than half a pixel), so
+      // each texel lands on one pixel.
+      const ix = variant ? Math.round(x) : x;
+      const iy = variant ? Math.round(y) : y;
+      const iw = variant ? rc.w : w;
+      const ih = variant ? rc.h : h;
+      const kx = iw > 1 ? (rc.w - 1) / (iw - 1) : 0;
+      const ky = ih > 1 ? (rc.h - 1) / (ih - 1) : 0;
+      const u0 = rc.x + 0.5 - 0.5 * kx;
+      const v0 = rc.y + 0.5 - 0.5 * ky;
       writeQuad(
         st.image,
-        KIND_IMAGE,
-        p.unit,
-        x,
-        y,
-        w,
-        h,
+        node._radius || node._borderWidth ? PROGRAM_SHAPE_IMAGE : PROGRAM_IMAGE,
+        ix,
+        iy,
+        iw,
+        ih,
         0,
-        (rc.x + 0.5) / p.width,
-        (rc.y + 0.5) / p.height,
-        (rc.x + rc.w - 0.5) / p.width,
-        (rc.y + rc.h - 0.5) / p.height,
+        u0 / p.width,
+        v0 / p.height,
+        (u0 + iw * kx) / p.width,
+        (v0 + ih * ky) / p.height,
         node._radius * s,
         node._borderWidth * s,
         0,
@@ -727,8 +898,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       writeQuad(
         st.text[i]!,
-        KIND_TEXT,
-        p.unit,
+        PROGRAM_TEXT,
         lx,
         ly,
         rc.w * k,
@@ -760,6 +930,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (dx === 0 && dy === 0) return;
     const b = slot * 4;
     if (damageOn) addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
+    if (ordered[slot]) see(slot, slotLayer[slot]!);
     let o = slot * QUAD_FLOATS;
     for (let v = 0; v < 4; v++, o += VERTEX_FLOATS) {
       data[o] = data[o]! + dx;
@@ -767,6 +938,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     bounds[b] = bounds[b]! + dx;
     bounds[b + 1] = bounds[b + 1]! + dy;
+    see(slot, slotLayer[slot]!);
+    outgrown(slot);
     if (damageOn) addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
     dirtySlots.push(slot);
   }
@@ -846,9 +1019,36 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       writeNode(node);
   }
 
+  // Lets go of the node's image at its drawn size; freed when no other node draws it.
+  function dropVariant(st: DrawState, node: Node): void {
+    const key = st.variantKey;
+    if (key === null) return;
+    st.variantKey = null;
+    unuse(variantUsers, key, node);
+    if (variantUsers.has(key) || imageUsers.has(key)) return;
+    const e = images.get(key);
+    if (e) images.evict(e);
+  }
+
+  // Nodes drawn bigger than their image that were not written in the last frame: their size has
+  // settled, so they ask for their image at that size.
+  function settle(): void {
+    settling.forEach((n) => {
+      const st = n.draw as DrawState | undefined;
+      if (st && st.writtenPass === pass) return;
+      settling.delete(n);
+      if (!st || st.wantKey === null || st.variantKey !== null) return;
+      st.variantKey = st.wantKey;
+      use(variantUsers, st.wantKey, n);
+      requestImage(st.wantKey, st.wantSrc, st.wantW, st.wantH, true);
+    });
+  }
+
   function freeNode(node: Node): void {
     const st = node.draw as DrawState | undefined;
     if (!st) return;
+    dropVariant(st, node);
+    settling.delete(node);
     release(st.shadow);
     release(st.fill);
     release(st.image);
@@ -983,6 +1183,28 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     orderClip.push(clip);
   }
 
+  const LOOKBACK = 32;
+  const sameClip = (a: Scissor | null, b: Scissor | null) =>
+    a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+
+  // Whether a quad (x0, y0, x1, y1 in its layer) may overlap a quad of batch `b`.
+  function overlaps(b: Batch, layer: number, x0: number, y0: number, x1: number, y1: number): boolean {
+    if (b.layer !== layer) return true;
+    const box = b.box;
+    if (x1 <= box[0]! || x0 >= box[2]! || y1 <= box[1]! || y0 >= box[3]!) return false;
+    for (const s of b.slots) {
+      const o = s * 4;
+      if (
+        x1 > bounds[o]! &&
+        x0 < bounds[o]! + bounds[o + 2]! &&
+        y1 > bounds[o + 1]! &&
+        y0 < bounds[o + 1]! + bounds[o + 3]!
+      )
+        return true;
+    }
+    return false;
+  }
+
   function rebuild(): void {
     order = [];
     orderClip = [];
@@ -1001,9 +1223,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       e.used = frame;
     }
     listEntries = [];
+    // Batches: a quad joins the latest batch of the same program, texture and clip unless a
+    // batch after that one overlaps it (then the order would show), so quads of a kind that do
+    // not overlap (the cards of a rail, their titles) are drawn by one call whatever their order.
+    // Quads of different layers may come to overlap when a layer moves: they never pass each
+    // other.
     batchCount = 0;
-    let cur: Batch | undefined;
-    let curClip: Scissor | null | undefined;
+    ordered.fill(0);
     for (let i = 0; i < n; i++) {
       const slot = order[i]!;
       const page = slotPage[slot];
@@ -1014,39 +1240,94 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         e.used = frame;
         listEntries.push(e);
       }
-      const tex = page ? page.texture : null;
-      const sameClip =
-        cur !== undefined &&
-        (clip === curClip ||
-          (clip &&
-            curClip &&
-            clip.x === curClip.x &&
-            clip.y === curClip.y &&
-            clip.w === curClip.w &&
-            clip.h === curClip.h));
-      const fits = cur !== undefined && (!tex || !cur.textures[page!.unit] || cur.textures[page!.unit] === tex);
-      if (!cur || !sameClip || !fits) {
-        if (batchCount === batches.length) batches.push({ start: 0, count: 0, textures: [], scissor: null });
-        cur = batches[batchCount++]!;
-        cur.start = i * 6;
-        cur.count = 0;
-        cur.textures.length = 0;
-        for (let u = 0; u < MAX_UNITS; u++) cur.textures.push(null);
-        cur.scissor = clip;
-        curClip = clip;
+      const program = slotProgram[slot]!;
+      const tex = TEXTURED[program] && page ? page.texture : null;
+      const layer = slotLayer[slot]!;
+      const o = slot * 4;
+      const x0 = bounds[o]!;
+      const y0 = bounds[o + 1]!;
+      const x1 = x0 + bounds[o + 2]!;
+      const y1 = y0 + bounds[o + 3]!;
+      ordered[slot] = 1;
+      orderIndex[slot] = i;
+      slotBatch[slot] = -1;
+      orderBounds[o] = x0;
+      orderBounds[o + 1] = y0;
+      orderBounds[o + 2] = x1 - x0;
+      orderBounds[o + 3] = y1 - y0;
+      // An empty quad draws nothing.
+      if (x1 <= x0 || y1 <= y0) continue;
+      let target: Batch | undefined;
+      for (let k = batchCount - 1; k >= 0 && k >= batchCount - LOOKBACK; k--) {
+        const b = batches[k]!;
+        if (b.program === program && b.texture === tex && sameClip(b.scissor, clip) && b.layer === layer) {
+          target = b;
+          break;
+        }
+        if (overlaps(b, layer, x0, y0, x1, y1)) break;
       }
-      if (tex) cur.textures[page!.unit] = tex;
-      const v = slot * 4;
-      const o = i * 6;
-      indices[o] = v;
-      indices[o + 1] = v + 1;
-      indices[o + 2] = v + 2;
-      indices[o + 3] = v + 1;
-      indices[o + 4] = v + 3;
-      indices[o + 5] = v + 2;
-      cur.count += 6;
+      if (!target) {
+        if (batchCount === batches.length)
+          batches.push({
+            start: 0,
+            count: 0,
+            program: 0,
+            texture: null,
+            scissor: null,
+            layer: 0,
+            slots: [],
+            box: [0, 0, 0, 0],
+          });
+        target = batches[batchCount++]!;
+        target.program = program;
+        target.texture = tex;
+        target.scissor = clip;
+        target.layer = layer;
+        target.slots.length = 0;
+        target.box[0] = x0;
+        target.box[1] = y0;
+        target.box[2] = x1;
+        target.box[3] = y1;
+      }
+      target.slots.push(slot);
+      const box = target.box;
+      if (x0 < box[0]!) box[0] = x0;
+      if (y0 < box[1]!) box[1] = y0;
+      if (x1 > box[2]!) box[2] = x1;
+      if (y1 > box[3]!) box[3] = y1;
     }
-    indexCount = need;
+    let at = 0;
+    // What the screen shows of the order: when only quads off the screen came or went, the
+    // frame is not drawn again.
+    let hash = batchCount;
+    for (let k = 0; k < batchCount; k++) {
+      const b = batches[k]!;
+      b.start = at;
+      const c = b.scissor;
+      if (c) hash = (hash * 31 + c.x * 7 + c.y * 5 + c.w * 3 + c.h) | 0;
+      for (const slot of b.slots) {
+        slotBatch[slot] = k;
+        const q = slot * 4;
+        const x = bounds[q]! + offsets[b.layer * 2]!;
+        const y = bounds[q + 1]! + offsets[b.layer * 2 + 1]!;
+        if (x < canvas.width && y < canvas.height && x + bounds[q + 2]! > 0 && y + bounds[q + 3]! > 0)
+          hash = (hash * 31 + slot * 8 + k) | 0;
+        const v = slot * 4;
+        indices[at] = v;
+        indices[at + 1] = v + 1;
+        indices[at + 2] = v + 2;
+        indices[at + 3] = v + 1;
+        indices[at + 4] = v + 3;
+        indices[at + 5] = v + 2;
+        at += 6;
+      }
+      b.count = at - b.start;
+    }
+    indexCount = at;
+    if (hash !== shownHash) {
+      shownHash = hash;
+      shown = true;
+    }
     gl.uploadIndices(indices, indexCount);
     displayDirty = false;
     stats.rebuilt = true;
@@ -1123,10 +1404,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (!tickers[i]!(t)) tickers.splice(i--, 1);
       else again = true;
     }
+    if (settling.size) settle();
+    pass++;
     const idle = !root.flags && !displayDirty && !ready.length && !deferredText.size;
     if (idle) {
       stats.idle++;
-      if (again) requestFrame();
+      if (again || settling.size) requestFrame();
       return;
     }
     frame++;
@@ -1162,11 +1445,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const t3 = now();
     if (displayDirty) rebuild();
     flushVertices();
-    if (damage || !damageOn || stats.rebuilt) {
+    for (let i = 0; !shown && i < offsets.length; i++) if (offsets[i] !== drawnOffsets[i]) shown = true;
+    if (shown && (damage || !damageOn || stats.rebuilt)) {
       const d = damageOn && damage ? clampToScreen(damage) : null;
+      drawnOffsets.set(offsets);
       gl.setOffsets(offsets);
       gl.draw(batches, batchCount, clear, indices instanceof Uint32Array, d);
     }
+    shown = false;
     damage = null;
     const t4 = now();
     stats.frames++;
@@ -1185,7 +1471,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.written = written;
     stats.imageWorker = decoder.worker;
     for (const l of listeners) l(stats);
-    if (again || ready.length || deferredText.size || root.flags) requestFrame();
+    if (again || ready.length || deferredText.size || root.flags || settling.size) requestFrame();
   }
 
   function clampToScreen(d: Scissor): Scissor {
@@ -1217,6 +1503,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     gl.iboBytes = 0;
     displayDirty = true;
     first = true;
+    shown = true;
     requestFrame();
   };
   canvas.addEventListener("webglcontextlost", onLost, false);

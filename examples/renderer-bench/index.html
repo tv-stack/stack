@@ -53,10 +53,15 @@
         var tail = report ? "&report=" + encodeURIComponent(report) : "";
         var home = "./index.html" + (report ? "?report=" + encodeURIComponent(report) : "");
         var solidRun = "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
+        var oursRun = "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
         var items = [
           [
             "Run both (ours, then @solidtv/renderer)",
             "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(solidRun),
+          ],
+          [
+            "Run both (@solidtv/renderer, then ours)",
+            "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(oursRun),
           ],
           ["@tv-stack/renderer: run", "./tvstack.html?run&fps" + tail],
           ["@solidtv/renderer: run", "./solidtv.html?run&fps" + tail],
@@ -122,12 +127,21 @@
         if (out.length)
           document.getElementById("results").textContent = "Last results on this device:\n" + out.join("\n");
         if (report) document.getElementById("results").textContent += "\nResults are also sent to " + report;
-        // The packaged app (scripts/tizen.mjs) starts "Run both" once per launch.
+        // The packaged app (scripts/tizen.mjs) starts "Run both" once per launch, each renderer
+        // first in turn (a count kept on the device).
         if (window.BENCH_AUTO && !sessionStorage.getItem("bench:auto")) {
           sessionStorage.setItem("bench:auto", "1");
-          document.getElementById("results").textContent += '\nStarting "Run both" in 3 s (press a key to stay here).';
+          var round = 0;
+          try {
+            round = Number(localStorage.getItem("bench:round")) || 0;
+            localStorage.setItem("bench:round", String(round + 1));
+          } catch (e) {}
+          var first = round % 2;
+          pick(first);
+          document.getElementById("results").textContent +=
+            "\nStarting " + links[first].textContent + " in 3 s (press a key to stay here).";
           var timer = setTimeout(function () {
-            location.href = links[0].href;
+            location.href = links[first].href;
           }, 3000);
           document.addEventListener("keydown", function () {
             clearTimeout(timer);

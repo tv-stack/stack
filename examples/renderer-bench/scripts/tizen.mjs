@@ -6,6 +6,8 @@
 //   pnpm --filter example-renderer-bench tizen -- --package-only # build and sign only
 //
 // Options: --manual (the launcher waits for a pick instead of starting "Run both" by itself),
+// --runs <n> (start the app n times; each launch runs both renderers, which one first in turn, and
+// results/tv-<app>.json gets the median of each number and every run; default 1),
 // --profile <name> (the Tizen Studio security profile; default: the active one in
 // ~/tizen-studio-data/profile/profiles.xml), --profiles <profiles.xml> (where the profile is
 // listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
@@ -14,9 +16,9 @@
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
 // 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
-// app opens a launcher; "Run both" runs our renderer, then @solidtv/renderer, and each POSTs its
-// result to http://<host>:<port>/results, which this script prints and writes to
-// results/tv-<app>.json. It keeps listening until both results are in (Ctrl-C to stop earlier).
+// app opens a launcher; "Run both" runs one renderer, then the other, and each POSTs its result
+// to http://<host>:<port>/results, which this script prints and writes to results/tv-<app>.json.
+// It keeps listening until every result is in (Ctrl-C to stop earlier).
 //
 // Tools: TIZEN_CLI (default ~/tizen-studio/tools/ide/bin/tizen) and SDB (default
 // ~/tizen-studio/tools/sdb, else the VS Code Tizen extension's copy).
@@ -170,8 +172,24 @@ if (duid && listed.length && !listed.includes(duid))
   );
 run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 
-// 5. The collector, then the app.
-const want = new Set(["tvstack", "solidtv"]);
+// 5. The collector, then the app. With --runs N the app is started again until each renderer has
+// N results; results/tv-<app>.json holds the median of each number and every run.
+const runs = Math.max(1, Number(opt("runs", "1")));
+const got = { tvstack: [], solidtv: [] };
+const median = (list) => {
+  const out = { ...list[list.length - 1] };
+  for (const k in out)
+    if (typeof out[k] === "number") {
+      const v = list.map((r) => r[k]).sort((a, b) => a - b);
+      out[k] = v.length % 2 ? v[v.length >> 1] : Math.round(((v[v.length / 2 - 1] + v[v.length / 2]) / 2) * 100) / 100;
+    }
+  return { ...out, runs: list };
+};
+const line = (r, label) =>
+  `${r.renderer} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
+  `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
+  `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms`;
+const launch = () => run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
 const server = createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "POST" || !req.url.startsWith("/results")) return res.end();
@@ -179,32 +197,36 @@ const server = createServer((req, res) => {
   req.on("data", (d) => (body += d));
   req.on("end", async () => {
     res.end("ok");
+    let r;
     try {
-      const r = JSON.parse(body);
-      mkdirSync(root + "results", { recursive: true });
-      writeFileSync(
-        root + `results/tv-${r.app}.json`,
-        await format(JSON.stringify(r), { parser: "json", printWidth: 120 }),
-      );
-      console.log(
-        `\n${r.renderer} on the TV: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
-          `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
-          `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms\n` +
-          `  ${r.userAgent}\n  written to results/tv-${r.app}.json`,
-      );
-      want.delete(r.app);
-      if (!want.size) {
-        console.log("Both results are in.");
-        server.close();
-      }
+      r = JSON.parse(body);
     } catch (e) {
-      console.log("A result that is not JSON:", body.slice(0, 200));
+      return console.log("A result that is not JSON:", body.slice(0, 200));
+    }
+    if (!got[r.app]) return;
+    got[r.app].push(r);
+    console.log(`\n${line(r, ` (run ${got[r.app].length} of ${runs})`)}\n  ${r.userAgent}`);
+    const list = got[r.app];
+    mkdirSync(root + "results", { recursive: true });
+    writeFileSync(
+      root + `results/tv-${r.app}.json`,
+      await format(JSON.stringify(median(list)), { parser: "json", printWidth: 120 }),
+    );
+    const left = Object.keys(got).filter((a) => got[a].length < runs);
+    if (!left.length) {
+      for (const a in got) console.log(line(median(got[a]), runs > 1 ? `, median of ${runs} runs` : ""));
+      console.log("All results are in: results/tv-tvstack.json, results/tv-solidtv.json.");
+      server.close();
+    } else if (Object.keys(got).every((a) => got[a].length === got.tvstack.length)) {
+      // Both are in for this round: start the app again for the next one.
+      spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
+      setTimeout(launch, 3000);
     }
   });
 });
 server.listen(port, "0.0.0.0", () => {
   console.log(`Listening for results on ${report}`);
-  run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
+  launch();
   console.log(
     flag("manual")
       ? 'On the TV: pick "Run both" and press Enter; do not touch the remote until the launcher shows again.'

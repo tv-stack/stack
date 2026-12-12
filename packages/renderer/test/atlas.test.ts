@@ -52,7 +52,7 @@ function setup(budget: number, pageSize = 100) {
       },
       delete: (t) => void made.push("-" + t),
     },
-    { pageSize, budget, bytesPerPixel: 1, padding: 0, units: 4 },
+    { pageSize, budget, bytesPerPixel: 1, padding: 0 },
   );
   return { cache, made };
 }
@@ -68,6 +68,19 @@ describe("TextureCache", () => {
     expect(big.page.packer).toBeUndefined();
     expect(made).toEqual(["+t1:100x100", "+t2:80x30"]);
     expect(cache.bytes).toBe(100 * 100 + 80 * 30);
+  });
+
+  test("a short-lived entry goes where a page has room, else on its own page, never on a new shared page", () => {
+    const { cache, made } = setup(Infinity);
+    cache.add("a", 40, 40, 1);
+    const fits = cache.add("v1", 40, 40, 1, true);
+    expect(fits.page.packer).toBeDefined();
+    cache.add("b", 40, 40, 1);
+    cache.add("c", 40, 40, 1);
+    const full = cache.add("v2", 45, 45, 1, true);
+    expect(full.page.packer).toBeUndefined();
+    cache.evict(full);
+    expect(made).toEqual(["+t1:100x100", "+t2:45x45", "-t2:45x45"]);
   });
 
   test("over budget: the least recently drawn entry goes first, and an emptied page is deleted", () => {
@@ -131,11 +144,5 @@ describe("TextureCache", () => {
     expect(evicted.sort()).toEqual(["a", "big"]);
     expect(cache.bytes).toBe(0);
     expect(made.filter((m) => m[0] === "-")).toHaveLength(2);
-  });
-
-  test("pages spread over texture units", () => {
-    const { cache } = setup(Infinity, 10);
-    const units = ["a", "b", "c", "d", "e"].map((k) => cache.add(k, 8, 8, 1).page.unit);
-    expect(units).toEqual([0, 1, 2, 3, 0]);
   });
 });

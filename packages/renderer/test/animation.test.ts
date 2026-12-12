@@ -51,6 +51,23 @@ describe("tweens", () => {
     expect(n.x).toBe(25);
   });
 
+  test("a tween to the value a running tween goes to, or the value the property has, changes nothing", async () => {
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ x: 0 });
+    const first = a.tween(n, { x: 100 }, { duration: 100, easing: easings.linear });
+    at(1000);
+    at(1050);
+    const again = a.tween(n, { x: 100 }, { duration: 100, easing: easings.linear });
+    at(1100);
+    // Still the first tween: it ends at its own time.
+    expect(n.x).toBe(100);
+    expect(a.running).toBe(0);
+    await Promise.all([first.finished, again.finished]);
+    await a.tween(n, { x: 100 }, { duration: 100 }).finished;
+    expect(a.running).toBe(0);
+  });
+
   test("delay and stop", () => {
     const { r, at } = fakeRenderer();
     const a = createAnimator(r);

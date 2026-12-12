@@ -123,8 +123,6 @@ export interface Page<T> {
   readonly packer: ShelfPacker | undefined;
   /** Bytes the texture takes. */
   readonly bytes: number;
-  /** Texture unit the page is drawn from (kept, so vertex data never changes with batches). */
-  unit: number;
   /** Entries on the page. */
   entries: number;
 }
@@ -141,6 +139,8 @@ export interface Entry<T> {
   inList: boolean;
   /** Called when the entry is evicted. */
   onEvict: (() => void) | undefined;
+  /** Whether every pixel is opaque (set by the renderer for images; default false). */
+  opaque: boolean;
 }
 
 /** What the cache needs from the GPU: make and delete textures. */
@@ -161,10 +161,6 @@ export interface TextureCacheOptions {
   padding?: number;
   /** An entry wider or taller than this gets its own page. Default half the page size. */
   ownPage?: number;
-  /** Texture units the pages are spread over: `unitBase` to `unitBase + units - 1`. Default 0 and 8. */
-  units?: number;
-  /** The first texture unit of the cache's pages. Default 0. */
-  unitBase?: number;
   /** An entry drawn within this many frames is never evicted. Default 2. */
   keepFrames?: number;
 }
@@ -191,8 +187,6 @@ export class TextureCache<T> {
   declare bpp: number;
   declare padding: number;
   declare ownPage: number;
-  declare units: number;
-  declare unitBase: number;
   declare keepFrames: number;
 
   constructor(backend: TextureBackend<T>, options: TextureCacheOptions = {}) {
@@ -204,8 +198,6 @@ export class TextureCache<T> {
     this.budget = options.budget === undefined ? Infinity : options.budget;
     this.padding = options.padding === undefined ? 1 : options.padding;
     this.ownPage = options.ownPage || this.pageSize / 2;
-    this.units = options.units || 8;
-    this.unitBase = options.unitBase || 0;
     this.keepFrames = options.keepFrames === undefined ? 2 : options.keepFrames;
     this.bytes = 0;
     this.evictions = 0;
@@ -218,17 +210,20 @@ export class TextureCache<T> {
 
   /**
    * Room for a `w` x `h` entry drawn at `frame`. Evicts as the budget asks. The caller uploads
-   * the pixels to `entry.page.texture` at `entry.rect`.
+   * the pixels to `entry.page.texture` at `entry.rect`. With `shortLived`, the entry goes where a
+   * page has room, else on its own page, never on a new shared page (one entry that comes and
+   * goes would make and delete a whole page each time).
    */
-  add(key: string, w: number, h: number, frame: number): Entry<T> {
+  add(key: string, w: number, h: number, frame: number, shortLived = false): Entry<T> {
     const old = this.entries.get(key);
     if (old) this.evict(old);
-    const own = w > this.ownPage || h > this.ownPage;
     const pw = w + 2 * this.padding;
     const ph = h + 2 * this.padding;
+    let own = w > this.ownPage || h > this.ownPage;
+    let place = own ? undefined : this.tryPack(pw, ph);
+    if (!place && shortLived) own = true;
     const need = own ? w * h * this.bpp : 0;
     // Make room first when a new page (or an own page) would go past the budget.
-    let place = own ? undefined : this.tryPack(pw, ph);
     if (!place) {
       const bytes = own ? need : this.pageSize * this.pageSize * this.bpp;
       while (this.bytes + bytes > this.budget) {
@@ -254,6 +249,7 @@ export class TextureCache<T> {
       used: frame,
       inList: false,
       onEvict: undefined,
+      opaque: false,
     };
     place.page.entries++;
     this.entries.set(key, entry);
@@ -311,12 +307,6 @@ export class TextureCache<T> {
   }
 
   private newPage(w: number, h: number, atlas: boolean): Page<T> {
-    // The unit used by the fewest pages, so pages drawn together rarely share one.
-    const count: number[] = [];
-    for (let u = 0; u < this.units; u++) count.push(0);
-    for (const p of this.pages) count[p.unit - this.unitBase]!++;
-    let unit = 0;
-    for (let u = 1; u < this.units; u++) if (count[u]! < count[unit]!) unit = u;
     const page: Page<T> = {
       id: ++pageIds,
       texture: this.backend.create(w, h),
@@ -324,7 +314,6 @@ export class TextureCache<T> {
       height: h,
       packer: atlas ? new ShelfPacker(w, h) : undefined,
       bytes: w * h * this.bpp,
-      unit: this.unitBase + unit,
       entries: 0,
     };
     this.pages.push(page);

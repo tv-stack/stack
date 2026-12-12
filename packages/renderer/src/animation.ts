@@ -50,7 +50,10 @@ export interface Animation {
 
 /** Runs animations on a renderer's nodes. */
 export interface Animator {
-  /** Moves the properties to their values over `duration` ms. Replaces running animations of them. */
+  /**
+   * Moves the properties to their values over `duration` ms. Replaces running animations of them,
+   * except a tween already going to the same value (or a property already at it): that one goes on.
+   */
   tween(node: Node, to: Partial<Record<AnimatedProp, number>>, options: TweenOptions): Animation;
   /** Moves the properties with a spring; a running spring keeps its velocity. */
   spring(node: Node, to: Partial<Record<AnimatedProp, number>>, options?: SpringOptions): Animation;
@@ -133,6 +136,7 @@ export function createAnimator(renderer: Renderer): Animator {
     node: Node,
     to: Partial<Record<AnimatedProp, number>>,
     make: (prop: AnimatedProp, from: number, to: number, velocity: number) => Track,
+    keep: boolean,
   ): Animation {
     const promises: Promise<void>[] = [];
     const mine: Track[] = [];
@@ -141,12 +145,23 @@ export function createAnimator(renderer: Renderer): Animator {
       const value = to[prop]!;
       const i = find(node, prop);
       let velocity = 0;
+      const from = (node as unknown as Record<string, number>)[prop]!;
+      if (keep && (i >= 0 ? tracks[i]!.to === value && tracks[i]!.duration >= 0 : from === value)) {
+        // Already going there (or there): the running tween goes on, as a CSS transition does
+        // when its value is set again; restarting it would ease again from where it is.
+        if (i >= 0) {
+          const k = tracks[i]!;
+          const before = k.done;
+          promises.push(new Promise<void>((r) => (k.done = () => (before(), r()))));
+          mine.push(k);
+        }
+        continue;
+      }
       if (i >= 0) {
         velocity = tracks[i]!.velocity;
         tracks[i]!.done();
         tracks.splice(i, 1);
       }
-      const from = (node as unknown as Record<string, number>)[prop]!;
       let done!: () => void;
       promises.push(new Promise<void>((r) => (done = r)));
       const track = make(prop, from, value, velocity);
@@ -192,25 +207,35 @@ export function createAnimator(renderer: Renderer): Animator {
 
   return {
     tween(node, to, options) {
-      return add(node, to, (prop, from, value) => {
-        const k = base(node, prop, from, value);
-        k.duration = Math.max(0, options.duration);
-        k.delay = options.delay || 0;
-        k.easing = options.easing || easings.easeOut;
-        return k;
-      });
+      return add(
+        node,
+        to,
+        (prop, from, value) => {
+          const k = base(node, prop, from, value);
+          k.duration = Math.max(0, options.duration);
+          k.delay = options.delay || 0;
+          k.easing = options.easing || easings.easeOut;
+          return k;
+        },
+        true,
+      );
     },
     spring(node, to, options = {}) {
-      return add(node, to, (prop, from, value, velocity) => {
-        const k = base(node, prop, from, value);
-        k.duration = -1;
-        k.velocity = velocity;
-        if (options.stiffness) k.stiffness = options.stiffness;
-        if (options.damping) k.damping = options.damping;
-        if (options.mass) k.mass = options.mass;
-        if (options.precision) k.precision = options.precision;
-        return k;
-      });
+      return add(
+        node,
+        to,
+        (prop, from, value, velocity) => {
+          const k = base(node, prop, from, value);
+          k.duration = -1;
+          k.velocity = velocity;
+          if (options.stiffness) k.stiffness = options.stiffness;
+          if (options.damping) k.damping = options.damping;
+          if (options.mass) k.mass = options.mass;
+          if (options.precision) k.precision = options.precision;
+          return k;
+        },
+        false,
+      );
     },
     stop(node, prop) {
       for (let i = 0; i < tracks.length; i++) {
