@@ -60,7 +60,7 @@ Other folders:
   includes `src` and `test`) and `tsconfig.build.json` (emits `dist` types from `src`).
 - `vitest.config.js`: tests run from source: `@tv-stack/<pkg>` and `@js-stack/<pkg>` map to
   `packages/<pkg>/src/index.ts`, `@tv-stack/<pkg>/<sub>` and `@js-stack/<pkg>/<sub>` to `packages/<pkg>/src/<sub>.ts`.
-- `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, build,
+- `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, lint, build,
   typecheck, test, size, legacy and example checks.
 
 ## Commands
@@ -96,6 +96,10 @@ pnpm legacy
 # The built example in headless Chrome (run `pnpm build` first; CHROME_PATH if Chrome is not in a usual place)
 pnpm example:check
 
+# oxlint (config: .oxlintrc.json; errors fail CI, warnings do not)
+pnpm lint
+pnpm lint:fix
+
 # Prettier
 pnpm format:check
 pnpm format
@@ -127,7 +131,7 @@ pnpm dev
 pnpm --filter "./examples/*" --parallel preview
 ```
 
-There is no linter script. Before a PR, run `pnpm format:check`, `pnpm build`, `pnpm typecheck`,
+Before a PR, run `pnpm format:check`, `pnpm lint`, `pnpm build`, `pnpm typecheck`,
 `pnpm test`, `pnpm size`, `pnpm legacy` and `pnpm example:check`. CI runs the same.
 
 ## Code conventions
@@ -192,6 +196,9 @@ does not cover it.
   `ApiError` and its union is `ApiErrorKind` on `kind` (`timeout`, `network`, `http`, `abort`,
   `parse`); messages name the request (`Request GET /users/9 failed with HTTP 404.`).
 - Prettier (`.prettierrc.json`, print width 120) formats everything; CI fails on unformatted files.
+- oxlint (`.oxlintrc.json`: correctness rules are errors, suspicious ones warnings) lints everything;
+  CI fails on errors. Fix what it reports; a rule that misfires here is turned off in
+  `.oxlintrc.json` with a one-line reason, not disabled inline.
 
 ### Module Federation
 
