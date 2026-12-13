@@ -26,8 +26,7 @@ and gzips it.
   hold none of the host side (`HOST_SIDE`: micro's host modules and all of hot-update), and
   `plain-host` nothing of hot-update, `plain-renderer` nothing of focus, `plain-focus` nothing of
   the renderer. `plain-api` (the `@js-stack/api` client alone) holds nothing of micro or
-  hot-update, and the other plain apps nothing of api. They must not grow more than 1% (at least
-  8 bytes) past `scripts/size-baseline.json`. `plain-player-youtube` and `plain-player-tiktok`
+  hot-update, and the other plain apps nothing of api. `plain-player-youtube` and `plain-player-tiktok`
   are `@js-stack/player` with one provider each: the YouTube one holds nothing of `tiktok.js`, the
   TikTok one nothing of `youtube.js`, both nothing of the other packages, and the other plain apps
   nothing of the player. `plain-hot-update` is the host with
@@ -35,6 +34,9 @@ and gzips it.
   with a rail.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
   (`// vs: plain-remote`), else `plain-host`.
+- **Every app** has a budget: it must not grow more than 1% (at least 8 bytes) past its size in
+  `scripts/size-baseline.json`. An opt-in part that grows fails like a plain app; a new app has no
+  baseline until `--write`.
 
 Adding an opt-in subpath:
 
@@ -42,10 +44,11 @@ Adding an opt-in subpath:
 2. Add its dist module to `OPT_IN` (micro's `solid`, `vite` and `polyfills`, hot-update's
    `js-crypto`, `node` and `node/*`, api's `auth` and `solid`, renderer's `animation`, `virtual`,
    `stats`, `solid` and `solid/jsx-runtime` today).
-3. `pnpm build && pnpm size`.
+3. `pnpm build && node scripts/size-check.mjs --write` (its budget), then `pnpm size`.
 
-When a plain app grew on purpose: `node scripts/size-check.mjs --write`, commit
-`scripts/size-baseline.json`, and say why in the PR body.
+When an app grew on purpose: `node scripts/size-check.mjs --write`, commit
+`scripts/size-baseline.json`, and say why in the PR body (for a plain app, what each added byte
+pays for: an optional feature belongs in a subpath, where apps that do not use it pay nothing).
 
 ## Old engines: Chromium 68
 

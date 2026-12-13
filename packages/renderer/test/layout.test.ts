@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 import { DIRTY_CHILD, DIRTY_LAYOUT, Node, runLayout } from "@tv-stack/renderer";
 
 const box = (w: number, h: number, more = {}) => new Node({ w, h, ...more });
-const xs = (n: Node) => n.children.map((c) => c.x);
-const ys = (n: Node) => n.children.map((c) => c.y);
+// Where the layout put each child (its own x and y are added to it when drawn).
+const xs = (n: Node) => n.children.map((c) => c._lx);
+const ys = (n: Node) => n.children.map((c) => c._ly);
 
 describe("row and column", () => {
   test("a row places children with gap and padding and takes their size", () => {
@@ -58,7 +59,7 @@ describe("row and column", () => {
     row.insert(box(100, 10));
     runLayout(row);
     expect(abs.x).toBe(999);
-    expect(row.children[3]!.x).toBe(110);
+    expect(row.children[3]!._lx).toBe(110);
     expect(row.w).toBe(210);
   });
 
@@ -66,8 +67,8 @@ describe("row and column", () => {
     const rail = new Node({ layout: "row", itemSize: 240, gap: 24, padding: [0, 0, 0, 64] });
     for (let i = 0; i < 20; i++) rail.insert(new Node({ h: 360 }));
     runLayout(rail);
-    expect(rail.children[0]!.x).toBe(64);
-    expect(rail.children[19]!.x).toBe(64 + 19 * 264);
+    expect(rail.children[0]!._lx).toBe(64);
+    expect(rail.children[19]!._lx).toBe(64 + 19 * 264);
     expect(rail.w).toBe(64 + 20 * 264 - 24);
   });
 });
@@ -79,7 +80,7 @@ describe("dirty containers only", () => {
     for (const r of rows) for (let i = 0; i < 3; i++) r.insert(box(100, 50));
     const laidOut = runLayout(page);
     expect(laidOut).toBe(3);
-    expect(rows[1]!.y).toBe(70);
+    expect(rows[1]!._ly).toBe(70);
     expect(page.w).toBe(320);
     expect(page.h).toBe(120);
   });
@@ -101,7 +102,7 @@ describe("dirty containers only", () => {
     expect(page.flags & DIRTY_CHILD).toBeTruthy();
     // The row, then the page (its height changed).
     expect(runLayout(page)).toBe(2);
-    expect(rows[2]!.y).toBe(130);
+    expect(rows[2]!._ly).toBe(130);
   });
 
   test("nothing dirty: nothing laid out", () => {
@@ -111,5 +112,43 @@ describe("dirty containers only", () => {
     page.flags = 0;
     page.children[0]!.flags = 0;
     expect(runLayout(page)).toBe(0);
+  });
+});
+
+describe("a child's own x and y in a row or column", () => {
+  test("are added to where the line puts it, on both axes, and move only that child", () => {
+    const col = new Node({ layout: "column", gap: 10 });
+    col.insert(box(100, 50));
+    const moved = col.insert(box(100, 50, { x: 24, y: 6 }));
+    col.insert(box(100, 50));
+    runLayout(col);
+    expect(xs(col)).toEqual([0, 0, 0]);
+    expect(ys(col)).toEqual([0, 60, 120]);
+    // Its own offset stays its own: the line does not overwrite it, and its siblings keep their place.
+    expect([moved.x, moved.y]).toEqual([24, 6]);
+    expect(col.h).toBe(170);
+    moved.x = 40;
+    runLayout(col);
+    expect([moved._lx + moved.x, moved._ly + moved.y]).toEqual([40, 66]);
+  });
+
+  test("leaving the layout (absolute, another parent, no layout) drops the line's place", () => {
+    const row = new Node({ layout: "row", gap: 10 });
+    row.insert(box(100, 50));
+    const b = row.insert(box(100, 50, { x: 5 }));
+    runLayout(row);
+    expect(b._lx).toBe(110);
+    b.absolute = true;
+    expect([b._lx, b.x]).toEqual([0, 5]);
+    b.absolute = false;
+    runLayout(row);
+    expect(b._lx).toBe(110);
+    row.layout = null;
+    expect(b._lx).toBe(0);
+    row.layout = "row";
+    runLayout(row);
+    const other = new Node();
+    other.insert(b);
+    expect(b._lx).toBe(0);
   });
 });

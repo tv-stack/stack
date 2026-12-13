@@ -117,10 +117,18 @@ The renderer's tests run without WebGL: they test what the CPU does, on `Node`s 
 attached (`node.test.ts`: dirty flags, tree, colors, `layoutText` with a fake `measure`),
 `layout.test.ts` (`layoutChildren`/`runLayout`, and how many containers were laid out again),
 `atlas.test.ts` (`ShelfPacker`, `TextureCache` with a fake backend: budget, LRU, the rule that a
-texture drawn in the last 2 frames is never evicted) and `animation.test.ts` (`createAnimator` and
-`createVirtualList` on a fake renderer whose `addTicker` you step by hand). What draws (`gl.ts`,
-`renderer.ts`) is checked in a browser by the benchmark example: run it and look at the page and
-its numbers (see the `stack-renderer` skill).
+texture drawn in the last 2 frames is never evicted), `animation.test.ts` (`createAnimator` and
+`createVirtualList` on a fake renderer whose `addTicker` you step by hand) and `virtual.test.ts`
+(grids, `reuse`, measured and function sizes, and focus moved through a 1000-item grid by a real
+`@tv-stack/focus` engine registered from `mounted`/`destroy`).
+
+`renderer.test.ts` runs the real `createRenderer` on `test/fake-gl.ts`: a canvas whose WebGL
+context is a no-op `Proxy` that keeps the vertex buffer (`quads()` reads each non-empty quad's
+position and texture coordinates), and `fakeImages(files)`, which installs `XMLHttpRequest` (PNG
+headers of the sizes given; `null` or a missing URL is a 404) and `createImageBitmap` (records its
+crop and size). `settle()` flushes frames while the decodes resolve. Use it for what the CPU writes
+for the GPU (image fit and UVs, image events, `onLayout`); how it looks is still checked in a
+browser by the benchmark example (see the `stack-renderer` skill).
 
 ## The example check
 
