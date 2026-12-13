@@ -111,6 +111,20 @@ Each move returns the rule that decided it (`linear`, `grid`, `spatial`, `scope`
 `initial`, `focus`, `removed`) and how the entered group picked its item (`history`, `nearest`,
 `first`, `last`, `self`). A new behavior gets a rule name, a line in the README and a test.
 
+The engine stays renderer-free, DOM-free and timer-free, and `plain-focus` must not grow: what an
+app may not need goes in a subpath. `./repeat` (`src/repeat.ts`) handles key-down/key-up for held
+keys (repeats of an arrow wait for `drawn()`, called after each frame, so focus never runs ahead
+of the screen; `interval`, `accelerate`, `longPress`; `setTimeout` only for long presses).
+`./memory` (`src/memory.ts`) saves the path of `order`s from a page's group to the focused item and
+restores it when the page is made again (`attach` restores two microtasks later, after the
+binding's autofocus; moves of rule `removed` are not saved). The Solid helpers `Row`, `Column`,
+`Grid` are in `packages/renderer/src/solid/nav.ts`: built with the binding's `createElement`,
+`setProp`, `insert` and `effect` (no JSX in package sources), one engine `onMove` listener each for
+the selected index, and an `onAction` that stops arrows at the ends (unless `leave`, as the
+engine's own rule would go on to the spatial fallback). The binding calls `focusRef` after the
+subtree's focus nodes are registered. Their tests (`packages/renderer/test/nav.test.ts`) render
+into a bare `Node` root with a fake renderer (`{ root }`) and call `flush()` from `solid-js`.
+
 ## Tests
 
 ```bash
@@ -141,7 +155,16 @@ the PR). Options: `--throttle`, `--runs`, `--port`, `--apps tvstack,tvstack-all,
 names in the profile.
 
 Pages take `?run` (run the script on load and show the result on screen), `?fps` (a DOM fps box,
-both apps), `?stats` (the renderer's own overlay), `?damage` and `?virtual=0` (ours). On a TV,
+both apps), `?stats` (the renderer's own overlay), `?damage` and `?virtual=0` (ours), `?focus`
+(with `?run`: the focus script instead, `runFocus`), `?repeat` (ours: keys through
+`@tv-stack/focus/repeat`).
+
+The focus run (`pnpm --filter example-renderer-bench focus -- --throttle 1,6 --runs 5 [--port
+<p>]`, `scripts/focus.mjs`): both apps wrap their focus callbacks with `focusCallback(label, fn)`
+from `src/bench.ts` (their time is the app's; `label` names the focused item, `rail:index` or
+`hero:<button>`). Latency is from the press's due time to the first draw call after the focus
+change; a key's focus change is checked after the microtasks it queued (@solidtv enters a group in
+a microtask). On the TV: `tizen -- <TV_IP> --focus --runs 5`, then `focus -- --tv` for the table. On a TV,
 open `http://<computer's LAN address>:5190/tvstack.html?run` from the dev server (it listens on
 the LAN), in the TV's browser or a packaged app that loads that URL.
 

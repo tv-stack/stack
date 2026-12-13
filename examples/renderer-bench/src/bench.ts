@@ -75,6 +75,16 @@ interface Counters {
   lastUpload: number;
   mounted: number;
   gl: string;
+  /** The app's focus callbacks ran since the last key (see `focusCallback`). */
+  focusChanged: boolean;
+  /** Time spent in the app's focus callbacks. */
+  appMs: number;
+  /** The label of the item that got focus last. */
+  lastFocus: string;
+  /** Key presses whose new focus is not drawn yet: when they were pressed. */
+  undrawn: number[];
+  /** Key-to-frame latencies of the keys drawn so far. */
+  latencies: number[];
 }
 
 const c: Counters = {
@@ -87,6 +97,11 @@ const c: Counters = {
   lastUpload: 0,
   mounted: 0,
   gl: "",
+  focusChanged: false,
+  appMs: 0,
+  lastFocus: "",
+  undrawn: [],
+  latencies: [],
 };
 
 type Proto = Record<string, (...args: unknown[]) => unknown>;
@@ -105,6 +120,12 @@ const bytesPer = (gl: WebGLRenderingContext, format: number) =>
 
 function draw(gl: WebGLRenderingContext): void {
   c.draws++;
+  // The first draw call after a focus change: the frame that shows it.
+  if (c.undrawn.length) {
+    const now = performance.now();
+    for (const t of c.undrawn) c.latencies.push(now - t);
+    c.undrawn.length = 0;
+  }
   if (!c.firstDraw && c.mounted) c.firstDraw = performance.now();
   if (!c.gl) {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
@@ -182,8 +203,8 @@ window.requestAnimationFrame = (cb: FrameRequestCallback) =>
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function sendKey(key: string, type: "keydown" | "keyup"): number {
-  const e = new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true });
+function sendKey(key: string, type: "keydown" | "keyup", repeat = false): number {
+  const e = new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, repeat });
   Object.defineProperty(e, "keyCode", { get: () => KEY_CODES[key] });
   Object.defineProperty(e, "which", { get: () => KEY_CODES[key] });
   const s = performance.now();
@@ -265,6 +286,209 @@ export async function run(name: string, script: Step[] = SCRIPT): Promise<Result
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * Wraps an app's focus callback (`onFocusChange`, `onFocusChanged`, `onSelectedChanged`, ...) for
+ * the focus run: its time counts as the app's, not the focus engine's, and `label` (of an item;
+ * empty for a group) is the item that has focus when it is called with `true`.
+ */
+export function focusCallback<A extends unknown[]>(label: string, fn: (...args: A) => void): (...args: A) => void {
+  return (...args: A) => {
+    const s = performance.now();
+    try {
+      fn(...args);
+    } finally {
+      c.appMs += performance.now() - s;
+      c.focusChanged = true;
+      if (label && args[0] === true) c.lastFocus = label;
+    }
+  };
+}
+
+/** One part of the focus run: taps, or a held key (`every` ms apart, the TV's repeat rate). */
+export interface FocusStep {
+  key: Step["key"];
+  count: number;
+  every: number;
+  /** Held: every key-down after the first is an auto-repeat (`repeat: true`), with no key-up between. */
+  held?: boolean;
+  /** The item that should have focus at the end (held steps). */
+  expect?: string;
+  after: number;
+}
+
+/** The key repeat interval of the held steps, in ms (a TV remote held down: about 20 a second). */
+export const REPEAT_MS = 50;
+
+/**
+ * The focus run: taps 400 ms apart (down into the rails, along, down, back), then held keys at the
+ * repeat rate: Right 30 times along the first rail (20 cards: 19 moves, then the end), Left 30
+ * back, Down 6 through the rails (5 moves), Up 7 to the hero.
+ */
+export const FOCUS_SCRIPT: FocusStep[] = [
+  { key: "ArrowDown", count: 1, every: 400, after: 0 },
+  { key: "ArrowRight", count: 5, every: 400, after: 0 },
+  { key: "ArrowDown", count: 2, every: 400, after: 0 },
+  { key: "ArrowUp", count: 2, every: 400, after: 0 },
+  { key: "ArrowLeft", count: 5, every: 400, after: 0 },
+  { key: "ArrowUp", count: 1, every: 400, after: 400 },
+  { key: "ArrowDown", count: 1, every: 400, after: 400 },
+  { key: "ArrowRight", count: 30, every: REPEAT_MS, held: true, expect: "0:19", after: 800 },
+  { key: "ArrowLeft", count: 30, every: REPEAT_MS, held: true, expect: "0:0", after: 800 },
+  { key: "ArrowDown", count: 6, every: REPEAT_MS, held: true, expect: "5:0", after: 800 },
+  { key: "ArrowUp", count: 7, every: REPEAT_MS, held: true, expect: "hero:Play", after: 800 },
+];
+
+/** Latencies and frames of one kind of press (taps or held keys). */
+export interface FocusSection {
+  /** Key presses, and those that moved focus. */
+  presses: number;
+  moves: number;
+  /** From the press (when it was due: a late key counts its wait) to the first frame drawn after its focus change. */
+  latencyP50: number;
+  latencyP95: number;
+  latencyMax: number;
+  /** Vsyncs missed while these keys ran. */
+  dropped: number;
+  /** Moves that shared a frame with the next one (focus went on before it was shown). */
+  coalesced: number;
+}
+
+/** A held key: did focus keep up? */
+export interface Burst {
+  key: string;
+  presses: number;
+  moves: number;
+  final: string;
+  expect: string;
+  /** From the press of the last move (when it was due) to the frame that shows the final focus. */
+  lagMs: number;
+  dropped: number;
+}
+
+/** What a focus run measured. */
+export interface FocusResult {
+  renderer: string;
+  tap: FocusSection;
+  hold: FocusSection;
+  bursts: Burst[];
+  /**
+   * JS time of a key that moved focus (its handlers and the microtasks they queued), minus the
+   * app's focus callbacks: the focus engine and the framework updates of the focus change.
+   */
+  engineMsAvg: number;
+  engineMsP95: number;
+  engineMsMax: number;
+  /** All of a moving key's JS (handlers and their microtasks), the app's focus callbacks included. */
+  keyMsAvg: number;
+  keyMsMax: number;
+  gl: string;
+}
+
+const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+
+/** Runs the focus script and measures it. */
+export async function runFocus(name: string, script: FocusStep[] = FOCUS_SCRIPT): Promise<FocusResult> {
+  const frames: number[] = [];
+  let recording = true;
+  const tick = (t: number) => {
+    if (!recording) return;
+    frames.push(t);
+    nativeRaf(tick);
+  };
+  nativeRaf(tick);
+  await sleep(100);
+  const engineMs: number[] = [];
+  const keyMs: number[] = [];
+  const sections = { tap: newSection(), hold: newSection() };
+  const bursts: Burst[] = [];
+  for (const step of script) {
+    const section = step.held ? sections.hold : sections.tap;
+    const start = performance.now();
+    const latencies0 = c.latencies.length;
+    let moves = 0;
+    for (let i = 0; i < step.count; i++) {
+      const due = start + i * step.every;
+      const wait = due - performance.now();
+      if (wait > 1) await sleep(wait);
+      c.focusChanged = false;
+      c.appMs = 0;
+      const t0 = performance.now();
+      sendKey(step.key, "keydown", !!step.held && i > 0);
+      if (!step.held) sendKey(step.key, "keyup");
+      // The microtasks the key queued run first (@solidtv moves focus into a group in one, Solid
+      // applies the callbacks' writes in one): they are part of the key's work.
+      await Promise.resolve();
+      const ms = performance.now() - t0;
+      section.presses++;
+      if (c.focusChanged) {
+        // Several moves before a frame: all but the last were never shown.
+        if (c.undrawn.length) section.coalesced++;
+        c.undrawn.push(due);
+        moves++;
+        keyMs.push(ms);
+        engineMs.push(ms - c.appMs);
+      }
+    }
+    if (step.held) sendKey(step.key, "keyup");
+    const end = performance.now();
+    await sleep(step.after || 300);
+    section.moves += moves;
+    const lat = c.latencies.slice(latencies0);
+    section.latencies.push(...lat);
+    const dropped = droppedIn(frames, start, end + 100);
+    section.dropped += dropped;
+    if (step.held)
+      bursts.push({
+        key: step.key,
+        presses: step.count,
+        moves,
+        final: c.lastFocus,
+        expect: step.expect || "",
+        lagMs: round(lat.length ? lat[lat.length - 1]! : 0),
+        dropped,
+      });
+  }
+  recording = false;
+  const sorted = engineMs.slice().sort((a, b) => a - b);
+  return {
+    renderer: name,
+    tap: closeSection(sections.tap),
+    hold: closeSection(sections.hold),
+    bursts,
+    engineMsAvg: round(avg(engineMs)),
+    engineMsP95: round(pct(sorted, 0.95)),
+    engineMsMax: round(sorted[sorted.length - 1] || 0),
+    keyMsAvg: round(avg(keyMs)),
+    keyMsMax: round(Math.max(0, ...keyMs)),
+    gl: c.gl,
+  };
+}
+
+const newSection = () => ({ presses: 0, moves: 0, dropped: 0, coalesced: 0, latencies: [] as number[] });
+
+function closeSection(s: ReturnType<typeof newSection>): FocusSection {
+  const sorted = s.latencies.slice().sort((a, b) => a - b);
+  return {
+    presses: s.presses,
+    moves: s.moves,
+    latencyP50: round(pct(sorted, 0.5)),
+    latencyP95: round(pct(sorted, 0.95)),
+    latencyMax: round(sorted[sorted.length - 1] || 0),
+    dropped: s.dropped,
+    coalesced: s.coalesced,
+  };
+}
+
+// Vsyncs missed between two times, from the recorded frame times.
+function droppedIn(frames: number[], from: number, to: number): number {
+  const vsync = 1000 / 60;
+  let dropped = 0;
+  for (let i = 1; i < frames.length; i++)
+    if (frames[i]! > from && frames[i - 1]! < to)
+      dropped += Math.max(0, Math.round((frames[i]! - frames[i - 1]!) / vsync) - 1);
+  return dropped;
+}
+
 /** Waits until no texture was uploaded for `quiet` ms (the first screen's images are in). */
 export async function settled(quiet = 1000, max = 20000): Promise<void> {
   const start = performance.now();
@@ -279,7 +503,14 @@ export function mounted(name: string): void {
   c.mounted = performance.now();
   const params = new URLSearchParams(location.search);
   if (params.has("fps")) fpsOverlay();
-  if (params.has("run")) {
+  if (params.has("run") && params.has("focus")) {
+    settled()
+      .then(() => runFocus(name))
+      .then((r) => {
+        showFocus(r);
+        report(name, r, params, params.has("repeat") ? "-repeat-focus" : "-focus", true);
+      });
+  } else if (params.has("run")) {
     // ?warm: the script runs twice in the same page; the second pass is reported as "<app>-warm".
     const warm = params.has("warm");
     settled()
@@ -314,7 +545,7 @@ function keepReport(query: string): string {
  * collector of scripts/tizen.mjs on the computer) and logs it, then, after the `last` run, goes
  * on to `next` if given. `suffix` is added to the app's name ("-warm" for a second pass).
  */
-function report(name: string, r: Result, params: URLSearchParams, suffix: string, last: boolean): void {
+function report(name: string, r: Result | FocusResult, params: URLSearchParams, suffix: string, last: boolean): void {
   // The page's name (tvstack, solidtv): the launcher and the collector key results by it.
   const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + suffix;
   const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean } } }).__renderer;
@@ -351,6 +582,18 @@ function box(): HTMLElement {
   return el;
 }
 
+function showFocus(r: FocusResult): void {
+  (window as unknown as { __benchResult: FocusResult }).__benchResult = r;
+  const line = (n: string, s: FocusSection) =>
+    `${n}: ${s.moves}/${s.presses} moved, latency p50 ${s.latencyP50} p95 ${s.latencyP95} max ${s.latencyMax} ms, dropped ${s.dropped}, coalesced ${s.coalesced}`;
+  box().textContent =
+    `${r.renderer} focus\n${line("tap", r.tap)}\n${line("hold", r.hold)}\n` +
+    r.bursts
+      .map((b) => `${b.key} x${b.presses}: ${b.moves} moves, at ${b.final} (want ${b.expect}), lag ${b.lagMs} ms`)
+      .join("\n") +
+    `\nengine ${r.engineMsAvg} ms (p95 ${r.engineMsP95}, max ${r.engineMsMax})  key ${r.keyMsAvg} ms`;
+}
+
 function show(r: Result): void {
   (window as unknown as { __benchResult: Result }).__benchResult = r;
   box().textContent =
@@ -384,4 +627,4 @@ function fpsOverlay(): void {
   nativeRaf(loop);
 }
 
-(window as unknown as { __bench: unknown }).__bench = { run, settled, mounted, counters: c };
+(window as unknown as { __bench: unknown }).__bench = { run, runFocus, settled, mounted, counters: c };

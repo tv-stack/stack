@@ -244,6 +244,60 @@ Compile JSX with `@solidjs/compiler` (`generate: "universal"`, `moduleName:
 `onAction`, `onFocusChange`, `onWithinChange`, `focusRef`. A `style` object sets several
 properties. `renderInto(code, node)` renders under any node (the virtual list's items),
 `registerFocus`/`unregisterFocus`/`focusNodeOf` connect nodes made outside the tree.
+`focusRef` is called once the focus nodes inside the node are registered too (a group's ref sees
+its items); `focusEngine()` returns the engine given to `render`.
+
+### `@tv-stack/renderer/solid/nav`
+
+`Row`, `Column` and `Grid` for the Solid binding: a focus group with a selected index, an
+`onSelectedChanged` callback and scrolling that keeps the focused item in view, so an app does not
+wire focus and scrolling by hand. The binding never imports it (`pnpm size`: `renderer-solid-nav`).
+
+```tsx
+/** @jsxImportSource @tv-stack/renderer/solid */
+import { Column, Grid, Row } from "@tv-stack/renderer/solid/nav";
+
+<Column h={1080} animator={animator} scroll="edge">
+  {/* Virtual: only the cards near the screen exist. */}
+  <Row
+    w={1920}
+    h={420}
+    gap={24}
+    padding={96}
+    animator={animator}
+    count={rail.items.length}
+    itemSize={240}
+    render={(i) => <Card item={rail.items[i]} />}
+    onSelectedChanged={(i) => setInfo(rail.items[i])}
+  />
+  <Row w={1920} gap={24} selected={2} animator={animator}>
+    <For each={buttons}>{(b) => <Button {...b} />}</For>
+  </Row>
+  <Grid w={1920} h={800} columns={6} itemWidth={240} itemHeight={360} gap={24} scroll="edge">
+    <For each={movies}>{(m) => <Card item={m} />}</For>
+  </Grid>
+</Column>;
+```
+
+| Prop                                                  | What it does                                                                                                                 |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `x`, `y`, `w`, `h`, `clip`                            | The viewport: scrolling keeps the focused item inside `w` (Row) or `h` (Column, Grid).                                       |
+| `gap`, `padding`                                      | Space between items, and before the first and after the last.                                                                |
+| `selected`                                            | The index to select: focuses it when focus is inside, else entering goes to it. Reactive.                                    |
+| `onSelectedChanged`                                   | `(index, child)`: the focused item changed (also on the first entry).                                                        |
+| `scroll`                                              | `start` (the item at `offset` from the start, default), `edge` (only as much as needed), `center`, `none`.                   |
+| `offset`                                              | For `start`. Default: `padding`.                                                                                             |
+| `animator`, `duration`, `easing`                      | Animates scrolling (`@tv-stack/renderer/animation`); without an animator it jumps.                                           |
+| `wrap`                                                | Past the last item, the first.                                                                                               |
+| `leave`                                               | Row and Column: an arrow along the list leaves it at its ends. Default: it stops there (a held Right ends on the last card). |
+| `autofocus`, `onAction`, `onWithinChange`, `focusRef` | As on a `view`.                                                                                                              |
+| `count`, `itemSize`, `render`                         | Row and Column: virtual (`@tv-stack/renderer/virtual`); also `margin`, `preload`, `preloadItem`.                             |
+| `columns`, `itemWidth`, `itemHeight`                  | Grid: rows of `columns` cells of that size; it scrolls by rows.                                                              |
+
+Each is a group with `memory: true`, so coming back into it focuses the item it had. In a virtual
+list each item sits in a one-item group whose `order` is its index; `revealFocus` (for
+`createFocusMemory(engine, { reveal: revealFocus })` of `@tv-stack/focus/memory`) makes a saved
+item of a virtual list exist so a page comes back to it.
 
 ## Benchmark
 
@@ -406,14 +460,37 @@ ours was 0.1-0.16 ms behind on it, and ahead on every other number.
 - Textures 56.8 MB against 58.3 MB (40.8 without preloading), and the first frame in about half the
   time.
 
+### Focus: key to frame
+
+A second script (`?focus`, `runFocus` in `src/bench.ts`) measures focus on both pages: 17 taps
+400 ms apart (down into the rails, along, down, back), then held keys at a remote's repeat rate
+(a key-down every 50 ms, `repeat: true` after the first, one key-up at the end): Right 30 times
+along the first rail (19 moves, then its end), Left 30 back, Down 6 through the rails (5 moves),
+Up 7 to the hero. Ours runs twice: with `focus.handleKey` on each key-down, and with
+`@tv-stack/focus/repeat` (`?repeat`, repeats wait for the frame of the previous move).
+
+- **Latency**: from the press (when it was due, so a key that waited for a busy main thread counts
+  its wait) to the first draw call after its focus change (the frame that shows it), p50 / p95 /
+  max.
+- **Held keys**: moves and presses, dropped frames (vsyncs missed while the keys ran), coalesced
+  moves (a move made before the previous one was drawn: focus ran ahead of the screen), the latency
+  of the last move of each burst, and whether each burst ends on the item it should.
+- **Engine JS per move**: the key's JS (its handlers and the microtasks they queued) minus the
+  app's focus callbacks (`focusCallback` in `src/bench.ts` wraps them): the focus engine and the
+  framework updates of the focus change.
+
+FOCUS_RESULTS
+
 ### Run it
 
 ```bash
 pnpm build
 pnpm --filter example-renderer-bench bench -- --throttle 1,4,6 --runs 3
+pnpm --filter example-renderer-bench focus -- --throttle 1,6 --runs 5
 ```
 
-It writes `examples/renderer-bench/results/results.{md,json}`. `CHROME_PATH` picks the browser.
+`bench` writes `examples/renderer-bench/results/results.{md,json}`, `focus`
+`results/focus.{md,json}`. `CHROME_PATH` picks the browser.
 
 ### Run it on a TV
 
@@ -446,6 +523,10 @@ it with `sdb`, starts it and collects the results:
 
    `--warm` runs the key script twice in each page without a reload and writes the second pass to
    `results/tv-<app>-warm.json` (the first goes to `results/tv-<app>.json` as without it).
+
+   `--focus` runs the focus script instead, on ours, ours with `?repeat` and @solidtv, into
+   `results/tv-<app>-focus.json`; `pnpm --filter example-renderer-bench focus -- --tv` then writes
+   their table to `results/focus-tv.md`.
 
    Options: `--profile <name>`, `--profiles <profiles.xml>` (where that profile is listed; by
    default the Tizen CLI's file, else the VS Code Tizen extension's), `--host <this computer's

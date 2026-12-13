@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 import { For, createSignal } from "solid-js";
 import { Column, Row } from "@solidtv/solid/primitives";
+import { focusCallback } from "../bench";
 import {
   CARD,
   COLORS,
@@ -29,7 +30,7 @@ const C = {
   white: 0xffffffff,
 };
 
-function Card(props: { item: Item }) {
+function Card(props: { item: Item; label: string }) {
   const [focused, setFocused] = createSignal(false);
   return (
     <view
@@ -37,7 +38,7 @@ function Card(props: { item: Item }) {
       height={CARD.height + CARD.text}
       scale={focused() ? CARD.scale : 1}
       transition={{ scale: { duration: 150, easing: "ease-out" } }}
-      onFocusChanged={(f: boolean) => setFocused(f)}
+      onFocusChanged={focusCallback(props.label, (f: boolean) => setFocused(f))}
     >
       <view
         width={CARD.width}
@@ -72,7 +73,7 @@ function Rail(props: { rail: RailData; index: number; onFocus(): void }) {
       width={STAGE.width}
       height={RAIL_HEIGHT}
       forwardFocus={1}
-      onFocusChanged={(f: boolean) => f && props.onFocus()}
+      onFocusChanged={focusCallback("", (f: boolean) => f && props.onFocus())}
     >
       <text x={PAD} fontSize={32} fontFamily={FONT} color={C.text}>
         {props.rail.title}
@@ -84,9 +85,9 @@ function Rail(props: { rail: RailData; index: number; onFocus(): void }) {
         gap={CARD.gap}
         scroll="none"
         transition={{ x: { duration: 250, easing: "ease-out" } }}
-        onSelectedChanged={(i: number) => setX(PAD - railOffset(i, count))}
+        onSelectedChanged={focusCallback("", (i: number) => setX(PAD - railOffset(i, count)))}
       >
-        <For each={props.rail.items}>{(item) => <Card item={item} />}</For>
+        <For each={props.rail.items}>{(item, i) => <Card item={item} label={`${props.index}:${i()}`} />}</For>
       </Row>
     </view>
   );
@@ -101,7 +102,7 @@ function Button(props: { label: string; width: number; primary?: boolean; autofo
       borderRadius={32}
       color={focused() ? C.white : props.primary ? C.accent : 0xffffff33}
       autofocus={props.autofocus}
-      onFocusChanged={(f: boolean) => setFocused(f)}
+      onFocusChanged={focusCallback(`hero:${props.label}`, (f: boolean) => setFocused(f))}
     >
       <text x={36} y={16} fontSize={28} fontFamily={FONT} color={focused() ? 0x000000ff : C.white}>
         {props.label}
@@ -112,7 +113,12 @@ function Button(props: { label: string; width: number; primary?: boolean; autofo
 
 function Hero(props: { onFocus(): void }) {
   return (
-    <view width={STAGE.width} height={RAILS_Y} forwardFocus={5} onFocusChanged={(f: boolean) => f && props.onFocus()}>
+    <view
+      width={STAGE.width}
+      height={RAILS_Y}
+      forwardFocus={5}
+      onFocusChanged={focusCallback("", (f: boolean) => f && props.onFocus())}
+    >
       <view width={STAGE.width} height={HERO.height} color={C.white} src={HERO.image} />
       <view width={STAGE.width} height={HERO.height} colorTop={0x0b0b0f00} colorBottom={C.bg} />
       <view width={1100} height={HERO.height} colorLeft={0x0b0b0fe6} colorRight={0x0b0b0f00} />

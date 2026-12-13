@@ -92,6 +92,10 @@ JSON response. Pass the fake as the `fetch` option; nothing touches the network.
 The focus engine has no DOM: `packages/focus/test/engine.test.ts` builds trees with `add` and
 `rect` functions and asserts `move()`'s `to`, `rule` and `entry` (say which rule decided in the
 test name). A change to a move rule needs a case for that rule and one for the spatial fallback.
+`repeat.test.ts` drives `createKeyRepeat` with an injected clock (`now`) and Vitest's fake timers
+for long presses; `memory.test.ts` makes pages again and awaits a `setTimeout(0)` for `attach`.
+The Solid helpers (`packages/renderer/test/nav.test.ts`) render with `createComponent` into a
+bare `Node` root (`render(code, { root }, engine)`: no WebGL) and `flush()` after signal writes.
 
 The renderer's tests run without WebGL: they test what the CPU does, on `Node`s with no renderer
 attached (`node.test.ts`: dirty flags, tree, colors, `layoutText` with a fake `measure`),

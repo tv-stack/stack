@@ -1,0 +1,161 @@
+{
+  "app": "tvstack-focus",
+  "renderer": "@tv-stack/renderer",
+  "tap": {
+    "presses": 17,
+    "moves": 17,
+    "latencyP50": 15.3,
+    "latencyP95": 25.8,
+    "latencyMax": 49.4,
+    "dropped": 13,
+    "coalesced": 0
+  },
+  "hold": {
+    "presses": 73,
+    "moves": 49,
+    "latencyP50": 11.95,
+    "latencyP95": 19.45,
+    "latencyMax": 22.15,
+    "dropped": 4.5,
+    "coalesced": 0
+  },
+  "bursts": [
+    { "key": "ArrowRight", "presses": 30, "moves": 19, "final": "0:19", "expect": "0:19", "lagMs": 7, "dropped": 2 },
+    { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 15.6, "dropped": 1.5 },
+    { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 7.5, "dropped": 1 },
+    {
+      "key": "ArrowUp",
+      "presses": 7,
+      "moves": 6,
+      "final": "hero:Play",
+      "expect": "hero:Play",
+      "lagMs": 11.2,
+      "dropped": 0
+    }
+  ],
+  "engineMsAvg": 1.19,
+  "engineMsP95": 1.5,
+  "engineMsMax": 19.7,
+  "keyMsAvg": 2.55,
+  "keyMsMax": 22.5,
+  "gl": "Mali-TDVX",
+  "imageWorker": true,
+  "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
+  "screen": [1920, 1080],
+  "runs": [
+    {
+      "app": "tvstack-focus",
+      "renderer": "@tv-stack/renderer",
+      "tap": {
+        "presses": 17,
+        "moves": 17,
+        "latencyP50": 14.2,
+        "latencyP95": 28.4,
+        "latencyMax": 57.9,
+        "dropped": 17,
+        "coalesced": 0
+      },
+      "hold": {
+        "presses": 73,
+        "moves": 49,
+        "latencyP50": 11.4,
+        "latencyP95": 17.5,
+        "latencyMax": 20.8,
+        "dropped": 3,
+        "coalesced": 0
+      },
+      "bursts": [
+        {
+          "key": "ArrowRight",
+          "presses": 30,
+          "moves": 19,
+          "final": "0:19",
+          "expect": "0:19",
+          "lagMs": 3,
+          "dropped": 1
+        },
+        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 12, "dropped": 1 },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 5.6, "dropped": 1 },
+        {
+          "key": "ArrowUp",
+          "presses": 7,
+          "moves": 6,
+          "final": "hero:Play",
+          "expect": "hero:Play",
+          "lagMs": 18.2,
+          "dropped": 0
+        }
+      ],
+      "engineMsAvg": 1.1,
+      "engineMsP95": 1.4,
+      "engineMsMax": 15.2,
+      "keyMsAvg": 2.25,
+      "keyMsMax": 17.4,
+      "gl": "Mali-TDVX",
+      "imageWorker": true,
+      "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
+      "screen": [1920, 1080]
+    },
+    {
+      "app": "tvstack-focus",
+      "renderer": "@tv-stack/renderer",
+      "tap": {
+        "presses": 17,
+        "moves": 17,
+        "latencyP50": 16.4,
+        "latencyP95": 23.2,
+        "latencyMax": 40.9,
+        "dropped": 9,
+        "coalesced": 0
+      },
+      "hold": {
+        "presses": 73,
+        "moves": 49,
+        "latencyP50": 12.5,
+        "latencyP95": 21.4,
+        "latencyMax": 23.5,
+        "dropped": 6,
+        "coalesced": 0
+      },
+      "bursts": [
+        {
+          "key": "ArrowRight",
+          "presses": 30,
+          "moves": 19,
+          "final": "0:19",
+          "expect": "0:19",
+          "lagMs": 11,
+          "dropped": 3
+        },
+        {
+          "key": "ArrowLeft",
+          "presses": 30,
+          "moves": 19,
+          "final": "0:0",
+          "expect": "0:0",
+          "lagMs": 19.2,
+          "dropped": 2
+        },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 9.4, "dropped": 1 },
+        {
+          "key": "ArrowUp",
+          "presses": 7,
+          "moves": 6,
+          "final": "hero:Play",
+          "expect": "hero:Play",
+          "lagMs": 4.2,
+          "dropped": 0
+        }
+      ],
+      "engineMsAvg": 1.27,
+      "engineMsP95": 1.6,
+      "engineMsMax": 24.2,
+      "keyMsAvg": 2.85,
+      "keyMsMax": 27.6,
+      "gl": "Mali-TDVX",
+      "imageWorker": true,
+      "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
+      "screen": [1920, 1080]
+    }
+  ]
+}
