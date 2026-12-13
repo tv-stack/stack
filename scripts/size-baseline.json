@@ -13,7 +13,7 @@
   },
   "plain-hot-update": {
     "min": 22234,
-    "gzip": 8345
+    "gzip": 8347
   },
   "plain-player-tiktok": {
     "min": 5056,
@@ -28,7 +28,43 @@
     "gzip": 126
   },
   "plain-renderer": {
-    "min": 42078,
-    "gzip": 15869
+    "min": 43826,
+    "gzip": 16721
+  },
+  "animation": {
+    "min": 46101,
+    "gzip": 17684
+  },
+  "api-auth": {
+    "min": 4612,
+    "gzip": 2136
+  },
+  "api-solid": {
+    "min": 4367,
+    "gzip": 1965
+  },
+  "js-crypto": {
+    "min": 25797,
+    "gzip": 10275
+  },
+  "polyfills": {
+    "min": 5231,
+    "gzip": 2335
+  },
+  "renderer-solid": {
+    "min": 54177,
+    "gzip": 20564
+  },
+  "solid": {
+    "min": 4621,
+    "gzip": 2032
+  },
+  "stats": {
+    "min": 44838,
+    "gzip": 17162
+  },
+  "virtual": {
+    "min": 49633,
+    "gzip": 19170
   }
 }

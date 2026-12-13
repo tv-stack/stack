@@ -1,0 +1,243 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { imageSize } from "../src/images";
+import { fakeImages, fakeRenderer, pngHeader } from "./fake-gl";
+
+const globals = ["XMLHttpRequest", "createImageBitmap", "self"];
+afterEach(() => {
+  for (const g of globals) delete (globalThis as Record<string, unknown>)[g];
+});
+
+// The only textured quad of a scene with one image node and no fill.
+const imageQuad = (quads: ReturnType<ReturnType<typeof fakeRenderer>["quads"]>) => {
+  const q = quads.filter((q) => q.u1 > 0);
+  expect(q).toHaveLength(1);
+  return q[0]!;
+};
+
+describe("image fit", () => {
+  test("fill (the default) stretches the image to the box", async () => {
+    const calls = fakeImages({ "a.png": [800, 400] });
+    const { renderer, quads, settle } = fakeRenderer();
+    renderer.root.insert(renderer.createNode({ x: 100, y: 100, w: 300, h: 300, src: "a.png" }));
+    await settle();
+    expect(calls.at(-1)).toMatchObject({ crop: null, width: 300, height: 300 });
+    const q = imageQuad(quads());
+    expect([q.x0, q.y0, q.x1, q.y1]).toEqual([100, 100, 400, 400]);
+  });
+
+  test("contain: decoded at its own shape and drawn in the middle of the box", async () => {
+    const calls = fakeImages({ "a.png": [800, 400] });
+    const { renderer, quads, settle } = fakeRenderer();
+    renderer.root.insert(renderer.createNode({ x: 100, y: 100, w: 300, h: 300, src: "a.png", fit: "contain" }));
+    await settle();
+    expect(calls.at(-1)).toMatchObject({ crop: null, width: 300, height: 150 });
+    const q = imageQuad(quads());
+    expect([q.x0, q.y0, q.x1, q.y1]).toEqual([100, 175, 400, 325]);
+    // Texel on pixel: the first and last pixel centres on the first and last texel centres.
+    expect(q.u1 - q.u0).toBeCloseTo(300, 5);
+    expect(q.v1 - q.v0).toBeCloseTo(150, 5);
+  });
+
+  test("cover: the middle of the image with the box's shape, decoded at the box size", async () => {
+    const calls = fakeImages({ "a.png": [800, 400] });
+    const { renderer, quads, settle } = fakeRenderer();
+    renderer.root.insert(renderer.createNode({ x: 0, y: 0, w: 300, h: 300, src: "a.png", fit: "cover" }));
+    await settle();
+    // The middle 400 x 400 of the file, resized to 300 x 300.
+    expect(calls.at(-1)).toMatchObject({ crop: [200, 0, 400, 400], width: 300, height: 300 });
+    const q = imageQuad(quads());
+    expect([q.x0, q.y0, q.x1, q.y1]).toEqual([0, 0, 300, 300]);
+    expect(q.u1 - q.u0).toBeCloseTo(300, 5);
+  });
+
+  test("without resizing, contain and cover come from texture coordinates of the whole file", async () => {
+    fakeImages({ "a.png": [800, 400] });
+    const { renderer, quads, settle } = fakeRenderer({ resizeImages: false });
+    const node = renderer.createNode({ x: 0, y: 0, w: 300, h: 300, src: "a.png" });
+    renderer.root.insert(node);
+    await settle();
+    const fill = imageQuad(quads());
+    node.fit = "cover";
+    await settle();
+    let q = imageQuad(quads());
+    // The middle 400 texels of the 800 (pixel centres on texel centres), around the same middle.
+    expect([q.x0, q.x1]).toEqual([0, 300]);
+    expect(q.u1 - q.u0).toBeCloseTo((300 * 399) / 299, 3);
+    expect((q.u0 + q.u1) / 2).toBeCloseTo((fill.u0 + fill.u1) / 2, 3);
+    expect([q.v0, q.v1]).toEqual([fill.v0, fill.v1]);
+    node.fit = "contain";
+    await settle();
+    q = imageQuad(quads());
+    expect([q.x0, q.y0, q.x1, q.y1]).toEqual([0, 75, 300, 225]);
+  });
+
+  test("drawn bigger (a focused card): the image at the drawn size keeps the fit", async () => {
+    const calls = fakeImages({ "a.png": [800, 400] });
+    const { renderer, quads, settle } = fakeRenderer();
+    const node = renderer.createNode({ x: 100, y: 100, w: 300, h: 300, src: "a.png", fit: "contain", scale: 1.5 });
+    renderer.root.insert(node);
+    await settle();
+    // The box is 450 x 450 on the screen: the image at 450 x 225, drawn texel on pixel.
+    expect(calls.at(-1)).toMatchObject({ width: 450, height: 225 });
+    const q = imageQuad(quads());
+    expect([q.x0, q.y0, q.x1, q.y1]).toEqual([25, 138, 475, 363]);
+  });
+
+  test("a contained image keeps the fill under it (it does not cover the box)", async () => {
+    fakeImages({ "a.png": [800, 400] });
+    const { renderer, quads, settle } = fakeRenderer();
+    const node = renderer.createNode({ w: 300, h: 300, src: "a.png", color: 0x202020ff });
+    renderer.root.insert(node);
+    await settle();
+    // An opaque file covering the box hides the fill.
+    expect(quads()).toHaveLength(1);
+    node.fit = "contain";
+    await settle();
+    expect(quads()).toHaveLength(2);
+  });
+});
+
+describe("image events", () => {
+  test("onLoad once per src with the file's size; onError for a file that does not load", async () => {
+    fakeImages({ "a.png": [800, 400], "b.png": [64, 32] });
+    const { renderer, settle } = fakeRenderer();
+    const loads: unknown[] = [];
+    const errors: string[] = [];
+    const node = renderer.createNode({
+      w: 300,
+      h: 300,
+      src: "a.png",
+      onLoad: (_n, size) => loads.push(size),
+      onError: (_n, e) => errors.push(e.message),
+    });
+    renderer.root.insert(node);
+    await settle();
+    expect(loads).toEqual([{ width: 800, height: 400 }]);
+    // A new size is another texture, not another load of the file.
+    node.w = 200;
+    await settle();
+    expect(loads).toHaveLength(1);
+    node.src = "missing.png";
+    await settle();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/missing\.png/);
+    node.src = "b.png";
+    await settle();
+    expect(loads).toEqual([
+      { width: 800, height: 400 },
+      { width: 64, height: 32 },
+    ]);
+  });
+
+  test("a node that finds its image already loaded by another still gets its onLoad", async () => {
+    fakeImages({ "a.png": [800, 400] });
+    const { renderer, settle } = fakeRenderer();
+    renderer.root.insert(renderer.createNode({ w: 300, h: 300, src: "a.png" }));
+    await settle();
+    let got: unknown = null;
+    renderer.root.insert(renderer.createNode({ w: 300, h: 300, src: "a.png", onLoad: (_n, s) => (got = s) }));
+    await settle();
+    expect(got).toEqual({ width: 800, height: 400 });
+  });
+});
+
+describe("onLayout", () => {
+  test("called after the frame with the place in the parent (layout included) and size, only on change", async () => {
+    fakeImages({});
+    const { renderer, settle } = fakeRenderer();
+    const row = renderer.createNode({ layout: "row", gap: 10, x: 50 });
+    const a = renderer.createNode({ w: 100, h: 40 });
+    const calls: unknown[] = [];
+    const b = renderer.createNode({ w: 60, h: 40, y: 5, onLayout: (_n, l) => calls.push(l) });
+    row.insert(a);
+    row.insert(b);
+    renderer.root.insert(row);
+    await settle();
+    expect(calls).toEqual([{ x: 110, y: 5, w: 60, h: 40 }]);
+    // Its parent moved: its place in the parent did not, so no call.
+    row.x = 80;
+    await settle();
+    expect(calls).toHaveLength(1);
+    a.w = 150;
+    await settle();
+    expect(calls.at(-1)).toEqual({ x: 160, y: 5, w: 60, h: 40 });
+    b.h = 50;
+    await settle();
+    expect(calls.at(-1)).toEqual({ x: 160, y: 5, w: 60, h: 50 });
+    expect(calls).toHaveLength(3);
+  });
+});
+
+describe("onLayout callbacks that change the tree", () => {
+  test("a callback that removes another node with onLayout: that one is not called", async () => {
+    fakeImages({});
+    const { renderer, settle } = fakeRenderer();
+    const calls: string[] = [];
+    const b = renderer.createNode({ w: 10, h: 10, onLayout: () => calls.push("b") });
+    const a = renderer.createNode({
+      w: 10,
+      h: 10,
+      onLayout: () => {
+        calls.push("a");
+        renderer.root.remove(b);
+      },
+    });
+    renderer.root.insert(a);
+    renderer.root.insert(b);
+    await settle();
+    expect(calls).toEqual(["a"]);
+  });
+});
+
+describe("imageSize", () => {
+  test("PNG, GIF, JPEG and WebP headers", () => {
+    expect(imageSize(pngHeader(1920, 1080))).toEqual([1920, 1080]);
+    expect(imageSize(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x40, 0x01, 0xf0, 0x00]))).toEqual([320, 240]);
+    // SOI, an APP0 of 16 bytes, then SOF0: height 480, width 640.
+    const jpeg = new Uint8Array([
+      0xff,
+      0xd8,
+      0xff,
+      0xe0,
+      0x00,
+      0x10,
+      ...Array.from({ length: 14 }, () => 0),
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      0x01,
+      0xe0,
+      0x02,
+      0x80,
+      0x03,
+    ]);
+    expect(imageSize(jpeg)).toEqual([640, 480]);
+    const riff = (kind: string, body: number[]) =>
+      new Uint8Array([
+        ...Buffer.from("RIFF"),
+        0,
+        0,
+        0,
+        0,
+        ...Buffer.from("WEBP"),
+        ...Buffer.from(kind),
+        0,
+        0,
+        0,
+        0,
+        ...body,
+      ]);
+    // VP8X: canvas width - 1 and height - 1 in 24 bits.
+    expect(imageSize(riff("VP8X", [0, 0, 0, 0, 0x7f, 0x07, 0x00, 0x37, 0x04, 0x00]))).toEqual([1920, 1080]);
+    // VP8 (lossy): frame tag, start code, 14-bit width and height.
+    expect(imageSize(riff("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0x80, 0x07, 0x38, 0x04]))).toEqual([1920, 1080]);
+    // VP8L: signature, then width - 1 and height - 1 in 14 bits each.
+    const v = (1920 - 1) | ((1080 - 1) << 14);
+    expect(imageSize(riff("VP8L", [0x2f, v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]))).toEqual([
+      1920, 1080,
+    ]);
+    expect(imageSize(new Uint8Array([1, 2, 3]))).toEqual([0, 0]);
+  });
+});

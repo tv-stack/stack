@@ -3,6 +3,9 @@ export interface Decoded {
   source: TexImageSource;
   width: number;
   height: number;
+  /** The file's own size (0 when unknown). */
+  nw: number;
+  nh: number;
   /** Whether the file has no transparent pixels (a JPEG, a PNG without alpha or tRNS). */
   opaque: boolean;
   /** Frees the decoded pixels after the upload (an `ImageBitmap`'s `close`). */
@@ -11,18 +14,58 @@ export interface Decoded {
 
 /** Decodes images for the renderer. */
 export interface ImageDecoder {
-  /** Decodes the image at `url` at `w` x `h` (0: its own size). */
-  decode(url: string, w: number, h: number): Promise<Decoded>;
+  /**
+   * Decodes the image at `url` at `w` x `h` (0: its own size). `fit` 1 (contain) decodes it at
+   * the largest size of its own shape inside `w` x `h`; 2 (cover) at `w` x `h` from the middle of
+   * the image that has the shape of `w` x `h`.
+   */
+  decode(url: string, w: number, h: number, fit?: number): Promise<Decoded>;
   /** Whether decoding runs in a Web Worker. */
   readonly worker: boolean;
   /** Stops the worker. */
   destroy(): void;
 }
 
-const BITMAP_OPTIONS: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
+interface Bitmap {
+  bitmap: ImageBitmap;
+  opaque: boolean;
+  nw: number;
+  nh: number;
+}
 
-function fromBitmap(bitmap: ImageBitmap, opaque: boolean): Decoded {
-  return { source: bitmap, width: bitmap.width, height: bitmap.height, opaque, close: () => bitmap.close() };
+function fromBitmap(r: Bitmap): Decoded {
+  const b = r.bitmap;
+  return { source: b, width: b.width, height: b.height, nw: r.nw, nh: r.nh, opaque: r.opaque, close: () => b.close() };
+}
+
+/**
+ * The width and height of a PNG, JPEG, GIF or WebP file from its bytes ([0, 0] for another
+ * format). It is passed to the worker as an argument, so it uses nothing from outside.
+ */
+export function imageSize(b: Uint8Array): number[] {
+  const be = (o: number) => (b[o]! << 8) | b[o + 1]!;
+  const le = (o: number) => b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16);
+  if (b[0] === 0x89 && b[1] === 0x50) return [be(18), be(22)];
+  if (b[0] === 0x47 && b[1] === 0x49) return [le(6) & 0xffff, le(8) & 0xffff];
+  if (b[0] === 0xff && b[1] === 0xd8)
+    for (let o = 2; o + 9 < b.length;) {
+      const m = b[o + 1]!;
+      if (b[o] !== 0xff) break;
+      if (m === 0xff) o++;
+      // A start of frame (not DHT, JPG or DAC): height, then width.
+      else if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [be(o + 7), be(o + 5)];
+      else o += 2 + be(o + 2);
+    }
+  if (b[0] === 0x52 && b[8] === 0x57) {
+    const c = b[15];
+    if (c === 0x20) return [le(26) & 0x3fff, le(28) & 0x3fff];
+    if (c === 0x4c) {
+      const v = le(21) | (b[24]! << 24);
+      return [(v & 0x3fff) + 1, ((v >> 14) & 0x3fff) + 1];
+    }
+    if (c === 0x58) return [le(24) + 1, le(27) + 1];
+  }
+  return [0, 0];
 }
 
 /**
@@ -43,14 +86,86 @@ export function opaqueFile(b: Uint8Array): boolean {
 }
 
 /**
- * The worker's code. It runs in the worker (as the text of this function), so it uses nothing
- * from outside it. For each `{ id, url, w, h }` it fetches the image, decodes it with
- * `createImageBitmap` (resized to `w` x `h`; where the resize options are refused, decoded at its
- * own size and scaled on an `OffscreenCanvas` when there is one) and sends the bitmap back
- * (transferred, so no copy) with whether the file is opaque. `{ id, error }` on failure; `{ ready, ok }` first, which says whether
- * the worker can decode at all.
+ * Decodes the bytes of an image file at `w` x `h` (0: its own size; `fit` as in
+ * {@link ImageDecoder.decode}, for the formats {@link imageSize} reads) with `createImageBitmap`. Where the resize options are refused or
+ * ignored (Chromium 69 on Tizen 5.5 takes them and ignores them: the size of the bitmap is
+ * checked, not only whether the call worked), it is scaled on an `OffscreenCanvas` when there is
+ * one. Runs in the worker as its text, and on the main thread: it uses nothing from outside, and
+ * gets the file checks as arguments.
  */
-function workerMain(opaqueFile: (b: Uint8Array) => boolean): void {
+function decodeFile(
+  buffer: ArrayBuffer,
+  w: number,
+  h: number,
+  fit: number,
+  opaqueFile: (b: Uint8Array) => boolean,
+  imageSize: (b: Uint8Array) => number[],
+): Promise<Bitmap> {
+  const bytes = new Uint8Array(buffer);
+  const opaque = opaqueFile(bytes.subarray(0, 4096));
+  let [nw, nh] = imageSize(bytes);
+  const src = new Blob([buffer]);
+  const base: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
+  return Promise.resolve()
+    .then(() => {
+      if (!(w > 0 && h > 0)) return createImageBitmap(src, base);
+      // The part of the image to keep (cover), and the size to decode it at. A format whose size
+      // its bytes do not tell is stretched.
+      let crop: number[] | null = null;
+      if (!nw) fit = 0;
+      if (fit === 1) {
+        const k = Math.min(w / nw, h / nh);
+        w = Math.max(1, Math.round(nw * k));
+        h = Math.max(1, Math.round(nh * k));
+      } else if (fit === 2) {
+        const k = Math.max(w / nw, h / nh);
+        const cw = Math.round(w / k);
+        const ch = Math.round(h / k);
+        crop = [(nw - cw) >> 1, (nh - ch) >> 1, cw, ch];
+      }
+      const make = (o: ImageBitmapOptions) =>
+        crop ? createImageBitmap(src, crop[0]!, crop[1]!, crop[2]!, crop[3]!, o) : createImageBitmap(src, o);
+      const sized = (full: ImageBitmap): ImageBitmap => {
+        const Offscreen = (self as unknown as { OffscreenCanvas?: new (w: number, h: number) => OffscreenCanvas })
+          .OffscreenCanvas;
+        if (!Offscreen || (full.width === w && full.height === h)) return full;
+        const canvas = new Offscreen(w, h);
+        const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D | null;
+        if (!ctx) return full;
+        ctx.drawImage(full, 0, 0, w, h);
+        full.close();
+        return canvas.transferToImageBitmap();
+      };
+      const resize: ImageBitmapOptions = {
+        premultiplyAlpha: "premultiply",
+        colorSpaceConversion: "none",
+        resizeWidth: w,
+        resizeHeight: h,
+        resizeQuality: "medium",
+      };
+      return make(resize).then(sized, () => make(base).then(sized));
+    })
+    .then((bitmap) => {
+      if (!nw) {
+        nw = bitmap.width;
+        nh = bitmap.height;
+      }
+      return { bitmap, opaque, nw, nh };
+    });
+}
+
+/**
+ * The worker's code. It runs in the worker (as the text of this function), so it uses nothing
+ * from outside it. For each `{ id, url, w, h, fit }` it fetches the image, decodes it with
+ * `decode` and sends the bitmap back (transferred, so no copy) with whether the file is opaque and
+ * its own size. `{ id, error }` on failure; `{ ready, ok }` first, which says whether the worker
+ * can decode at all.
+ */
+function workerMain(
+  decode: typeof decodeFile,
+  opaqueFile: (b: Uint8Array) => boolean,
+  imageSize: (b: Uint8Array) => number[],
+): void {
   const scope = self as unknown as {
     onmessage: (e: MessageEvent) => void;
     postMessage(message: unknown, transfer?: Transferable[]): void;
@@ -71,41 +186,12 @@ function workerMain(opaqueFile: (b: Uint8Array) => boolean): void {
       xhr.send();
     });
   scope.postMessage({ ready: true, ok });
-  const base: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
-  const scaled = (blob: Blob, w: number, h: number): Promise<ImageBitmap> => {
-    const resize: ImageBitmapOptions = {
-      premultiplyAlpha: "premultiply",
-      colorSpaceConversion: "none",
-      resizeWidth: w,
-      resizeHeight: h,
-      resizeQuality: "medium",
-    };
-    const fit = (full: ImageBitmap): ImageBitmap => {
-      const Offscreen = (self as unknown as { OffscreenCanvas?: new (w: number, h: number) => OffscreenCanvas })
-        .OffscreenCanvas;
-      if (!Offscreen || (full.width === w && full.height === h)) return full;
-      const canvas = new Offscreen(w, h);
-      const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D | null;
-      if (!ctx) return full;
-      ctx.drawImage(full, 0, 0, w, h);
-      full.close();
-      return canvas.transferToImageBitmap();
-    };
-    // Some engines (Chromium 69 on Tizen 5.5) take the resize options and ignore them: the size
-    // of the bitmap is checked, not only whether the call worked.
-    return createImageBitmap(blob, resize).then(fit, () => createImageBitmap(blob, base).then(fit));
-  };
   scope.onmessage = (e: MessageEvent) => {
-    const d = e.data as { id: number; url: string; w: number; h: number };
-    let opaque = false;
+    const d = e.data as { id: number; url: string; w: number; h: number; fit: number };
     load(d.url)
-      .then((buffer) => {
-        opaque = opaqueFile(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4096)));
-        const blob = new Blob([buffer]);
-        return d.w > 0 && d.h > 0 ? scaled(blob, d.w, d.h) : createImageBitmap(blob, base);
-      })
+      .then((buffer) => decode(buffer, d.w, d.h, d.fit, opaqueFile, imageSize))
       .then(
-        (bitmap) => scope.postMessage({ id: d.id, bitmap, opaque }, [bitmap]),
+        (r) => scope.postMessage({ id: d.id, bitmap: r.bitmap, opaque: r.opaque, nw: r.nw, nh: r.nh }, [r.bitmap]),
         (err) => scope.postMessage({ id: d.id, error: String((err && err.message) || err) }),
       );
   };
@@ -126,32 +212,22 @@ function loadFile(url: string): Promise<ArrayBuffer> {
   });
 }
 
-/** Decodes on the main thread's event loop: the file and `createImageBitmap`, else an `<img>`. */
-function decodeHere(url: string, w: number, h: number): Promise<Decoded> {
-  if (typeof createImageBitmap === "function") {
-    let opaque = false;
+/**
+ * Decodes on the main thread's event loop: the file and `createImageBitmap`, else an `<img>` at its
+ * own size (the renderer then fits it with texture coordinates).
+ */
+function decodeHere(url: string, w: number, h: number, fit: number): Promise<Decoded> {
+  if (typeof createImageBitmap === "function")
     return loadFile(url)
-      .then((buffer) => {
-        opaque = opaqueFile(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 4096)));
-        const blob = new Blob([buffer]);
-        if (!(w > 0 && h > 0)) return createImageBitmap(blob, BITMAP_OPTIONS);
-        const options: ImageBitmapOptions = {
-          premultiplyAlpha: "premultiply",
-          colorSpaceConversion: "none",
-          resizeWidth: w,
-          resizeHeight: h,
-          resizeQuality: "medium",
-        };
-        return createImageBitmap(blob, options).catch(() => createImageBitmap(blob, BITMAP_OPTIONS));
-      })
-      .then((bitmap) => fromBitmap(bitmap, opaque));
-  }
+      .then((buffer) => decodeFile(buffer, w, h, fit, opaqueFile, imageSize))
+      .then(fromBitmap);
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      const done = () =>
-        resolve({ source: img, width: img.naturalWidth, height: img.naturalHeight, opaque: false, close: () => {} });
+      const nw = img.naturalWidth;
+      const nh = img.naturalHeight;
+      const done = () => resolve({ source: img, width: nw, height: nh, nw, nh, opaque: false, close: () => {} });
       if (typeof img.decode === "function") img.decode().then(done, done);
       else done();
     };
@@ -172,7 +248,7 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
   let ids = 0;
   const waiting = new Map<
     number,
-    { url: string; w: number; h: number; resolve(d: Decoded): void; reject(e: Error): void }
+    { url: string; w: number; h: number; fit: number; resolve(d: Decoded): void; reject(e: Error): void }
   >();
   // Requests made before the worker said whether it can decode.
   const queue: number[] = [];
@@ -183,19 +259,21 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
     w = null;
     waiting.forEach((p, id) => {
       waiting.delete(id);
-      decodeHere(p.url, p.w, p.h).then(p.resolve, p.reject);
+      decodeHere(p.url, p.w, p.h, p.fit).then(p.resolve, p.reject);
     });
     queue.length = 0;
   };
   const send = (id: number) => {
     const p = waiting.get(id);
-    if (p && w) w.postMessage({ id, url: p.url, w: p.w, h: p.h });
+    if (p && w) w.postMessage({ id, url: p.url, w: p.w, h: p.h, fit: p.fit });
   };
 
   if (worker && typeof Worker === "function" && typeof Blob === "function" && typeof URL !== "undefined") {
     try {
       const src = URL.createObjectURL(
-        new Blob(["(" + workerMain.toString() + ")(" + opaqueFile.toString() + ")"], { type: "text/javascript" }),
+        new Blob(["(" + workerMain + ")(" + decodeFile + "," + opaqueFile + "," + imageSize + ")"], {
+          type: "text/javascript",
+        }),
       );
       w = new Worker(src);
       URL.revokeObjectURL(src);
@@ -206,6 +284,8 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
           id: number;
           bitmap?: ImageBitmap;
           opaque?: boolean;
+          nw?: number;
+          nh?: number;
           error?: string;
         };
         if (d.ready) {
@@ -221,7 +301,7 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
           return;
         }
         waiting.delete(d.id);
-        if (d.bitmap) p.resolve(fromBitmap(d.bitmap, !!d.opaque));
+        if (d.bitmap) p.resolve(fromBitmap(d as Bitmap));
         else p.reject(new Error(`Image ${p.url}: ${d.error}`));
       };
       w.onerror = (e) => {
@@ -238,13 +318,13 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
     get worker() {
       return ok !== false && w !== null;
     },
-    decode(url, width, height) {
-      if (ok === false || !w) return decodeHere(url, width, height);
+    decode(url, width, height, fit = 0) {
+      if (ok === false || !w) return decodeHere(url, width, height, fit);
       // The worker runs at a blob: URL: give it absolute URLs.
       const abs = new URL(url, location.href).href;
       return new Promise((resolve, reject) => {
         const id = ++ids;
-        waiting.set(id, { url: abs, w: width, h: height, resolve, reject });
+        waiting.set(id, { url: abs, w: width, h: height, fit, resolve, reject });
         if (ok) send(id);
         else queue.push(id);
       });

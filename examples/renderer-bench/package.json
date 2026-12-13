@@ -11,7 +11,8 @@
     "bench": "node scripts/bench.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "tizen": "node scripts/tizen.mjs",
-    "tv-capture": "node scripts/tv-capture.mjs"
+    "tv-capture": "node scripts/tv-capture.mjs",
+    "grid": "node scripts/grid.mjs"
   },
   "dependencies": {
     "@solidjs/universal": "^2.0.5",

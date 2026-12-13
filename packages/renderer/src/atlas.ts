@@ -141,6 +141,9 @@ export interface Entry<T> {
   onEvict: (() => void) | undefined;
   /** Whether every pixel is opaque (set by the renderer for images; default false). */
   opaque: boolean;
+  /** The image file's own size (set by the renderer for images). */
+  nw?: number;
+  nh?: number;
 }
 
 /** What the cache needs from the GPU: make and delete textures. */

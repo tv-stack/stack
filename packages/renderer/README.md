@@ -90,10 +90,11 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `createNode(props)`,
 `requestFrame()`, `addTicker(tick)` (runs before each frame while it returns `true`),
 `onFrame(listener)`, `flush()` (draw now), `measureText(text, style)` (sync),
-`preload(src, w, h)` (below), `destroy()`.
+`preload(src, w, h, fit?)` (below), `destroy()`.
 
-**Preloading.** `renderer.preload(src, w, h)` loads an image before a node draws it, at the size
-the node will have (`w` x `h` stage pixels: the same texture the node then uses), and returns a
+**Preloading.** `renderer.preload(src, w, h, fit?)` loads an image before a node draws it, at the
+size the node will have (`w` x `h` stage pixels, and the node's `fit`: the same texture the node
+then uses), and returns a
 function that cancels it. It has the lowest priority: at most 2 decodes at once and none while an
 image a node waits for is decoding; at most one upload a frame, once nothing has animated for
 200 ms, within `uploadBudget`. A cancelled preload is not decoded, or not uploaded; an uploaded one
@@ -104,23 +105,42 @@ ones not uploaded yet. `./virtual` calls it for the items of a rail (`preload` b
 
 Every property is a setter that marks what it changes; `node.set(props)` sets several.
 
-| Property                                                                              | What it is                                                                                         |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `x`, `y`, `w`/`width`, `h`/`height`                                                   | Box in the parent's space.                                                                         |
-| `scale`, `pivotX`, `pivotY`                                                           | Uniform scale around the pivot (default the center). No rotation: clips stay scissor rectangles.   |
-| `alpha`, `hidden`                                                                     | Opacity (multiplied into the children); `hidden` skips the node and its children.                  |
-| `clip`                                                                                | Children are clipped to the box.                                                                   |
-| `color`, `colorEnd`, `gradient`                                                       | Fill, or a `vertical`/`horizontal` gradient; the text color of a text node; the tint of an image.  |
-| `radius`, `border: { width, color }`, `shadow: { color, blur, spread, x, y }`         | Rounded corners, an inside border, a blurred shadow.                                               |
-| `src`                                                                                 | Image URL, drawn over the fill, decoded at the box size (see `resizeImages`).                      |
-| `text`, `fontSize`, `fontFamily`, `fontWeight`, `lineHeight`, `maxLines`, `textAlign` | Text (wraps at `w` when set; the last line ends with an ellipsis past `maxLines`).                 |
-| `layout`, `gap`, `padding`, `justify`, `align`                                        | `row` or `column` layout of the children.                                                          |
-| `grow`, `absolute`                                                                    | A child's share of the free space; outside the layout.                                             |
-| `itemSize`                                                                            | Every child has this size along the row or column: placed by index, without measuring (fast path). |
-| `layer`                                                                               | A translate layer (below).                                                                         |
+| Property                                                                              | What it is                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x`, `y`, `w`/`width`, `h`/`height`                                                   | Box in the parent's space. In a row or column, `x` and `y` are added to where the line puts the node (below).                                                                                                  |
+| `scale`, `pivotX`, `pivotY`                                                           | Uniform scale around the pivot (default the center). No rotation: clips stay scissor rectangles.                                                                                                               |
+| `alpha`, `hidden`                                                                     | Opacity (multiplied into the children); `hidden` skips the node and its children.                                                                                                                              |
+| `clip`                                                                                | Children are clipped to the box.                                                                                                                                                                               |
+| `color`, `colorEnd`, `gradient`                                                       | Fill, or a `vertical`/`horizontal` gradient; the text color of a text node; the tint of an image.                                                                                                              |
+| `radius`, `border: { width, color }`, `shadow: { color, blur, spread, x, y }`         | Rounded corners, an inside border, a blurred shadow.                                                                                                                                                           |
+| `src`                                                                                 | Image URL, drawn over the fill, decoded at the box size (see `resizeImages`).                                                                                                                                  |
+| `fit`                                                                                 | How the image fills the box: `fill` (default) stretches it, `contain` draws all of it at its own shape in the middle (the fill and border show around it), `cover` fills the box with the middle of the image. |
+| `onLoad(node, { width, height })`, `onError(node, error)`                             | The image is in and drawn (with the file's own size), or did not load: once per `src`, after the frame.                                                                                                        |
+| `onLayout(node, { x, y, w, h })`                                                      | After the frame in which the node's place in its parent (layout included) or its size changed.                                                                                                                 |
+| `text`, `fontSize`, `fontFamily`, `fontWeight`, `lineHeight`, `maxLines`, `textAlign` | Text (wraps at `w` when set; the last line ends with an ellipsis past `maxLines`).                                                                                                                             |
+| `layout`, `gap`, `padding`, `justify`, `align`                                        | `row` or `column` layout of the children.                                                                                                                                                                      |
+| `grow`, `absolute`                                                                    | A child's share of the free space; outside the layout.                                                                                                                                                         |
+| `itemSize`                                                                            | Every child has this size along the row or column: placed by index, without measuring (fast path).                                                                                                             |
+| `layer`                                                                               | A translate layer (below).                                                                                                                                                                                     |
 
 Tree: `insert(child, before?)`, `remove(child)`, `clear()`. A text node's size comes from its text
 (`measure()` is sync). `screenRect()` gives the node's box on the stage.
+
+**Images: fit, events.** With `fit: "contain"` or `"cover"` the worker reads the file's size from
+its first bytes (PNG, JPEG, GIF, WebP; another format is stretched) and decodes it at the size the
+box shows: `contain` at the largest size of its own shape inside the box, `cover` the middle part
+with the box's shape (`createImageBitmap`'s crop), so the atlas holds no hidden pixels and the
+image still maps texel on pixel. Without resizing (`resizeImages: false`, or an `<img>` where
+`createImageBitmap` is missing) the same comes from the quad and its texture coordinates. A
+contained image keeps the fill under it (it does not cover the box), and the border goes on the
+fill. `onLoad` and `onError` are called after the frame that drew the image, or found it failed:
+once per `src` (a new size of the same `src` is not a new load), also when another node had
+loaded it. The size is the file's own (from its bytes; for another format, the decoded size).
+
+**`onLayout`** is called after the frame, for the nodes that have one and whose `x`/`y` (with
+where their row or column put them), `w` or `h` changed: once per change (a scale or a move of a
+parent is not one), and after the node's first frame. A frame that only moves things on the GPU
+(a layer) calls none.
 
 ### Layers
 
@@ -143,6 +163,11 @@ that scrolls up and down, a rail's content (the virtual list's content is a laye
 `end`, `space-between`, `space-around`, `space-evenly`), `align` (`start`, `center`, `end`,
 `stretch`) and the children's `grow`. A container without `w` or `h` takes its content's size.
 Only dirty containers are laid out again, deepest first.
+
+A child's own `x` and `y` are an offset from where the line puts it, on both axes: a card with
+`y: 8` in a row sits 8 lower, one with `x: 24` in a column 24 to the right, and its siblings do
+not move (the line's place is kept apart, in `_lx`/`_ly`, set by `place(x, y)`). A child that
+leaves the layout (`absolute`, another parent, `layout: null`) is placed by `x` and `y` alone.
 
 ### Stats
 
@@ -192,17 +217,72 @@ const rail = createVirtualList({
   preloadItem: (i) => renderer.preload(posters[i], 240, 360),
 });
 rail.scrollTo(5); // animates the content's translate only
+
+// A grid of 1000 posters, 6 per line, whose nodes are reused as it scrolls.
+const grid = createVirtualList({
+  parent: page,
+  count: 1000,
+  direction: "column",
+  lanes: 6,
+  laneSize: 240,
+  laneGap: 40,
+  itemSize: 400,
+  gap: 40,
+  margin: 1,
+  animator,
+  create: (i) => makeCard(i),
+  reuse: (node, i) => showCard(node, i), // the node of an item that left shows item i
+  mounted: (i, node) => registerFocus(i, node),
+  destroy: (i) => unregisterFocus(i),
+});
+const down = grid.neighbor(focused, "down"); // the item an arrow goes to (-1: none)
 ```
 
-Only the items on screen (plus `margin` items, default 2) exist; while a scroll animates, the
-items along its path exist until it ends. Options: `direction` (`row`, `column`), `padding`,
-`align` (`start` at `offset`, `edge`, `center`), `duration` (250), `easing`. The list: `content`,
-`item(i)`, `range()`, `scrollTo(i, animate?)`, `scroll()`, `setCount(n)`, `destroy()`.
+Only the lines on screen (plus `margin` lines, default 2) exist; while a scroll animates, the lines
+along its path exist until it ends, and a jump makes only where it lands. Ranges are whole lines,
+so a focus engine's `grid` group of the made items (registered with `order: i`) steps by `lanes`
+like the full grid: with `margin: 1` or more, the item an arrow goes to is always made before
+focus moves (the test moves focus down a 1000-item grid and back with `@tv-stack/focus`).
+
+| Option                                              | What it does                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `count`, `create(i)`                                | The number of items, and the node of a new one (the list places it).                                                                                                                                                                                                                                                                                                                    |
+| `itemSize`                                          | Size along the list: a number, a function of the index (with `lanes`, a line's size is its first item's), or left out to measure each made item (its `w` or `h` after its own layout; the largest of a line) with `estimatedSize` (100) for the lines not made yet. The line at the top of the screen stays put when lines before it are measured; `remeasure()` reads the sizes again. |
+| `lanes`, `laneSize`, `laneGap`                      | Items side by side across the list (a grid): item `i` is in line `floor(i / lanes)`, lane `i % lanes`, placed `laneSize + laneGap` apart. Default 1.                                                                                                                                                                                                                                    |
+| `reuse(node, i)`                                    | Recycling: the node of an item that left is handed to the next item that comes, kept in the content with its quads (nodes left over stay, off the screen, up to a line more than the margins). Without it, every item is a new node.                                                                                                                                                    |
+| `mounted(i, node)`, `destroy(i, node)`              | An item came (register its focus here), or left (before its node is reused, or after it is removed).                                                                                                                                                                                                                                                                                    |
+| `direction`, `gap`, `padding`, `viewport`, `margin` | `row` (default) or `column`; space between lines; before the first and after the last; the visible length (default the parent's); lines kept beyond the screen on each side (2).                                                                                                                                                                                                        |
+| `align`, `offset`, `animator`, `duration`, `easing` | Where `scrollTo` puts an item: `start` at `offset`, `edge`, `center`; the scroll's animation (250 ms; without an animator it jumps).                                                                                                                                                                                                                                                    |
+| `preload`, `preloadItem(i)`                         | Preloading (below).                                                                                                                                                                                                                                                                                                                                                                     |
+
+The list: `content`, `item(i)`, `range()`, `scrollTo(i, animate?)`, `scroll()`, `setCount(n)`,
+`neighbor(i, direction)` (the item an arrow key goes to: a line along the list, a lane across; down
+from a line above a shorter last line goes to its last item), `remeasure()`, `destroy()`.
 
 With `preload` (items, default 0) and `preloadItem(i)`, the list calls `preloadItem` for the made
 items and `preload` more on each side, and calls the cancel function it returns when an item
 leaves that range. The made items are included because a made item far from the screen (a rail
 further down the page) asks for its image only once it comes within `preloadMargin`.
+
+**Measured** with `examples/renderer-bench/grid.html` (1000 posters, 6 per line, `@tv-stack/focus`
+moving down 40 lines and back), every card made in one layer against `./virtual` with `reuse`:
+
+| Grid              | CPU | JS heap MB (up / after the run) | Nodes in the tree | Quads drawn | Textures MB | First frame ms | Frame gap p50 / p95 / max ms | Gaps > 25 ms | Renderer work p50 / p95 / max ms |
+| ----------------- | --- | ------------------------------- | ----------------- | ----------- | ----------- | -------------- | ---------------------------- | ------------ | -------------------------------- |
+| every card made   | 1x  | 4.2 / 4.8                       | 3003 (1000 cards) | 1258        | 52.4        | 43             | 16.7 / 16.7 / 16.8           | 0            | 0.20 / 0.90 / 5.00               |
+| ./virtual (reuse) | 1x  | 1.9 / 2.6                       | 129 (42 cards)    | 84          | 52.4        | 22             | 16.7 / 16.8 / 16.8           | 0            | 0.10 / 0.60 / 3.40               |
+| every card made   | 4x  | 4.2 / 4.8                       | 3003 (1000 cards) | 1258        | 52.4        | 141            | 16.7 / 16.8 / 16.8           | 0            | 0.40 / 2.70 / 18.50              |
+| ./virtual (reuse) | 4x  | 1.9 / 2.6                       | 129 (42 cards)    | 84          | 52.4        | 73             | 16.7 / 16.8 / 16.8           | 0            | 0.10 / 1.40 / 3.30               |
+| every card made   | 6x  | 4.3 / 4.8                       | 3003 (1000 cards) | 1258        | 52.4        | 207            | 16.7 / 16.7 / 16.8           | 0            | 0.30 / 3.80 / 27.80              |
+| ./virtual (reuse) | 6x  | 1.9 / 2.6                       | 129 (42 cards)    | 84          | 52.4        | 95             | 16.7 / 16.7 / 16.8           | 0            | 0.10 / 1.40 / 3.50               |
+
+Headless Chrome on a desktop (a GPU that is not a TV's, CPU throttled). With `./virtual` the
+grid holds 42 cards instead of 1000 (129 nodes against 3003), less than half the JavaScript heap
+(1.9 MB against 4.2), 84 quads drawn a frame against 1258 (a layer's quads are not culled: every
+made card is drawn), a first frame about twice as fast, and the renderer's work per frame at 4x
+and 6x CPU 1.4 ms at p95 and 3.5 ms at worst against 2.7-3.8 and 18.5-27.8 ms. Textures are the
+same: images load only near the screen either way. Run it with
+`pnpm --filter example-renderer-bench grid` (`results/grid.md`).
 
 ### `@tv-stack/renderer/stats`
 
@@ -503,6 +583,10 @@ which one runs.
 ## Limits (step 0)
 
 - Translate and uniform scale only: no rotation, no non-uniform scale.
+- No SVG: images are decoded to bitmaps in a worker, which has no DOM to draw an SVG. Draw it to a
+  canvas at the node's size on the main thread and pass the canvas's data URL as `src`.
+- `contain` and `cover` read the file's size from its bytes: PNG, JPEG, GIF and WebP. Another
+  format is stretched (and `onLoad` reports its decoded size).
 - Text is Canvas2D rasterised per line: no MSDF, so text scaled up is blurry until it is drawn
   again at the new size, and a new line costs a raster and an upload.
 - No instancing: 4 vertices of 14 floats per quad. The ANGLE/WebGL2 instanced fast path is not
