@@ -1,8 +1,9 @@
 // @js-stack/player/shaka: DASH and HLS streams with Shaka Player, DRM (Widevine, PlayReady,
 // FairPlay) included, loaded from a CDN (or your URL) by a script tag at the first player.
-//   import { createShaka } from "@js-stack/player/shaka";
-//   const shaka = createShaka({ config: { drm: { servers: { "com.widevine.alpha": licenseUrl } } } });
-//   createPlayer(element, { source: "https://example.com/movie.mpd", providers: [shaka] });
+//   import { shaka } from "@js-stack/player/shaka";
+//   createPlayer(element)
+//     .use(shaka({ config: { drm: { servers: { "com.widevine.alpha": licenseUrl } } } }))
+//     .load("https://example.com/movie.mpd");
 import type { PlayerErrorCode } from "./errors";
 import { loadScript } from "./script";
 import type { PlayerProvider } from "./types";
@@ -35,7 +36,7 @@ export interface ShakaLibrary {
   polyfill: { installAll(): void };
 }
 
-/** Options of `createShaka`. */
+/** Options of `shaka()`. */
 export interface ShakaOptions {
   /**
    * Shaka's player configuration, passed to `player.configure(config)` as it is. DRM goes here:
@@ -68,23 +69,23 @@ export function loadShaka(url: string = SHAKA_URL): Promise<ShakaLibrary> {
 }
 
 /**
- * A Shaka provider with these options. Reads http(s) `.mpd` and `.m3u8` URLs (pass it before `hls`
+ * The Shaka plugin, with these options. Reads http(s) `.mpd` and `.m3u8` URLs (add it before `hls()`
  * to play HLS with Shaka). Loads Shaka Player by a script tag at the first player (once for every
  * player) and installs its polyfills once; a browser Shaka does not support gets an `error` with
  * code `load`.
  */
-export function createShaka(options: ShakaOptions = {}): PlayerProvider {
+export function shaka(options: ShakaOptions = {}): PlayerProvider {
   return videoProvider("shaka", "Shaka", urlWith(/\.(mpd|m3u8)$/i), async (video, ctx, fail) => {
-    const shaka = await loadShaka(options.url);
+    const lib = await loadShaka(options.url);
     if (!polyfilled) {
-      shaka.polyfill.installAll();
+      lib.polyfill.installAll();
       polyfilled = true;
     }
-    if (!shaka.Player.isBrowserSupported()) {
+    if (!lib.Player.isBrowserSupported()) {
       fail("load", "cannot play here: Shaka Player does not support this browser");
       return;
     }
-    const player = new shaka.Player();
+    const player = new lib.Player();
     const report = (error: { category?: number; code?: number; severity?: number }) => {
       const code: PlayerErrorCode = error.category === NETWORK ? "load" : error.category === DRM ? "drm" : "playback";
       fail(code, `failed in Shaka Player (error ${error.code})`, error);
@@ -95,7 +96,7 @@ export function createShaka(options: ShakaOptions = {}): PlayerProvider {
     });
     await player.attach(video);
     if (options.config) player.configure(options.config);
-    if (options.setup) await options.setup(player, shaka);
+    if (options.setup) await options.setup(player, lib);
     player.load(ctx.id).catch((error: { code?: number }) => {
       // 7000: LOAD_INTERRUPTED, a destroy during the load.
       if (error && error.code !== 7000) report(error);
@@ -103,6 +104,3 @@ export function createShaka(options: ShakaOptions = {}): PlayerProvider {
     return () => void player.destroy();
   });
 }
-
-/** The Shaka provider with the default options: see `createShaka`. */
-export const shaka: PlayerProvider = createShaka();

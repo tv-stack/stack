@@ -3,7 +3,7 @@
 import { createPlayer } from "@js-stack/player";
 import { hls } from "@js-stack/player/hls";
 
-const player = createPlayer(document.body, { source: "https://example.com/live.m3u8", providers: [hls] });
+const player = createPlayer(document.body).use(hls()).load("https://example.com/live.m3u8");
 player.on("error", (error) => void (document.title = error.code));
 addEventListener("keydown", (e) =>
   e.key === "Enter" ? player.toggle() : player.seekBy(e.key === "ArrowLeft" ? -10 : 10),

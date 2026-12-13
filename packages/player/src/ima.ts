@@ -1,10 +1,10 @@
 // @js-stack/player/ima: ads with the Google IMA SDK for HTML5 (loaded from Google at the first
 // player, never bundled), over any provider that plays in a `<video>` (mp4, hls, shaka).
-//   import { withIma } from "@js-stack/player/ima";
-//   createPlayer(element, { source: url, providers: [withIma(hls, { adTagUrl })] });
+//   import { ima } from "@js-stack/player/ima";
+//   createPlayer(element).use(hls()).use(ima({ adTagUrl })).load(url);
 import { PlayerError } from "./errors";
 import { loadScript } from "./script";
-import type { AdEvent, PlayerProvider, ProviderPlayer } from "./types";
+import type { AdEvent, PlayerProvider, PlayerWrapper, ProviderPlayer } from "./types";
 
 /** The URL of the IMA SDK for HTML5. */
 export const IMA_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3.js";
@@ -12,7 +12,7 @@ export const IMA_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3.js";
 /** The `google.ima` namespace of the IMA SDK, and its objects: Google publishes no types for it. */
 export type ImaSdk = any;
 
-/** Options of `withIma`. */
+/** Options of `ima()`. */
 export interface ImaOptions {
   /** The VAST or VMAP ad tag URL. VMAP gives pre-, mid- and post-rolls at its cue points. */
   adTagUrl?: string;
@@ -45,13 +45,18 @@ export function loadImaSdk(): Promise<ImaSdk> {
 const DEFAULT_TIMEOUT = 8000;
 
 /**
- * `provider` with IMA ads: the ad tag is requested when the content is ready, the ads play over the
- * content's `<video>` in their own layer, and the content pauses during ad breaks. Every failure of
- * an ad (the SDK not loading, an empty or broken ad tag, an ad that does not play) comes as an `ad`
- * event of type `error` and the content plays on: ads never block playback. `provider` must report
- * a `<video>` as ready (`mp4`, `hls`, `shaka`).
+ * The IMA ads plugin: add it with `player.use(ima({ adTagUrl }))` and it puts ads over every
+ * source a `<video>` plugin plays (`mp4()`, `hls()`, `shaka()`). The ad tag is requested when the
+ * content is ready, the ads play over the content's `<video>` in their own layer, and the content
+ * pauses during ad breaks. Every failure of an ad (the SDK not loading, an empty or broken ad tag,
+ * an ad that does not play) comes as an `ad` event of type `error` and the content plays on: ads
+ * never block playback. A source in an iframe (YouTube, TikTok) plays without ads.
  */
-export function withIma(provider: PlayerProvider, options: ImaOptions): PlayerProvider {
+export function ima(options: ImaOptions): PlayerWrapper {
+  return { name: "ima", wrap: (provider) => withIma(provider, options) };
+}
+
+function withIma(provider: PlayerProvider, options: ImaOptions): PlayerProvider {
   const timeout = options.timeout === undefined ? DEFAULT_TIMEOUT : options.timeout;
   return {
     name: provider.name,
@@ -229,11 +234,22 @@ export function withIma(provider: PlayerProvider, options: ImaOptions): PlayerPr
         // The content waits for the pre-roll: autoplay is ours.
         options: { ...ctx.options, autoplay: false },
         ready(element) {
-          if (element.tagName !== "VIDEO") {
-            stop(undefined, `cannot play: ${provider.label} plays in an iframe, and IMA ads need a <video>`);
-          } else {
+          // An iframe (YouTube, TikTok) has no <video> for IMA: no ads, and nothing to report.
+          if (element.tagName !== "VIDEO") stop();
+          else {
             video = element as HTMLVideoElement;
-            requestAds();
+            // Only now: a source in an iframe never loads the SDK.
+            loadImaSdk().then(
+              (sdk) => {
+                if (destroyed || phase === "off") return;
+                ima = sdk;
+                requestAds();
+              },
+              (cause) => {
+                if (!destroyed)
+                  stop(cause, "could not load: the IMA SDK did not load (offline, or blocked); the content plays on");
+              },
+            );
           }
           ctx.ready(element);
           if (ctx.options.autoplay) player.play();
@@ -253,18 +269,6 @@ export function withIma(provider: PlayerProvider, options: ImaOptions): PlayerPr
 
       // Over the content's video, before the ads are requested (IMA wants it in the page).
       box.appendChild(layer);
-
-      loadImaSdk().then(
-        (sdk) => {
-          if (destroyed) return;
-          ima = sdk;
-          requestAds();
-        },
-        (cause) => {
-          if (!destroyed)
-            stop(cause, "could not load: the IMA SDK did not load (offline, or blocked); the content plays on");
-        },
-      );
 
       const player: ProviderPlayer = {
         play() {

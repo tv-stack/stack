@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createPlayer } from "@js-stack/player";
 import type { AdEvent, PlayerProvider } from "@js-stack/player";
 import { mp4 } from "@js-stack/player/mp4";
-import { IMA_SDK_URL, loadImaSdk, withIma } from "@js-stack/player/ima";
+import { IMA_SDK_URL, ima, loadImaSdk } from "@js-stack/player/ima";
 
 type Listener = (event?: unknown) => void;
 type W = Window & { google?: { ima?: unknown } };
@@ -126,19 +126,17 @@ test("a pre-roll plays before the content, with pause during the break and the a
   const calls = content();
   const container = document.createElement("div");
   const setup = vi.fn();
-  const player = createPlayer(container, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [withIma(mp4, { adTagUrl: "https://ads.test/vast.xml", setup })],
-    autoplay: true,
-    muted: true,
-  });
+  const player = createPlayer(container, { autoplay: true, muted: true })
+    .use(mp4())
+    .use(ima({ adTagUrl: "https://ads.test/vast.xml", setup }))
+    .load("https://cdn.test/movie.mp4");
   const ads: string[] = [];
   player.on("ad", (e) => ads.push(e.type));
   const video = await ready(container);
   expect(player.video).toBe(video);
   expect(fake.state.request.adTagUrl).toBe("https://ads.test/vast.xml");
   // autoplay: the ads start, not the content.
-  expect(fake.calls).toEqual(["display VIDEO", "autoplay true", "muted true", "requestAds", "initialize"]);
+  expect(fake.calls).toEqual(["display VIDEO", "initialize", "autoplay true", "muted true", "requestAds"]);
   expect(calls).toEqual([]);
   fake.loaded();
   expect(setup).toHaveBeenCalledOnce();
@@ -177,10 +175,10 @@ test("VMAP: no pre-roll starts the content, a mid-roll pauses it, the post-roll 
   (window as W).google = { ima: fake.ima };
   const calls = content();
   const container = document.createElement("div");
-  const player = createPlayer(container, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [withIma(mp4, { adTagUrl: "https://ads.test/vmap.xml" })],
-  });
+  const player = createPlayer(container)
+    .use(mp4())
+    .use(ima({ adTagUrl: "https://ads.test/vmap.xml" }))
+    .load("https://cdn.test/movie.mp4");
   const ended = vi.fn();
   player.on("ended", ended);
   const video = await ready(container);
@@ -212,10 +210,10 @@ test("an ad tag error plays the content and reports an ad error, not a player er
   (window as W).google = { ima: fake.ima };
   const calls = content();
   const container = document.createElement("div");
-  const player = createPlayer(container, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [withIma(mp4, { adTagUrl: "https://ads.test/empty.xml" })],
-  });
+  const player = createPlayer(container)
+    .use(mp4())
+    .use(ima({ adTagUrl: "https://ads.test/empty.xml" }))
+    .load("https://cdn.test/movie.mp4");
   const ads: AdEvent[] = [];
   const errors = vi.fn();
   player.on("ad", (e) => ads.push(e));
@@ -242,10 +240,10 @@ test("an error of a playing ad ends the break and resumes the content", async ()
   (window as W).google = { ima: fake.ima };
   const calls = content();
   const container = document.createElement("div");
-  const player = createPlayer(container, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [withIma(mp4, { adTagUrl: "https://ads.test/vast.xml" })],
-  });
+  const player = createPlayer(container)
+    .use(mp4())
+    .use(ima({ adTagUrl: "https://ads.test/vast.xml" }))
+    .load("https://cdn.test/movie.mp4");
   const ads: string[] = [];
   player.on("ad", (e) => ads.push(e.type));
   await ready(container);
@@ -264,10 +262,10 @@ test("VMAP: a pre-roll that fails before its break starts the content", async ()
   (window as W).google = { ima: fake.ima };
   const calls = content();
   const container = document.createElement("div");
-  const player = createPlayer(container, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [withIma(mp4, { adTagUrl: "https://ads.test/vmap.xml" })],
-  });
+  const player = createPlayer(container)
+    .use(mp4())
+    .use(ima({ adTagUrl: "https://ads.test/vmap.xml" }))
+    .load("https://cdn.test/movie.mp4");
   const ads: string[] = [];
   player.on("ad", (e) => ads.push(e.type));
   await ready(container);
@@ -289,11 +287,10 @@ test("the SDK failing to load, or ads not ready in time, never block the content
   });
   const calls = content();
   const container = document.createElement("div");
-  const player = createPlayer(container, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [withIma(mp4, { adTagUrl: "https://ads.test/vast.xml" })],
-    autoplay: true,
-  });
+  const player = createPlayer(container, { autoplay: true })
+    .use(mp4())
+    .use(ima({ adTagUrl: "https://ads.test/vast.xml" }))
+    .load("https://cdn.test/movie.mp4");
   const ads: AdEvent[] = [];
   player.on("ad", (e) => ads.push(e));
   await ready(container);
@@ -310,10 +307,10 @@ test("the SDK failing to load, or ads not ready in time, never block the content
   (window as W).google = { ima: fake.ima };
   const later = content();
   const box = document.createElement("div");
-  const slow = createPlayer(box, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [withIma(mp4, { adTagUrl: "https://ads.test/slow.xml", timeout: 20 })],
-  });
+  const slow = createPlayer(box)
+    .use(mp4())
+    .use(ima({ adTagUrl: "https://ads.test/slow.xml", timeout: 20 }))
+    .load("https://cdn.test/movie.mp4");
   const slowAds: string[] = [];
   slow.on("ad", (e) => slowAds.push(e.type));
   await ready(box);
@@ -327,8 +324,9 @@ test("the SDK failing to load, or ads not ready in time, never block the content
   slow.destroy();
 });
 
-test("a provider in an iframe gets the content without ads", async () => {
-  (window as W).google = { ima: fakeIma().ima };
+test("a provider in an iframe gets the content without ads, and the SDK is not loaded", async () => {
+  delete (window as W).google;
+  const append = vi.spyOn(document.head, "appendChild");
   let ctx: Parameters<PlayerProvider["mount"]>[0];
   const play = vi.fn();
   const framed: PlayerProvider = {
@@ -341,15 +339,17 @@ test("a provider in an iframe gets the content without ads", async () => {
       return { play, pause() {}, seek() {}, mute() {}, unmute() {}, setVolume() {}, destroy() {} };
     },
   };
-  const player = createPlayer(document.createElement("div"), {
-    source: "x",
-    providers: [withIma(framed, { adTagUrl: "https://ads.test/vast.xml" })],
-  });
+  const player = createPlayer(document.createElement("div"))
+    .use(framed)
+    .use(ima({ adTagUrl: "https://ads.test/vast.xml" }))
+    .load("x");
   const ads: AdEvent[] = [];
   player.on("ad", (e) => ads.push(e));
   ctx!.ready(document.createElement("iframe"));
   player.play();
+  await new Promise((r) => setTimeout(r, 0));
   expect(play).toHaveBeenCalledOnce();
-  expect(ads[0].error!.message).toMatch(/IMA ads need a <video>/);
+  expect(ads).toEqual([]);
+  expect(append).not.toHaveBeenCalled();
   player.destroy();
 });

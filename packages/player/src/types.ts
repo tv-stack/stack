@@ -5,7 +5,7 @@ import type { PlayerError } from "./errors";
  * For the stream providers (`mp4`, `hls`, `shaka`) the id is the stream's URL.
  */
 export interface VideoSource {
-  /** The provider's name (`"youtube"`, `"tiktok"`): one of the providers passed to `createPlayer`. */
+  /** The provider's name (`"youtube"`, `"hls"`, ...): one of the plugins added with `player.use`. */
   provider: string;
   /** The video's id on that provider (a YouTube key, a TikTok post id), or the URL of a stream. */
   id: string;
@@ -39,7 +39,7 @@ export interface PlayerEvents {
   timeupdate: PlayerTime;
   /** The provider reported an error, or its script failed to load. */
   error: PlayerError;
-  /** Something happened in an ad (only with `withIma` from `@js-stack/player/ima`). */
+  /** Something happened in an ad (only with the `ima()` plugin from `@js-stack/player/ima`). */
   ad: AdEvent;
 }
 
@@ -76,10 +76,6 @@ export interface PlayerCapabilities {
 
 /** Options of `createPlayer`. */
 export interface PlayerOptions {
-  /** The video: `{ provider, id }`, or a URL of the video that one of `providers` can read. */
-  source: VideoSource | string;
-  /** The providers this player may use, e.g. `[youtube]`. Only the ones passed in are bundled. */
-  providers: PlayerProvider[];
   /** Start playing as soon as the player is ready. Browsers may block it unless `muted` is on. Default false. */
   autoplay?: boolean;
   /** Start muted. Default false. */
@@ -112,7 +108,7 @@ export interface ProviderContext {
   /** The video id. */
   id: string;
   /** The options, with defaults filled in. */
-  options: Required<Omit<PlayerOptions, "source" | "providers" | "params">> & {
+  options: Required<Omit<PlayerOptions, "params">> & {
     params: Record<string, string | number>;
   };
   /** Report that the player is ready, with its iframe or `<video>` (for focus handling). */
@@ -125,7 +121,7 @@ export interface ProviderContext {
   muted(muted: boolean): void;
   /** Report an error. */
   error(error: PlayerError): void;
-  /** Report an ad event (ads wrappers such as `withIma`). */
+  /** Report an ad event (ads plugins such as `ima()`). */
   ad(event: AdEvent): void;
 }
 
@@ -143,16 +139,15 @@ export interface ProviderPlayer {
   unmute(): void;
   /** Set the volume, 0 to 1. Called only when the provider's capabilities say `volume`. */
   setVolume(volume: number): void;
-  /** Skip the current ad, when it is skippable. Only ads wrappers (`withIma`) have it. */
+  /** Skip the current ad, when it is skippable. Only ads plugins (`ima()`) have it. */
   skipAd?(): void;
   /** Remove the embed, its timers and its listeners. */
   destroy(): void;
 }
 
 /**
- * A video provider: `youtube` (`@js-stack/player/youtube`), `tiktok` (`./tiktok`), `mp4` (`./mp4`),
- * `hls` (`./hls`), `shaka` (`./shaka`), one wrapped in `withIma` (`./ima`), or your own object of
- * this shape.
+ * A provider plugin: it plays one kind of source. `youtube()` (`@js-stack/player/youtube`),
+ * `tiktok()`, `mp4()`, `hls()`, `shaka()`, or your own object of this shape.
  */
 export interface PlayerProvider {
   /** The name sources use (`"youtube"`). */
@@ -167,12 +162,41 @@ export interface PlayerProvider {
   mount(context: ProviderContext): ProviderPlayer;
 }
 
-/** A player made by `createPlayer`. Commands sent before `ready` are kept and run once it is ready. */
+/**
+ * A plugin that wraps the provider of every source the player loads: ads (`ima()` from
+ * `@js-stack/player/ima`), or your own.
+ */
+export interface PlayerWrapper {
+  /** The plugin's name (`"ima"`). */
+  name: string;
+  /** The provider to mount in place of `provider`. */
+  wrap(provider: PlayerProvider): PlayerProvider;
+}
+
+/** What `player.use` takes: a provider (it has `mount`) or a wrapper (it has `wrap`). */
+export type PlayerPlugin = PlayerProvider | PlayerWrapper;
+
+/**
+ * A player made by `createPlayer`. Commands sent before a loaded source is `ready` are kept and run
+ * once it is ready.
+ */
 export interface Player {
-  /** The source the player plays, as `{ provider, id }`. */
-  readonly source: VideoSource;
-  /** What the provider's embed player supports. */
-  readonly capabilities: PlayerCapabilities;
+  /**
+   * Add a plugin; returns the player, to chain. A plugin of the same name replaces the one in use.
+   * It counts from the next `load`.
+   */
+  use(plugin: PlayerPlugin): Player;
+  /**
+   * Play this source: `{ provider, id }`, or a URL that a provider in use reads (the first one
+   * added that reads it). A source already loaded is removed first, so `load` also changes the
+   * video. Returns the player. Throws a `PlayerError` with code `source` when no provider in use
+   * fits.
+   */
+  load(source: VideoSource | string): Player;
+  /** The source loaded, as `{ provider, id }`; undefined before `load`. */
+  readonly source: VideoSource | undefined;
+  /** What the loaded source's provider supports; undefined before `load`. */
+  readonly capabilities: PlayerCapabilities | undefined;
   /** What the player is doing now. */
   readonly state: PlayerState;
   /** The last known position in seconds (updated on `timeupdate` and on `seek`). */

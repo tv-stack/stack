@@ -1,7 +1,7 @@
-// @js-stack/player/hls: HLS streams with the browser's own HLS where it has one, else hls.js,
-// loaded from a CDN (or your URL) by a script tag at the first player that needs it.
+// @js-stack/player/hls: HLS streams with hls.js, loaded from a CDN (or your URL) by a script tag
+// at the first player that needs it; the browser's own HLS where it has no MediaSource (iOS).
 //   import { hls } from "@js-stack/player/hls";
-//   createPlayer(element, { source: "https://example.com/live.m3u8", providers: [hls] });
+//   createPlayer(element).use(hls()).load("https://example.com/live.m3u8");
 import { loadScript } from "./script";
 import type { PlayerProvider } from "./types";
 import { urlWith, videoProvider } from "./video";
@@ -34,16 +34,10 @@ export interface HlsLibrary {
   ErrorTypes: { NETWORK_ERROR: string; MEDIA_ERROR: string; KEY_SYSTEM_ERROR: string };
 }
 
-/** Options of `createHls`. */
+/** Options of `hls()`. */
 export interface HlsOptions {
   /** hls.js config (`maxBufferLength`, `xhrSetup`, `drmSystems`, ...), passed to `new Hls(config)`. */
   config?: object;
-  /**
-   * Play with the browser's own HLS when `canPlayType("application/vnd.apple.mpegurl")` says it can
-   * (Safari, many TV engines), without loading hls.js. Default true. False always uses hls.js when
-   * the browser has Media Source Extensions.
-   */
-  native?: boolean;
   /**
    * Where to load hls.js from: a copy in your app (a packaged TV app with no CDN), or another CDN.
    * Default `HLS_JS_URL`. A `window.Hls` already on the page is used instead.
@@ -61,13 +55,15 @@ export function loadHlsJs(url: string = HLS_JS_URL): Promise<HlsLibrary> {
 }
 
 /**
- * An HLS provider with these options. Reads http(s) `.m3u8` URLs. Without native HLS (or with
- * `native: false`) it loads hls.js by a script tag at the first player (once for every player); a
- * browser with neither gets an `error` with code `load`.
+ * The HLS plugin, with these options. Reads http(s) `.m3u8` URLs and plays them with hls.js, loaded
+ * by a script tag at the first player (once for every player). A browser without MediaSource (iOS
+ * Safari before ManagedMediaSource) plays with its own HLS and loads nothing; a browser with
+ * neither gets an `error` with code `load`.
  */
-export function createHls(options: HlsOptions = {}): PlayerProvider {
+export function hls(options: HlsOptions = {}): PlayerProvider {
   return videoProvider("hls", "HLS", urlWith(/\.m3u8$/i), async (video, ctx, fail) => {
-    if (options.native !== false && video.canPlayType(HLS_TYPE)) {
+    const w = window as Window & { MediaSource?: unknown; ManagedMediaSource?: unknown };
+    if (!w.MediaSource && !w.ManagedMediaSource && video.canPlayType(HLS_TYPE)) {
       video.src = ctx.id;
       return;
     }
@@ -77,14 +73,14 @@ export function createHls(options: HlsOptions = {}): PlayerProvider {
       else fail("load", "cannot play here: the browser has neither Media Source Extensions nor native HLS");
       return;
     }
-    const hls = new Hls(options.config);
+    const instance = new Hls(options.config);
     let recovered = false;
-    hls.on(Hls.Events.ERROR, (_event, data) => {
+    instance.on(Hls.Events.ERROR, (_event, data) => {
       if (!data.fatal) return;
       // One try on a media error (a decode stall), as hls.js advises; then give up.
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
         recovered = true;
-        hls.recoverMediaError();
+        instance.recoverMediaError();
         return;
       }
       const code =
@@ -95,12 +91,9 @@ export function createHls(options: HlsOptions = {}): PlayerProvider {
             : "playback";
       fail(code, `failed in hls.js (${data.details})`, data);
     });
-    if (options.setup) options.setup(hls);
-    hls.loadSource(ctx.id);
-    hls.attachMedia(video);
-    return () => hls.destroy();
+    if (options.setup) options.setup(instance);
+    instance.loadSource(ctx.id);
+    instance.attachMedia(video);
+    return () => instance.destroy();
   });
 }
-
-/** The HLS provider with the default options: see `createHls`. */
-export const hls: PlayerProvider = createHls();

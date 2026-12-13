@@ -5,7 +5,8 @@
 
 A small video player API for any web page, over the **official embed players** of YouTube and
 TikTok and over the browser's own **`<video>`** for your streams (MP4, HLS, DASH, with DRM), with
-**Google IMA ads**: create a player in an element from a URL or `{ provider, id }`, then `play`,
+**Google IMA ads**: create a player in an element, add the plugins it may use with `use`, load a
+URL or `{ provider, id }` with `load`, then `play`,
 `pause`, `seek`, `mute`, `setVolume`, `destroy`, and listen to `ready`, `play`, `pause`, `ended`,
 `timeupdate`, `error` and `ad`. It needs no framework and has no dependencies: hls.js, Shaka Player and the IMA SDK load from a
 CDN at run time.
@@ -13,24 +14,27 @@ CDN at run time.
 - **Official players only for video sites**: the YouTube IFrame Player API and TikTok's embed
   player (`tiktok.com/player/v1/<id>`) with its postMessage API. Their videos play inside the
   platform's own iframe, under its terms: no stream extraction, no download.
-- **Your own streams** play in a `<video>`: progressive files (`./mp4`), HLS with hls.js or the
-  browser's native HLS (`./hls`), DASH and HLS with Shaka Player, DRM included (`./shaka`).
-- **Ads**: `withIma` (`./ima`) puts VAST/VMAP ads from the Google IMA SDK (loaded from Google at
-  run time) over any `<video>` provider. A failed ad never stops the content.
-- **Opt-in providers, the player's plugins**: each provider is its own subpath, and you pass the
-  ones you use to `createPlayer` (`withIma` wraps one with ads). An app that plays only YouTube bundles nothing of TikTok, HLS or ads, and so on.
-  A provider's remote script, page or library loads only when a player of it is created.
+- **Your own streams** play in a `<video>`: progressive files (`./mp4`), HLS with hls.js (the
+  browser's native HLS only where there is no Media Source, as on iOS Safari) (`./hls`), DASH and
+  HLS with Shaka Player, DRM included (`./shaka`).
+- **Ads**: the `ima()` plugin (`./ima`) puts VAST/VMAP ads from the Google IMA SDK (loaded from
+  Google at run time) over whichever `<video>` plugin plays the source. A failed ad never stops the
+  content.
+- **Opt-in plugins**: each plugin is its own subpath and a factory call (`youtube()`, `hls({ url })`,
+  `ima({ adTagUrl })`, ...), added with `player.use(plugin)`. An app that plays only YouTube bundles
+  nothing of TikTok, HLS or ads, and so on. A plugin's remote script, page or library loads only
+  when a source of it is loaded.
 - **For TV remotes**: the embed is out of the tab order, its own keyboard shortcuts are off
   (YouTube), and when it takes focus the player gives it back, so the app keeps getting the
   remote's keys. `toggle` and `seekBy` are the OK and left/right keys.
 
 | Import                                | Size (min+gzip, with the core) | Loaded on first use, not bundled with it                             |
 | ------------------------------------- | ------------------------------ | -------------------------------------------------------------------- |
-| `@js-stack/player/youtube`            | about 2.5 KB                   | the IFrame Player API (YouTube's)                                    |
-| `@js-stack/player/tiktok`             | about 2.4 KB                   | TikTok's embed page                                                  |
-| `@js-stack/player/mp4`                | about 2.4 KB                   | nothing                                                              |
-| `@js-stack/player/hls`                | about 2.9 KB                   | hls.js from jsDelivr (about 185 KB gzip; not at all with native HLS) |
-| `@js-stack/player/shaka`              | about 2.8 KB                   | Shaka Player from jsDelivr (about 290 KB gzip; 210 KB DASH-only)     |
+| `@js-stack/player/youtube`            | about 2.8 KB                   | the IFrame Player API (YouTube's)                                    |
+| `@js-stack/player/tiktok`             | about 2.7 KB                   | TikTok's embed page                                                  |
+| `@js-stack/player/mp4`                | about 2.6 KB                   | nothing                                                              |
+| `@js-stack/player/hls`                | about 3.1 KB                   | hls.js from jsDelivr (about 185 KB gzip; not at all with native HLS) |
+| `@js-stack/player/shaka`              | about 3.0 KB                   | Shaka Player from jsDelivr (about 290 KB gzip; 210 KB DASH-only)     |
 | `@js-stack/player/ima` (with a video) | about 1.7 KB more              | the IMA SDK (`imasdk.googleapis.com`, Google's)                      |
 
 `pnpm size` in this repository measures the package's numbers (`plain-player-youtube`,
@@ -39,24 +43,24 @@ CDN at run time.
 
 ### Libraries from a CDN {#libraries}
 
-hls.js and Shaka Player are not npm dependencies. Their provider adds one `<script>` tag when the
-first player that needs it is created (several players at once still add one tag), and uses the
+hls.js and Shaka Player are not npm dependencies. Their plugin adds one `<script>` tag when the
+first source that needs it is loaded (several players at once still add one tag), and uses the
 global it defines (`window.Hls`, `window.shaka`). A global already on the page is used as it is,
 with no tag. A script that fails to load (offline, blocked) gives an `error` with code `load`, and
 the next player tries again.
 
 | Library      | Default URL (pinned version, jsDelivr)                                                       | Override                    |
 | ------------ | -------------------------------------------------------------------------------------------- | --------------------------- |
-| hls.js       | `HLS_JS_URL`: `https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js`                    | `createHls({ url })`        |
-| Shaka Player | `SHAKA_URL`: `https://cdn.jsdelivr.net/npm/shaka-player@5.3.8/dist/shaka-player.compiled.js` | `createShaka({ url })`      |
+| hls.js       | `HLS_JS_URL`: `https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js`                    | `hls({ url })`              |
+| Shaka Player | `SHAKA_URL`: `https://cdn.jsdelivr.net/npm/shaka-player@5.3.8/dist/shaka-player.compiled.js` | `shaka({ url })`            |
 | IMA SDK      | `IMA_SDK_URL`: `https://imasdk.googleapis.com/js/sdkloader/ima3.js`                          | none: Google serves it only |
 
 A packaged TV app (Tizen `.wgt`, webOS `.ipk`) that should not depend on a CDN ships its own copy
-and points the provider at it:
+and points the plugin at it:
 
 ```js
-const hls = createHls({ url: "vendor/hls.min.js" }); // copied from node_modules/hls.js/dist
-const shaka = createShaka({ url: "vendor/shaka-player.dash.js" }); // the DASH-only build
+player.use(hls({ url: "vendor/hls.min.js" })); // copied from node_modules/hls.js/dist
+player.use(shaka({ url: "vendor/shaka-player.dash.js" })); // the DASH-only build
 ```
 
 `loadHlsJs(url?)` and `loadShaka(url?)` load the library ahead of time (on a splash screen, say).
@@ -71,18 +75,29 @@ pnpm add @js-stack/player
 
 ## Usage
 
+Create a player in an element, add the plugins it may use, then load a source. `use` and `load`
+return the player, so they chain:
+
+```js
+import { createPlayer } from "@js-stack/player";
+import { hls } from "@js-stack/player/hls";
+import { ima } from "@js-stack/player/ima";
+
+const player = createPlayer(element, { autoplay: true })
+  .use(hls())
+  .use(ima({ adTagUrl }))
+  .load("https://cdn.example.com/live/master.m3u8");
+```
+
 YouTube (a TMDB trailer's `key` is a YouTube video id):
 
 ```js
 import { createPlayer } from "@js-stack/player";
 import { youtube } from "@js-stack/player/youtube";
 
-const player = createPlayer(document.getElementById("trailer"), {
-  source: { provider: "youtube", id: trailer.key }, // or "https://www.youtube.com/watch?v=..."
-  providers: [youtube],
-  autoplay: true,
-  controls: false,
-});
+const player = createPlayer(document.getElementById("trailer"), { autoplay: true, controls: false })
+  .use(youtube())
+  .load({ provider: "youtube", id: trailer.key }); // or "https://www.youtube.com/watch?v=..."
 player.on("ended", () => closeTrailer());
 player.on("error", (error) => showMessage(error.message));
 ```
@@ -93,27 +108,27 @@ TikTok:
 import { createPlayer } from "@js-stack/player";
 import { tiktok } from "@js-stack/player/tiktok";
 
-const player = createPlayer(element, {
-  source: "https://www.tiktok.com/@scout2015/video/6718335390845095173",
-  providers: [tiktok],
-  autoplay: true,
-  muted: true,
-});
+const player = createPlayer(element, { autoplay: true, muted: true })
+  .use(tiktok())
+  .load("https://www.tiktok.com/@scout2015/video/6718335390845095173");
 player.on("timeupdate", ({ currentTime, duration }) => updateProgress(currentTime / duration));
 ```
 
-Both, with the source chosen at run time:
+Both, with the source chosen at run time, and the next video in the same player:
 
 ```ts
 import { createPlayer, isPlayerError } from "@js-stack/player";
 import { youtube } from "@js-stack/player/youtube";
 import { tiktok } from "@js-stack/player/tiktok";
 
+const player = createPlayer(element).use(youtube()).use(tiktok());
 try {
-  const player = createPlayer(element, { source: url, providers: [youtube, tiktok] });
+  player.load(url);
 } catch (error) {
   if (isPlayerError(error, "source")) showMessage("This link is not a YouTube or TikTok video.");
 }
+// Later: the current video goes, the next one plays in the same element, with the same listeners.
+player.load(nextUrl);
 ```
 
 Your own streams (the URL is the id; `params` are attributes of the `<video>`):
@@ -122,17 +137,15 @@ Your own streams (the URL is the id; `params` are attributes of the `<video>`):
 import { createPlayer } from "@js-stack/player";
 import { mp4 } from "@js-stack/player/mp4";
 import { hls } from "@js-stack/player/hls";
-import { createShaka } from "@js-stack/player/shaka";
+import { shaka } from "@js-stack/player/shaka";
 
-createPlayer(element, {
-  source: "https://cdn.example.com/movie.mp4",
-  providers: [mp4],
-  params: { poster: "/poster.jpg" },
-});
-createPlayer(element, { source: "https://cdn.example.com/live/master.m3u8", providers: [hls] });
+createPlayer(element, { params: { poster: "/poster.jpg" } })
+  .use(mp4())
+  .load("https://cdn.example.com/movie.mp4");
+createPlayer(element).use(hls()).load("https://cdn.example.com/live/master.m3u8");
 
 // DASH with Widevine or PlayReady: Shaka's config goes through as it is.
-const shaka = createShaka({
+const drm = shaka({
   config: {
     drm: {
       servers: {
@@ -148,19 +161,19 @@ const shaka = createShaka({
     });
   },
 });
-createPlayer(element, { source: "https://cdn.example.com/movie.mpd", providers: [shaka] });
+createPlayer(element).use(drm).load("https://cdn.example.com/movie.mpd");
 ```
 
-Ads with the IMA SDK, over any of the three (`mp4`, `hls`, `shaka`):
+Ads with the IMA SDK, over whichever of the three (`mp4`, `hls`, `shaka`) plays the source:
 
 ```js
-import { withIma } from "@js-stack/player/ima";
+import { ima } from "@js-stack/player/ima";
 
-const player = createPlayer(element, {
-  source: "https://cdn.example.com/live/master.m3u8",
-  providers: [withIma(hls, { adTagUrl: "https://pubads.g.doubleclick.net/gampad/ads?..." })],
-  autoplay: true,
-});
+const player = createPlayer(element, { autoplay: true })
+  .use(mp4())
+  .use(hls())
+  .use(ima({ adTagUrl: "https://pubads.g.doubleclick.net/gampad/ads?..." }))
+  .load("https://cdn.example.com/live/master.m3u8");
 player.on("ad", (event) => {
   if (event.type === "break-start") hideControls();
   else if (event.type === "break-end") showControls();
@@ -194,43 +207,61 @@ document.addEventListener("keydown", onKey);
 `seekBy` adds to the last position the player knows, and that position moves at once, so three
 quick presses of right go 30 seconds forward.
 
+## Plugins and sources {#plugins}
+
+- `player.use(plugin)` adds a plugin and returns the player. A plugin is a factory call from its
+  subpath: the video plugins `youtube()`, `tiktok()`, `mp4()`, `hls(options?)` and
+  `shaka(options?)`, and the ads plugin `ima(options)`. A plugin with the same name as one in use
+  replaces it (`use(hls({ url }))` after `use(hls())`).
+- `player.load(source)` plays a source, `{ provider, id }` or a URL, and returns the player. The
+  first video plugin added that reads a URL plays it (add `shaka()` before `hls()` to play HLS with
+  Shaka). The ads plugin applies to whichever video plugin plays it: over a `<video>` it plays ads,
+  over an iframe (YouTube, TikTok) it does nothing and loads nothing.
+- `load` throws a `PlayerError` with code `source` when no plugin in use reads the source; every
+  other failure comes as an `error` event. Calling `load` again replaces the current video: its
+  embed or `<video>` is destroyed, the new one mounts in the same element, and listeners stay.
+- Commands before the first `load` wait for it; commands for a source that is replaced before it
+  is ready are dropped.
+
+**Breaking change** from the first version: `createPlayer(el, { source, providers: [youtube] })` is
+now `createPlayer(el).use(youtube()).load(source)`, `createHls(options)`/`createShaka(options)`
+are `hls(options)`/`shaka(options)`, and `withIma(provider, options)` is `use(ima(options))`.
+
 ## Options
 
-`createPlayer(container, options)` throws a `PlayerError` with code `source` when no provider in
-`providers` fits the source; every other failure comes as an `error` event.
+`createPlayer(container, options?)` takes these options; they apply to every source it loads.
 
-| Option         | Default  | What it does                                                                                                                                                                                                                                                                         |
-| -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `source`       | required | `{ provider, id }`, or a URL that one of `providers` reads.                                                                                                                                                                                                                          |
-| `providers`    | required | The providers this player may use: `[youtube]`, `[tiktok]`, `[hls]`, `[withIma(mp4, ...)]`, ... The first one that reads a URL plays it.                                                                                                                                             |
-| `autoplay`     | `false`  | Play once ready. Browsers may block autoplay with sound; `muted: true` lets it through.                                                                                                                                                                                              |
-| `muted`        | `false`  | Start muted.                                                                                                                                                                                                                                                                         |
-| `controls`     | `true`   | Show the provider's own controls. A TV app usually turns them off and maps keys.                                                                                                                                                                                                     |
-| `loop`         | `false`  | Play again at the end.                                                                                                                                                                                                                                                               |
-| `start`        | `0`      | Start position in seconds (YouTube: whole seconds; TikTok: a seek once ready).                                                                                                                                                                                                       |
-| `readyTimeout` | `15000`  | Milliseconds to wait for `ready`; then an `error` with code `timeout` (a late `ready` still works). `0` turns it off.                                                                                                                                                                |
-| `returnFocus`  | `true`   | When the embed's iframe takes focus, give it back to the element that had it.                                                                                                                                                                                                        |
-| `params`       | `{}`     | Extra embed parameters: YouTube `playerVars` (`cc_load_policy`, `hl`, ...) or TikTok query parameters (`music_info`, `description`, `progress_bar`, ...). They win over the options. For `mp4`, `hls` and `shaka`: attributes of the `<video>` (`poster`, `crossorigin`, `preload`). |
+| Option         | Default | What it does                                                                                                                                                                                                                                                                         |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `autoplay`     | `false` | Play once ready. Browsers may block autoplay with sound; `muted: true` lets it through.                                                                                                                                                                                              |
+| `muted`        | `false` | Start muted.                                                                                                                                                                                                                                                                         |
+| `controls`     | `true`  | Show the provider's own controls. A TV app usually turns them off and maps keys.                                                                                                                                                                                                     |
+| `loop`         | `false` | Play again at the end.                                                                                                                                                                                                                                                               |
+| `start`        | `0`     | Start position in seconds (YouTube: whole seconds; TikTok: a seek once ready).                                                                                                                                                                                                       |
+| `readyTimeout` | `15000` | Milliseconds to wait for `ready`; then an `error` with code `timeout` (a late `ready` still works). `0` turns it off.                                                                                                                                                                |
+| `returnFocus`  | `true`  | When the embed's iframe takes focus, give it back to the element that had it.                                                                                                                                                                                                        |
+| `params`       | `{}`    | Extra embed parameters: YouTube `playerVars` (`cc_load_policy`, `hl`, ...) or TikTok query parameters (`music_info`, `description`, `progress_bar`, ...). They win over the options. For `mp4`, `hls` and `shaka`: attributes of the `<video>` (`poster`, `crossorigin`, `preload`). |
 
 ## The player
 
-| Member                    | What it is                                                           |
-| ------------------------- | -------------------------------------------------------------------- |
-| `play()`, `pause()`       | Play, pause.                                                         |
-| `toggle()`                | Pause when playing or buffering, else play.                          |
-| `seek(seconds)`           | Go to a position, clamped to 0 and the duration when known.          |
-| `seekBy(delta)`           | Move from the current position.                                      |
-| `mute()`, `unmute()`      | Mute, unmute.                                                        |
-| `setVolume(volume)`       | 0 to 1. Does nothing when `capabilities.volume` is false (TikTok).   |
-| `skipAd()`                | Skip the current ad when it is skippable (with `withIma`).           |
-| `on(type, listener)`      | Listen to an event; returns a function that stops listening.         |
-| `destroy()`               | Remove the iframe, listeners and timers.                             |
-| `state`                   | `loading`, `unstarted`, `playing`, `paused`, `buffering` or `ended`. |
-| `currentTime`, `duration` | Seconds; `duration` is 0 while unknown.                              |
-| `muted`                   | Whether it is muted.                                                 |
-| `capabilities`            | What the provider supports (below).                                  |
-| `source`, `iframe`        | `{ provider, id }`, and the provider's iframe once ready.            |
-| `video`                   | The `<video>` once ready (`mp4`, `hls`, `shaka`).                    |
+| Member                        | What it is                                                           |
+| ----------------------------- | -------------------------------------------------------------------- |
+| `play()`, `pause()`           | Play, pause.                                                         |
+| `toggle()`                    | Pause when playing or buffering, else play.                          |
+| `seek(seconds)`               | Go to a position, clamped to 0 and the duration when known.          |
+| `seekBy(delta)`               | Move from the current position.                                      |
+| `mute()`, `unmute()`          | Mute, unmute.                                                        |
+| `setVolume(volume)`           | 0 to 1. Does nothing when `capabilities.volume` is false (TikTok).   |
+| `skipAd()`                    | Skip the current ad when it is skippable (with `ima()`).             |
+| `use(plugin)`, `load(source)` | Add a plugin; play a source (above). Both return the player.         |
+| `on(type, listener)`          | Listen to an event; returns a function that stops listening.         |
+| `destroy()`                   | Remove the iframe, listeners and timers.                             |
+| `state`                       | `loading`, `unstarted`, `playing`, `paused`, `buffering` or `ended`. |
+| `currentTime`, `duration`     | Seconds; `duration` is 0 while unknown.                              |
+| `muted`                       | Whether it is muted.                                                 |
+| `capabilities`                | What the loaded source's plugin supports (below); none before load.  |
+| `source`, `iframe`            | `{ provider, id }` once loaded, and the plugin's iframe once ready.  |
+| `video`                       | The `<video>` once ready (`mp4`, `hls`, `shaka`).                    |
 
 Commands called before `ready` are kept and run in order once the player is ready.
 
@@ -259,24 +290,25 @@ The stream providers play in a `<video>` and support everything the element does
 seek, mute, `setVolume`, `timeupdate` (the element's event), `ended`, `start`, `loop`,
 `controls` (the browser's own).
 
-| Feature   | MP4 (`./mp4`)                                                  | HLS (`./hls`)                                                                                                           | Shaka (`./shaka`)                                                                |
-| --------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Plays     | progressive files the browser plays                            | HLS: native when `canPlayType("application/vnd.apple.mpegurl")` says so (Safari, many TVs), else hls.js                 | DASH and HLS (Shaka Player)                                                      |
-| Loads     | nothing                                                        | hls.js by a `<script>` (`HLS_JS_URL` or `url`) at the first player that needs it                                        | Shaka by a `<script>` (`SHAKA_URL` or `url`) at the first player, polyfills once |
-| URLs read | `.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`                        | `.m3u8`                                                                                                                 | `.mpd`, `.m3u8` (pass it before `hls` to play HLS with Shaka)                    |
-| Options   | none                                                           | `createHls({ config, native, url, setup })`: hls.js config, `native: false` to always use hls.js, its URL, the instance | `createShaka({ config, url, setup })`: Shaka's config (DRM), its URL, the player |
-| DRM       | no                                                             | with hls.js: its `drmSystems` / `emeEnabled` config; native: the platform's                                             | Widevine, PlayReady, FairPlay, ClearKey: `config.drm`                            |
-| errors    | media errors: `load` (network, not found), `playback` (decode) | fatal hls.js errors: `load` (network), `drm` (key system), `playback` (media, after one recovery)                       | critical Shaka errors: `load` (network), `drm`, `playback`                       |
-| live      | -                                                              | yes (`duration` is 0 while infinite)                                                                                    | yes (`duration` is 0 while infinite)                                             |
+| Feature   | MP4 (`./mp4`)                                                  | HLS (`./hls`)                                                                                                   | Shaka (`./shaka`)                                                                |
+| --------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Plays     | progressive files the browser plays                            | HLS with hls.js; the browser's own HLS only without `MediaSource` (iOS Safari) or where hls.js is not supported | DASH and HLS (Shaka Player)                                                      |
+| Loads     | nothing                                                        | hls.js by a `<script>` (`HLS_JS_URL` or `url`) at the first source that needs it                                | Shaka by a `<script>` (`SHAKA_URL` or `url`) at the first player, polyfills once |
+| URLs read | `.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`                        | `.m3u8`                                                                                                         | `.mpd`, `.m3u8` (add it before `hls()` to play HLS with Shaka)                   |
+| Options   | none                                                           | `hls({ config, url, setup })`: hls.js config, its URL, the instance                                             | `shaka({ config, url, setup })`: Shaka's config (DRM), its URL, the player       |
+| DRM       | no                                                             | with hls.js: its `drmSystems` / `emeEnabled` config; native: the platform's                                     | Widevine, PlayReady, FairPlay, ClearKey: `config.drm`                            |
+| errors    | media errors: `load` (network, not found), `playback` (decode) | fatal hls.js errors: `load` (network), `drm` (key system), `playback` (media, after one recovery)               | critical Shaka errors: `load` (network), `drm`, `playback`                       |
+| live      | -                                                              | yes (`duration` is 0 while infinite)                                                                            | yes (`duration` is 0 while infinite)                                             |
 
-A provider is an object (`PlayerProvider`: `name`, `label`, `capabilities`, `parse`, `mount`);
-another site with an official embed API can be added the same way, as its own subpath.
+A video plugin is an object (`PlayerProvider`: `name`, `label`, `capabilities`, `parse`, `mount`)
+and an ads plugin one that wraps it (`PlayerWrapper`: `name`, `wrap(provider)`); another site with
+an official embed API can be added the same way, as its own subpath.
 
 ## Ads (IMA) {#ads}
 
-`withIma(provider, options)` from `@js-stack/player/ima` wraps a `<video>` provider (`mp4`, `hls`,
-`shaka`) with the Google IMA SDK for HTML5. The SDK loads from
-`https://imasdk.googleapis.com/js/sdkloader/ima3.js` when the first such player is created; it is
+`player.use(ima(options))` from `@js-stack/player/ima` puts the Google IMA SDK for HTML5 over every
+source a `<video>` plugin (`mp4()`, `hls()`, `shaka()`) plays. The SDK loads from
+`https://imasdk.googleapis.com/js/sdkloader/ima3.js` when the first such source is ready; it is
 never bundled.
 
 | Option        | Default | What it does                                                                                                                                                     |
@@ -298,8 +330,8 @@ How it plays:
 - **Ad errors never block the content**: the SDK not loading (offline, an ad blocker), an empty or
   broken ad tag, an ad that does not play, or no answer within `timeout` give an `ad` event of
   type `error` (a `PlayerError` with code `ad`) and the content plays. They are not `error` events.
-- A provider in an iframe (YouTube, TikTok) cannot have IMA ads: `withIma` reports an ad error and
-  plays the content.
+- A source in an iframe (YouTube, TikTok) cannot have IMA ads: it plays without them, with no ad
+  event, and the SDK is not loaded.
 
 **On TVs**, IMA's own UI is made for a mouse:
 
@@ -322,7 +354,7 @@ How it plays:
 
 | `code`           | When                                                                                                                                  |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `source`         | Thrown by `createPlayer`: no provider in `providers` reads the URL, or the source's provider was not passed.                          |
+| `source`         | Thrown by `load`: no plugin in use reads the URL, or the source's provider was not added with `use`.                                  |
 | `load`           | The YouTube API script did not load, TikTok could not serve the video (2001), or a stream failed to download or is not playable here. |
 | `not-found`      | Wrong id, removed or private (YouTube 2, 100; TikTok 1001).                                                                           |
 | `not-embeddable` | The owner forbids embedding (YouTube 101, 150), or YouTube refused the page (152, 153; see below).                                    |
@@ -352,15 +384,16 @@ Keep the focus on your own element (a close button, the page) and map keys as ab
 ## Tested on
 
 - Unit tests (`pnpm vitest run packages/player`) on happy-dom, with the YouTube API and TikTok's
-  embed replaced by fakes: options, command queueing, events, errors, focus return, destroy.
-- Unit tests of `mp4`, `hls` and `shaka` with hls.js and Shaka replaced by fakes, and of `withIma`
+  embed replaced by fakes: options, `use` and `load` (replacing a plugin, loading again), command
+  queueing, events, errors, focus return, destroy.
+- Unit tests of `mp4`, `hls` and `shaka` with hls.js and Shaka replaced by fakes, and of `ima()`
   with a fake `google.ima`: pre-roll, VMAP mid- and post-roll, skip, ad errors and a slow or
   missing SDK falling back to the content.
 - Desktop Chrome (headless, current version) against the real YouTube and TikTok players: ready,
   autoplay muted, `timeupdate`, seek, unmute, volume (YouTube), pause, focus given back after a
   click into the TikTok iframe, destroy.
 - Desktop Chrome (headless, current version) with public test streams and Google's IMA sample ad
-  tags: MP4, HLS with hls.js and natively, DASH and HLS with Shaka, a VAST pre-roll over MP4, a
+  tags: MP4, HLS with hls.js, DASH and HLS with Shaka, a VAST pre-roll over MP4, a
   skippable pre-roll over HLS (`skippable` fires; `skipAd` is ignored by IMA, see "On TVs"), VMAP
   pre-, mid- and post-rolls over Shaka DASH (`ended` after the post-roll), a broken ad tag and a
   missing MP4 (an `ad` error and a `load` error; the content plays after the ad error).
@@ -384,9 +417,9 @@ Keep the focus on your own element (a close button, the page) and map keys as ab
 - **Autoplay with sound** depends on the browser's policy; TV engines usually allow it, desktop
   browsers block it unless `muted`.
 - **hls.js and Shaka Player are not ours either**: check that the versions you load support
-  your oldest TV (Shaka tests Tizen and webOS; hls.js needs Media Source Extensions). Where the
-  engine plays HLS itself, `hls` uses it and loads nothing.
+  your oldest TV (Shaka tests Tizen and webOS; hls.js needs Media Source Extensions). `hls` uses
+  hls.js wherever there is Media Source, TVs included, and the engine's own HLS only without it.
 - **IMA on TVs is not tested here**; see "On TVs" under Ads.
-- One player per element. To change video, `destroy` and create another.
+- One player per element. To change video, `load` the next source.
 - No framework binding yet: a Solid component can be a later subpath (`./solid`, with `solid-js`
   as an optional peer); the core will not change for it.

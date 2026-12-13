@@ -3,7 +3,7 @@
 import { createPlayer } from "@js-stack/player";
 import { shaka } from "@js-stack/player/shaka";
 
-const player = createPlayer(document.body, { source: "https://example.com/movie.mpd", providers: [shaka] });
+const player = createPlayer(document.body).use(shaka()).load("https://example.com/movie.mpd");
 player.on("error", (error) => void (document.title = error.code));
 addEventListener("keydown", (e) =>
   e.key === "Enter" ? player.toggle() : player.seekBy(e.key === "ArrowLeft" ? -10 : 10),

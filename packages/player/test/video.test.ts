@@ -3,8 +3,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createPlayer, resolveSource } from "@js-stack/player";
 import type { PlayerError } from "@js-stack/player";
 import { mp4 } from "@js-stack/player/mp4";
-import { createHls, hls, HLS_JS_URL } from "@js-stack/player/hls";
-import { createShaka, shaka, SHAKA_URL } from "@js-stack/player/shaka";
+import { hls, HLS_JS_URL } from "@js-stack/player/hls";
+import { shaka, SHAKA_URL } from "@js-stack/player/shaka";
 
 /** A stand-in for hls.js: records its calls and lets the test fire its events. */
 class FakeHls {
@@ -74,6 +74,8 @@ const fakeShaka = {
 
 type W = Window & { Hls?: unknown; shaka?: unknown };
 const w = window as W;
+// The browsers hls.js runs in have MediaSource; happy-dom does not.
+(w as unknown as { MediaSource?: unknown }).MediaSource = function MediaSource() {};
 
 /** Keep script tags out of the document (happy-dom would fetch them); the test loads or fails them. */
 function scripts() {
@@ -91,7 +93,7 @@ test("hls.js and Shaka load once from their CDN URL (or the app's), and a failur
   const errors: PlayerError[] = [];
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
   const players = [1, 2].map(() =>
-    createPlayer(document.createElement("div"), { source: "https://cdn.test/a.m3u8", providers: [hls] }),
+    createPlayer(document.createElement("div")).use(hls()).load("https://cdn.test/a.m3u8"),
   );
   for (const p of players) p.on("error", (e) => errors.push(e));
   await vi.waitFor(() => expect(added.length).toBe(1));
@@ -105,10 +107,8 @@ test("hls.js and Shaka load once from their CDN URL (or the app's), and a failur
   expect(errors[0].message).toMatch(/window\.Hls did not load from https:\/\/cdn\.jsdelivr\.net/);
 
   // Again, from the app's own copy: one tag, and both players start once it defines window.Hls.
-  const own = createHls({ url: "/vendor/hls.min.js" });
-  const again = [1, 2].map(() =>
-    createPlayer(document.createElement("div"), { source: "https://cdn.test/a.m3u8", providers: [own] }),
-  );
+  const own = hls({ url: "/vendor/hls.min.js" });
+  const again = [1, 2].map(() => createPlayer(document.createElement("div")).use(own).load("https://cdn.test/a.m3u8"));
   await vi.waitFor(() => expect(added.length).toBe(2));
   await flush();
   expect(added[1].getAttribute("src")).toBe("/vendor/hls.min.js");
@@ -118,13 +118,13 @@ test("hls.js and Shaka load once from their CDN URL (or the app's), and a failur
   expect(added.length).toBe(2);
 
   // Shaka: the same, and an already loaded global needs no tag at all.
-  const first = createPlayer(document.createElement("div"), { source: "https://cdn.test/a.mpd", providers: [shaka] });
+  const first = createPlayer(document.createElement("div")).use(shaka()).load("https://cdn.test/a.mpd");
   await vi.waitFor(() => expect(added.length).toBe(3));
   expect(added[2].src).toBe(SHAKA_URL);
   w.shaka = fakeShaka;
   added[2].onload!(new Event("load"));
   await vi.waitFor(() => expect(fakeShaka.last).toBeDefined());
-  const later = createPlayer(document.createElement("div"), { source: "https://cdn.test/b.mpd", providers: [shaka] });
+  const later = createPlayer(document.createElement("div")).use(shaka()).load("https://cdn.test/b.mpd");
   await flush();
   expect(added.length).toBe(3);
   for (const p of [...players, ...again, first, later]) p.destroy();
@@ -135,10 +135,9 @@ test("a script that loads without its global is a load error", async () => {
   delete w.Hls;
   const added = scripts();
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
-  const player = createPlayer(document.createElement("div"), {
-    source: "https://cdn.test/a.m3u8",
-    providers: [createHls({ url: "/wrong.js" })],
-  });
+  const player = createPlayer(document.createElement("div"))
+    .use(hls({ url: "/wrong.js" }))
+    .load("https://cdn.test/a.m3u8");
   const errors: PlayerError[] = [];
   player.on("error", (e) => errors.push(e));
   await vi.waitFor(() => expect(added.length).toBe(1));
@@ -159,7 +158,7 @@ const fire = (video: HTMLVideoElement, type: string) => video.dispatchEvent(new 
 const videoOf = (container: HTMLElement) => container.querySelector("video")!;
 
 test("each stream provider reads its URLs and keeps the URL as the id", () => {
-  const providers = [mp4, hls, shaka];
+  const providers = [mp4(), hls(), shaka()];
   const name = (url: string) => {
     const r = resolveSource(url, providers);
     return `${r.provider.name}:${r.id}`;
@@ -169,24 +168,24 @@ test("each stream provider reads its URLs and keeps the URL as the id", () => {
   expect(name("https://cdn.test/live/master.m3u8")).toBe("hls:https://cdn.test/live/master.m3u8");
   expect(name("https://cdn.test/dash/manifest.mpd#t=1")).toBe("shaka:https://cdn.test/dash/manifest.mpd#t=1");
   // Shaka first plays HLS too.
-  expect(resolveSource("https://cdn.test/a.m3u8", [shaka, hls]).provider.name).toBe("shaka");
-  expect(() => resolveSource("file:///movie.mp4", [mp4])).toThrow(/No provider reads/);
-  expect(() => resolveSource("https://cdn.test/movie.mp4.html", [mp4])).toThrow(/No provider reads/);
+  expect(resolveSource("https://cdn.test/a.m3u8", [shaka(), hls()]).provider.name).toBe("shaka");
+  expect(() => resolveSource("file:///movie.mp4", [mp4()])).toThrow(/No provider reads/);
+  expect(() => resolveSource("https://cdn.test/movie.mp4.html", [mp4()])).toThrow(/No provider reads/);
 });
 
 test("mp4: a <video> with the options, ready on metadata, events and commands", async () => {
   const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
   const container = document.createElement("div");
   const player = createPlayer(container, {
-    source: "https://cdn.test/movie.mp4",
-    providers: [mp4],
     autoplay: true,
     muted: true,
     controls: false,
     loop: true,
     start: 30,
     params: { poster: "https://cdn.test/poster.jpg", crossorigin: "anonymous" },
-  });
+  })
+    .use(mp4())
+    .load("https://cdn.test/movie.mp4");
   const video = videoOf(container);
   const events: string[] = [];
   player.on("ready", () => events.push("ready"));
@@ -232,7 +231,7 @@ test("mp4: media errors and a blocked autoplay become PlayerErrors", async () =>
   const blocked = Object.assign(new Error("blocked"), { name: "NotAllowedError" });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.reject(blocked));
   const container = document.createElement("div");
-  const player = createPlayer(container, { source: "https://cdn.test/movie.mp4", providers: [mp4], autoplay: true });
+  const player = createPlayer(container, { autoplay: true }).use(mp4()).load("https://cdn.test/movie.mp4");
   const errors: PlayerError[] = [];
   player.on("error", (e) => errors.push(e));
   await flush();
@@ -249,14 +248,20 @@ test("mp4: media errors and a blocked autoplay become PlayerErrors", async () =>
   player.destroy();
 });
 
-test("hls: native HLS when the browser has it, without hls.js", async () => {
+test("hls: native HLS only without MediaSource (iOS Safari), without hls.js", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
-  const before = FakeHls.last;
+  const m = w as unknown as { MediaSource?: unknown };
+  const saved = m.MediaSource;
+  delete m.MediaSource;
+  const added = scripts();
+  const before = FakeHls.count;
   const container = document.createElement("div");
-  const player = createPlayer(container, { source: "https://cdn.test/a.m3u8", providers: [hls] });
+  const player = createPlayer(container).use(hls()).load("https://cdn.test/a.m3u8");
   await flush();
+  m.MediaSource = saved;
   expect(videoOf(container).getAttribute("src")).toBe("https://cdn.test/a.m3u8");
-  expect(FakeHls.last).toBe(before);
+  expect(FakeHls.count).toBe(before);
+  expect(added.length).toBe(0);
   player.destroy();
 });
 
@@ -264,10 +269,9 @@ test("hls: hls.js with the config and setup, fatal errors mapped, one media reco
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
   const setup = vi.fn();
   const container = document.createElement("div");
-  const player = createPlayer(container, {
-    source: "https://cdn.test/a.m3u8",
-    providers: [createHls({ native: false, config: { maxBufferLength: 10 }, setup })],
-  });
+  const player = createPlayer(container)
+    .use(hls({ config: { maxBufferLength: 10 }, setup }))
+    .load("https://cdn.test/a.m3u8");
   const errors: PlayerError[] = [];
   player.on("error", (e) => errors.push(e));
   await flush();
@@ -292,7 +296,7 @@ test("hls: hls.js with the config and setup, fatal errors mapped, one media reco
 test("hls: a browser with neither MSE nor native HLS gets a load error", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
   FakeHls.supported = false;
-  const player = createPlayer(document.createElement("div"), { source: "https://cdn.test/a.m3u8", providers: [hls] });
+  const player = createPlayer(document.createElement("div")).use(hls()).load("https://cdn.test/a.m3u8");
   const errors: PlayerError[] = [];
   player.on("error", (e) => errors.push(e));
   await flush();
@@ -306,9 +310,9 @@ test("shaka: polyfills once, attach, configure (DRM), setup, load, errors and de
   fakeShaka.last = undefined;
   const drm = { drm: { servers: { "com.widevine.alpha": "https://license.test/wv" } } };
   const setup = vi.fn();
-  const provider = createShaka({ config: drm, setup });
+  const provider = shaka({ config: drm, setup });
   const container = document.createElement("div");
-  const player = createPlayer(container, { source: "https://cdn.test/a.mpd", providers: [provider] });
+  const player = createPlayer(container).use(provider).load("https://cdn.test/a.mpd");
   const errors: PlayerError[] = [];
   player.on("error", (e) => errors.push(e));
   await vi.waitFor(() => expect(fakeShaka.last?.calls.length).toBe(3));
@@ -326,7 +330,7 @@ test("shaka: polyfills once, attach, configure (DRM), setup, load, errors and de
 
   // A second player: polyfills are not installed again; a failed load is reported.
   fakeShaka.loadError = { code: 4000, category: 4, severity: 2 };
-  const second = createPlayer(document.createElement("div"), { source: "https://cdn.test/b.mpd", providers: [shaka] });
+  const second = createPlayer(document.createElement("div")).use(shaka()).load("https://cdn.test/b.mpd");
   const more: PlayerError[] = [];
   second.on("error", (e) => more.push(e));
   await vi.waitFor(() => expect(more.length).toBe(1));
@@ -338,7 +342,7 @@ test("shaka: polyfills once, attach, configure (DRM), setup, load, errors and de
 
 test("shaka: an unsupported browser gets a load error", async () => {
   fakeShaka.supported = false;
-  const player = createPlayer(document.createElement("div"), { source: "https://cdn.test/a.mpd", providers: [shaka] });
+  const player = createPlayer(document.createElement("div")).use(shaka()).load("https://cdn.test/a.mpd");
   const errors: PlayerError[] = [];
   player.on("error", (e) => errors.push(e));
   await vi.waitFor(() => expect(errors.length).toBe(1));
