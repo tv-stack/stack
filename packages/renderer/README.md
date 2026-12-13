@@ -375,8 +375,8 @@ script to draw upside down, the captures turned back) WebGPU gives 0 differing p
 state, so nothing else differs: text and images sample exactly as with WebGL1.
 
 **Cost.** `pnpm size`, gzipped, on top of the plain renderer: `./webgl2` +2.6 KB, `./webgpu`
-+3.5 KB, `./gpu` (both) +5.4 KB. The seam in the core (the `backend` option, `stats.backend`, the
-`canvas` getter) adds 42 bytes gzipped (60 minified) to an app that imports none of them.
++3.5 KB, `./gpu` (both) +5.5 KB. The seam in the core (the `backend` option, `stats.backend`, the
+`canvas` getter) adds 42 bytes gzipped (53 minified) to an app that imports none of them.
 
 **Measured.** Desktop: headless Chrome 158 on an Apple M2 (WebGPU and WebGL2 available), CPU
 throttled, median of 5 runs, the backends taking turns within each run (`results/backends.md`).
