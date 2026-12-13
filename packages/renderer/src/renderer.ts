@@ -825,7 +825,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       writeLater.add(node);
       return null;
     }
-    const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, ratio);
+    const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, t.baseline, ratio);
     e = texts.add(key, r.w, r.h, frame);
     e.onEvict = () => touchUsers(textUsers, key);
     gl.upload(e.page.texture, e.rect.x, e.rect.y, r.canvas, true, r.w * r.h);
@@ -1805,6 +1805,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
               align: node._textAlign,
             },
             canvasText.measure,
+            canvasText.capHeight,
           ),
   };
 
@@ -1850,6 +1851,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           align: "left",
         },
         canvasText.measure,
+        canvasText.capHeight,
       ),
     destroy() {
       destroyed = true;
