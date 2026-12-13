@@ -11,6 +11,7 @@
 // page runs the key script twice without a reload; the second pass goes to results/tv-<app>-warm.json),
 // --focus (the focus run instead: key-to-frame latency of taps and held keys, on ours, ours with
 // ?repeat and @solidtv; results/tv-<app>-focus.json, then `node scripts/focus.mjs --tv` makes the table),
+// --damage (our page redraws only what changed: the renderer's `damage` option),
 // --profile <name> (the Tizen Studio security profile; default: the active one in
 // ~/tizen-studio-data/profile/profiles.xml), --profiles <profiles.xml> (where the profile is
 // listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
@@ -100,7 +101,7 @@ for (const page of ["index", "tvstack", "solidtv"])
 // The launcher starts "Run both" by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\n`,
 );
 writeFileSync(
   out + "icon.png",

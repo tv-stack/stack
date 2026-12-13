@@ -156,6 +156,8 @@ export interface TextureBackend<T> {
 export interface TextureCacheOptions {
   /** Size of an atlas page. Default 2048. */
   pageSize?: number;
+  /** Height of an atlas page, at most `pageSize` (a taller entry gets its own page). Default `pageSize`. */
+  pageHeight?: number;
   /** Bytes per texel (4 for RGBA, 1 for alpha). Default 4. */
   bytesPerPixel?: number;
   /** Bytes of textures to keep. Past it, entries not drawn lately are evicted, least recently used first. */
@@ -187,6 +189,7 @@ export class TextureCache<T> {
   declare over: boolean;
   declare backend: TextureBackend<T>;
   declare pageSize: number;
+  declare pageHeight: number;
   declare bpp: number;
   declare padding: number;
   declare ownPage: number;
@@ -197,6 +200,7 @@ export class TextureCache<T> {
     (this as { entries: Map<string, Entry<T>> }).entries = new Map();
     this.backend = backend;
     this.pageSize = options.pageSize || 2048;
+    this.pageHeight = options.pageHeight || this.pageSize;
     this.bpp = options.bytesPerPixel || 4;
     this.budget = options.budget === undefined ? Infinity : options.budget;
     this.padding = options.padding === undefined ? 1 : options.padding;
@@ -222,13 +226,13 @@ export class TextureCache<T> {
     if (old) this.evict(old);
     const pw = w + 2 * this.padding;
     const ph = h + 2 * this.padding;
-    let own = w > this.ownPage || h > this.ownPage;
+    let own = w > this.ownPage || h > this.ownPage || ph > this.pageHeight;
     let place = own ? undefined : this.tryPack(pw, ph);
     if (!place && shortLived) own = true;
     const need = own ? w * h * this.bpp : 0;
     // Make room first when a new page (or an own page) would go past the budget.
     if (!place) {
-      const bytes = own ? need : this.pageSize * this.pageSize * this.bpp;
+      const bytes = own ? need : this.pageSize * this.pageHeight * this.bpp;
       while (this.bytes + bytes > this.budget) {
         if (!this.evictOne(frame)) break;
         if (!own) {
@@ -237,7 +241,7 @@ export class TextureCache<T> {
         }
       }
       if (!place) {
-        const page = own ? this.newPage(w, h, false) : this.newPage(this.pageSize, this.pageSize, true);
+        const page = own ? this.newPage(w, h, false) : this.newPage(this.pageSize, this.pageHeight, true);
         const rect = own ? { x: 0, y: 0, w, h } : page.packer!.alloc(pw, ph);
         if (!rect) throw new Error(`An entry of ${w}x${h} does not fit a page of ${this.pageSize}.`);
         place = { page, rect };

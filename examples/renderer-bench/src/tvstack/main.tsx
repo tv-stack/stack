@@ -3,11 +3,13 @@
 // virtual rails); ?preload=<n> preloads the posters of n cards on each side of a virtual rail's
 // made ones (default 8, 0: none); ?stats shows the renderer's overlay; ?damage redraws only what
 // changed; ?repeat handles keys with @tv-stack/focus/repeat (a held arrow waits for the frame of
-// its previous move).
+// its previous move); ?sized loads each poster at the size it is drawn
+// (`createImageUrlDecoder`, as from a resizing CDN).
 import { mounted } from "../bench";
 import { createRenderer } from "@tv-stack/renderer";
 import { createAnimator } from "@tv-stack/renderer/animation";
 import { createStatsOverlay } from "@tv-stack/renderer/stats";
+import { createImageUrlDecoder } from "@tv-stack/renderer/image-url";
 import { render } from "@tv-stack/renderer/solid";
 import { createFocusEngine } from "@tv-stack/focus";
 import { createKeyRepeat } from "@tv-stack/focus/repeat";
@@ -21,6 +23,14 @@ const renderer = createRenderer({
   height: STAGE.height,
   clearColor: COLORS.bg,
   damage: params.has("damage"),
+  // The poster files scripts/images.mjs writes at the sizes the cards draw them (SIZED there).
+  imageDecoder: params.has("sized")
+    ? createImageUrlDecoder((src, w, h) =>
+        /poster-\d+\.png$/.test(src) && /^(240x360|259x389)$/.test(w + "x" + h)
+          ? src.replace(".png", `@${w}x${h}.png`)
+          : src,
+      )
+    : undefined,
 });
 const animator = createAnimator(renderer);
 const focus = createFocusEngine();

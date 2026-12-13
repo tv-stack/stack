@@ -57,7 +57,9 @@
         var tail =
           (report ? "&report=" + encodeURIComponent(report) : "") +
           (window.BENCH_WARM ? "&warm" : "") +
-          (focus ? "&focus" : "");
+          (focus ? "&focus" : "") +
+          // --damage: ours redraws only what changed (the other page ignores it).
+          (window.BENCH_DAMAGE ? "&damage" : "");
         var home =
           "./index.html" +
           (report ? "?report=" + encodeURIComponent(report) : "") +

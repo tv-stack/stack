@@ -26,6 +26,10 @@
       "types": "./dist/stats.d.ts",
       "import": "./dist/stats.js"
     },
+    "./image-url": {
+      "types": "./dist/image-url.d.ts",
+      "import": "./dist/image-url.js"
+    },
     "./solid": {
       "types": "./dist/solid.d.ts",
       "import": "./dist/solid.js"

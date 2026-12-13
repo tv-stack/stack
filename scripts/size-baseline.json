@@ -28,12 +28,12 @@
     "gzip": 126
   },
   "plain-renderer": {
-    "min": 43826,
-    "gzip": 16721
+    "min": 44061,
+    "gzip": 16859
   },
   "animation": {
-    "min": 46101,
-    "gzip": 17684
+    "min": 46339,
+    "gzip": 17821
   },
   "api-auth": {
     "min": 4612,
@@ -43,30 +43,6 @@
     "min": 4367,
     "gzip": 1965
   },
-  "js-crypto": {
-    "min": 25797,
-    "gzip": 10275
-  },
-  "polyfills": {
-    "min": 5231,
-    "gzip": 2335
-  },
-  "renderer-solid": {
-    "min": 54177,
-    "gzip": 20564
-  },
-  "solid": {
-    "min": 4621,
-    "gzip": 2032
-  },
-  "stats": {
-    "min": 44838,
-    "gzip": 17162
-  },
-  "virtual": {
-    "min": 49633,
-    "gzip": 19170
-  },
   "focus-memory": {
     "min": 7970,
     "gzip": 3266
@@ -75,8 +51,36 @@
     "min": 8564,
     "gzip": 3513
   },
+  "image-url": {
+    "min": 44168,
+    "gzip": 16894
+  },
+  "js-crypto": {
+    "min": 25797,
+    "gzip": 10275
+  },
+  "polyfills": {
+    "min": 5231,
+    "gzip": 2335
+  },
   "renderer-solid-nav": {
-    "min": 63257,
-    "gzip": 24238
+    "min": 63543,
+    "gzip": 24335
+  },
+  "renderer-solid": {
+    "min": 54402,
+    "gzip": 20724
+  },
+  "solid": {
+    "min": 4621,
+    "gzip": 2032
+  },
+  "stats": {
+    "min": 45073,
+    "gzip": 17296
+  },
+  "virtual": {
+    "min": 49875,
+    "gzip": 19298
   }
 }

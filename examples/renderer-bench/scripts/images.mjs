@@ -1,7 +1,10 @@
 // Writes the bench's placeholder images to public/img (git-ignored): 120 posters of 360x540 (drawn
 // at 240x360, as a CDN often serves a bigger size than the screen needs) and a 1920x600 hero, as
-// PNG. Each poster differs (hue, shapes), so every card is its own texture. No image library: a
-// tiny PNG encoder on node:zlib.
+// PNG. Each poster differs (hue, shapes), so every card is its own texture. Each poster also comes
+// resized (by area average, as a resizing CDN would) to the sizes the renderer decodes it at,
+// poster-<i>@<w>x<h>.png: the card's 240x360 and the focused card's 259x389 (the page's ?sized
+// asks for them through the renderer's `imageUrl`). No image library: a tiny PNG encoder on
+// node:zlib.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -59,24 +62,53 @@ function hsl(h, s, l) {
   return [f(0), f(8), f(4)];
 }
 
-function poster(i, w, h) {
+/** The sizes the poster files also come in (`imageUrl` in the page's ?sized). */
+export const SIZED = ["240x360", "259x389"];
+
+function posterPixel(i, w, h) {
   const hue = (i * 47) % 360;
   const cx = w * (0.3 + ((i * 13) % 40) / 100);
   const cy = h * (0.35 + ((i * 7) % 30) / 100);
   const rad = w * (0.25 + ((i * 3) % 15) / 100);
-  return png(w, h, (x, y) => {
+  return (x, y) => {
     const t = y / h;
     let [r, g, b] = hsl(hue, 0.55, 0.18 + 0.32 * (1 - t));
     const d = Math.hypot(x - cx, y - cy);
     if (d < rad) [r, g, b] = hsl((hue + 160) % 360, 0.6, 0.45 + 0.2 * (1 - d / rad));
     if ((x + y * 2 + i * 5) % 90 < 6) [r, g, b] = [r + 30, g + 30, b + 30].map((v) => Math.min(255, v));
     return [r, g, b];
+  };
+}
+
+// The w x h image of `pixel` (sw x sh), each pixel the area-weighted average of the source pixels it covers.
+function resized(pixel, sw, sh, w, h) {
+  const src = new Float64Array(sw * sh * 3);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) src.set(pixel(x, y), (y * sw + x) * 3);
+  const kx = sw / w;
+  const ky = sh / h;
+  return png(w, h, (x, y) => {
+    const sum = [0, 0, 0];
+    for (let sy = Math.floor(y * ky); sy < Math.min(sh, Math.ceil((y + 1) * ky)); sy++) {
+      const wy = Math.min(sy + 1, (y + 1) * ky) - Math.max(sy, y * ky);
+      for (let sx = Math.floor(x * kx); sx < Math.min(sw, Math.ceil((x + 1) * kx)); sx++) {
+        const a = wy * (Math.min(sx + 1, (x + 1) * kx) - Math.max(sx, x * kx));
+        for (let c = 0; c < 3; c++) sum[c] += a * src[(sy * sw + sx) * 3 + c];
+      }
+    }
+    return sum.map((v) => Math.round(v / (kx * ky)));
   });
 }
 
-if (!existsSync(out + "hero.png")) {
+if (!existsSync(out + `poster-0@${SIZED[0]}.png`)) {
   mkdirSync(out, { recursive: true });
-  for (let i = 0; i < POSTERS; i++) writeFileSync(out + `poster-${i}.png`, poster(i, 360, 540));
+  for (let i = 0; i < POSTERS; i++) {
+    const pixel = posterPixel(i, 360, 540);
+    writeFileSync(out + `poster-${i}.png`, png(360, 540, pixel));
+    for (const size of SIZED) {
+      const [w, h] = size.split("x").map(Number);
+      writeFileSync(out + `poster-${i}@${size}.png`, resized(pixel, 360, 540, w, h));
+    }
+  }
   writeFileSync(
     out + "hero.png",
     png(1920, 600, (x, y) => {
