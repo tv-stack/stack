@@ -43,9 +43,10 @@ fields), `auth` (`createAuth`, the shared refresh, options, other schemes), `sol
 (`useFetchData`, `useMutateData`, `createApiHooks`, query keys), `runtimes` (runtimes, old TV
 engines, other frameworks), `limits`. It is on the homepage's stack card like the other two.
 
-player (`/player/`): one page, `index` (what it is, install, a YouTube and a TikTok example,
-remote keys, the capability table, old engines and limits), linking to the package README for
-the full reference.
+player (`/player/`): `index` (what it is, install, a YouTube and a TikTok example, remote keys,
+the capability table, old engines and limits), `streams` (mp4, hls, shaka with DRM) and `ads`
+(IMA: options, breaks, ad errors, what IMA does on a TV), linking to the package README for the
+full reference.
 
 ## Change the docs with the code
 
