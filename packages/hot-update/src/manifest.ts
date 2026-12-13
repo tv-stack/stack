@@ -54,7 +54,7 @@ export async function verifyManifest(text: string, options: VerifyOptions): Prom
   let signature: Uint8Array;
   try {
     signature = fromBase64Url(signed.signature);
-  } catch (error) {
+  } catch {
     throw new HotUpdateError("BAD_SIGNATURE", `The signature of mini app "${app}"'s manifest is not base64url.`, app);
   }
   const ok = signature.length === 64 && (await options.crypto.verify(key, signature, utf8(signed.payload)));

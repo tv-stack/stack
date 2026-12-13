@@ -56,8 +56,17 @@ export interface NodeOwner {
   measureText(node: Node): TextLayout | undefined;
 }
 
+/** A node's box after layout, given to `onLayout`: its place in the parent's space and its size. */
+export interface Layout {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** Every property a node takes, for `set()` and the Solid binding. */
 export interface NodeProps {
+  /** Place in the parent's space; in a row or column, added to where the line puts the node. */
   x?: number;
   y?: number;
   /** Width; for a text node, the width lines wrap at (0: no wrapping). */
@@ -86,6 +95,20 @@ export interface NodeProps {
   shadow?: Shadow | null;
   /** Image URL, drawn over the fill. */
   src?: string | null;
+  /**
+   * How the image fills the box: `fill` stretches it (the default), `contain` draws all of it at
+   * its own shape, centered (the fill shows around it), `cover` fills the box with its middle.
+   */
+  fit?: "fill" | "contain" | "cover";
+  /** The image is in and drawn: called once per `src` with the file's own size. */
+  onLoad?: ((node: Node, size: { width: number; height: number }) => void) | null;
+  /** The image did not load or decode: called once per `src`. */
+  onError?: ((node: Node, error: Error) => void) | null;
+  /**
+   * Called after the frame in which the node's place in its parent (layout included) or size
+   * changed, and after its first frame in the tree.
+   */
+  onLayout?: ((node: Node, layout: Layout) => void) | null;
   /** Text: makes the node a text node. */
   text?: string | null;
   fontSize?: number;
@@ -157,6 +180,7 @@ export class Node {
   declare _shadow: Shadow | null;
   declare _shadowColor: number;
   declare _src: string | null;
+  declare _fit: "fill" | "contain" | "cover";
   declare _text: string | null;
   declare _fontSize: number;
   declare _fontFamily: string;
@@ -176,6 +200,12 @@ export class Node {
   declare _grow: number;
   declare _absolute: boolean;
   declare _itemSize: number;
+  /** Where the parent's row or column put the node; its own `x` and `y` are added. */
+  declare _lx: number;
+  declare _ly: number;
+  declare onLoad: NodeProps["onLoad"];
+  declare onError: NodeProps["onError"];
+  declare onLayout: NodeProps["onLayout"];
 
   /**
    * Set by the renderer: the node's translate layer (0: not one), and for a layer, where its
@@ -207,6 +237,8 @@ export class Node {
     this.tag = undefined;
     this._x = 0;
     this._y = 0;
+    this._lx = 0;
+    this._ly = 0;
     this._w = 0;
     this._h = 0;
     this._scale = 1;
@@ -228,6 +260,7 @@ export class Node {
     this._shadow = null;
     this._shadowColor = 0;
     this._src = null;
+    this._fit = "fill";
     this._text = null;
     this._fontSize = 24;
     this._fontFamily = "sans-serif";
@@ -287,6 +320,7 @@ export class Node {
     if (i < 0) this.children.push(child);
     else this.children.splice(i, 0, child);
     child.parent = this;
+    child._lx = child._ly = 0;
     child.flags |= DIRTY_TRANSFORM | DIRTY_ALPHA | DIRTY_VISUAL;
     child.mark(DIRTY_TRANSFORM);
     this.markLayout();
@@ -374,6 +408,14 @@ export class Node {
     this.mark(DIRTY_SIZE | DIRTY_VISUAL | (this._scale !== 1 ? DIRTY_TRANSFORM : 0));
     if (this._layout) this.mark(DIRTY_LAYOUT);
     if (this._text !== null && this._userW) this.mark(DIRTY_TEXT);
+  }
+  /** Sets where a row or column puts the node (its own `x` and `y` are added). */
+  place(x: number, y: number): void {
+    if (x !== this._lx || y !== this._ly) {
+      this._lx = x;
+      this._ly = y;
+      this.mark(DIRTY_TRANSFORM);
+    }
   }
   get scale(): number {
     return this._scale;
@@ -510,6 +552,14 @@ export class Node {
     }
   }
 
+  get fit(): "fill" | "contain" | "cover" {
+    return this._fit;
+  }
+  set fit(v: "fill" | "contain" | "cover") {
+    this._fit = v;
+    this.mark(DIRTY_VISUAL);
+  }
+
   // --- text ---
 
   get text(): string | null {
@@ -603,6 +653,7 @@ export class Node {
   }
   set layout(v: "row" | "column" | null) {
     this._layout = v === "row" ? 1 : v === "column" ? 2 : 0;
+    if (!this._layout) for (const c of this.children) c.place(0, 0);
     this.mark(DIRTY_LAYOUT);
   }
   get gap(): number {
@@ -645,6 +696,7 @@ export class Node {
   }
   set absolute(v: boolean) {
     this._absolute = v;
+    if (v) this.place(0, 0);
     if (this.parent) this.parent.markLayout();
   }
   get itemSize(): number {

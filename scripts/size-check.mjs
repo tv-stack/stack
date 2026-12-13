@@ -1,5 +1,5 @@
 // Bundle-size check for the packages (@js-stack/micro, @tv-stack/hot-update, @js-stack/api,
-// @tv-stack/renderer, @tv-stack/focus). Each app in scripts/size is bundled the way an app would
+// @tv-stack/renderer, @tv-stack/focus, @js-stack/player). Each app in scripts/size is bundled the way an app would
 // be (rolldown, minified, the built packages' dist) and gzipped. The Module Federation runtime and
 // solid-js are left out (external): the federation build plugin puts the runtime in every host
 // anyway, and the check is about what the packages add. @tanstack/* is left out too (an app that
@@ -10,10 +10,15 @@
 //   plain-remote (a mini app's entry) must not contain the host side either. plain-api (the fetch
 //   client alone) must hold nothing of micro or hot-update, and the other plain apps nothing of api.
 //   plain-renderer holds nothing of focus, and plain-focus nothing of the renderer.
+//   plain-player-youtube holds nothing of the TikTok provider, plain-player-tiktok nothing of the
+//   YouTube one; the player apps hold nothing of the other packages, and the other apps nothing of
+//   the player.
 // - Every other app shows what one subpath costs on top of the plain app its first comment names
 //   (`// vs: plain-remote`), or plain-host.
+// - Every app, plain or not, has a budget: its size in scripts/size-baseline.json plus noise. An
+//   opt-in part that grows fails the check like the plain apps do.
 //
-// Run `pnpm build` first. `--write` records the current plain sizes as the baseline.
+// Run `pnpm build` first. `--write` records the current sizes of every app as the baseline.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -70,37 +75,33 @@ for (const file of apps) {
         (name !== "plain-api" && /\/api\/dist\//.test(m)) ||
         (name === "plain-api" && /\/(micro|hot-update)\/dist\//.test(m)) ||
         (name === "plain-renderer" && /\/focus\/dist\//.test(m)) ||
-        (name === "plain-focus" && /\/renderer\/dist\//.test(m)),
+        (name === "plain-focus" && /\/renderer\/dist\//.test(m)) ||
+        (name === "plain-player-youtube" && m.endsWith("/player/dist/tiktok.js")) ||
+        (name === "plain-player-tiktok" && m.endsWith("/player/dist/youtube.js")) ||
+        (name.startsWith("plain-player") !== /\/player\/dist\//.test(m) && /\/packages\/[\w-]+\/dist\//.test(m)),
     );
     if (leaked.length) errors.push(`${name} contains modules it does not import:\n    ${leaked.join("\n    ")}`);
-    const base = baseline[name];
-    const budget = base && Math.max(8, Math.round(base.gzip * NOISE));
-    if (base && !write && r.gzip > base.gzip + budget)
-      errors.push(`${name} grew from ${base.gzip} to ${r.gzip} bytes gzipped (noise is ${budget})`);
-    if (!base && !write) errors.push(`${name} has no baseline: run node scripts/size-check.mjs --write`);
   }
+  const base = baseline[name];
+  const budget = base && Math.max(8, Math.round(base.gzip * NOISE));
+  if (base && !write && r.gzip > base.gzip + budget)
+    errors.push(`${name} grew from ${base.gzip} to ${r.gzip} bytes gzipped (noise is ${budget})`);
+  if (!base && !write) errors.push(`${name} has no baseline: run node scripts/size-check.mjs --write`);
 }
 
 const against = (file) => /\/\/ vs: (plain-[\w-]+)/.exec(readFileSync(dir + file, "utf8"))?.[1] ?? "plain-host";
 const files = Object.fromEntries(apps.map((f) => [f.replace(/\.[jt]sx?$/, ""), f]));
 const rows = Object.entries(results).map(([name, r]) => {
   const base = baseline[name];
-  const vsBase =
-    name.startsWith("plain-") && base
-      ? `${r.gzip - base.gzip >= 0 ? "+" : ""}${r.gzip - base.gzip} vs baseline ${base.gzip}`
-      : "";
+  const vsBase = base ? `${r.gzip - base.gzip >= 0 ? "+" : ""}${r.gzip - base.gzip} vs baseline ${base.gzip}` : "";
   const vs = against(files[name]);
   const cost = !name.startsWith("plain-") && results[vs] ? `+${r.gzip - results[vs].gzip} over ${vs}` : "";
-  return `${name.padEnd(18)} ${String(r.min).padStart(6)} B min ${String(r.gzip).padStart(5)} B gzip   ${vsBase || cost}`;
+  return `${name.padEnd(20)} ${String(r.min).padStart(6)} B min ${String(r.gzip).padStart(5)} B gzip   ${[cost, vsBase].filter(Boolean).join(", ")}`;
 });
 console.log(`Bundle sizes (package code only; solid-js and the federation runtime external):\n  ${rows.join("\n  ")}`);
 
 if (write) {
-  const out = Object.fromEntries(
-    Object.entries(results)
-      .filter(([n]) => n.startsWith("plain-"))
-      .map(([n, r]) => [n, { min: r.min, gzip: r.gzip }]),
-  );
+  const out = Object.fromEntries(Object.entries(results).map(([n, r]) => [n, { min: r.min, gzip: r.gzip }]));
   writeFileSync(baselineFile, JSON.stringify(out, null, 2) + "\n");
   console.log(`Baseline written to ${baselineFile}`);
 }

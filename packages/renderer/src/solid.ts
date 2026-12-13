@@ -84,8 +84,8 @@ export function liveRect(n: Node): { x: number; y: number; w: number; h: number 
   let h = n._h;
   for (let k: Node | null = n; k; k = k.parent) {
     const s = k._scale;
-    x = k._x + k._w * (1 - s) * k._pivotX + x * s;
-    y = k._y + k._h * (1 - s) * k._pivotY + y * s;
+    x = k._x + k._lx + k._w * (1 - s) * k._pivotX + x * s;
+    y = k._y + k._ly + k._h * (1 - s) * k._pivotY + y * s;
     w *= s;
     h *= s;
   }

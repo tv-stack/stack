@@ -69,7 +69,7 @@ export default defineConfig({
     rolldownOptions: {
       input: tizen
         ? { [tizen]: page(tizen) }
-        : { index: page("index"), tvstack: page("tvstack"), solidtv: page("solidtv") },
+        : { index: page("index"), tvstack: page("tvstack"), solidtv: page("solidtv"), grid: page("grid") },
       output: tizen ? { format: "iife", codeSplitting: false } : { codeSplitting: { groups } },
     },
   },

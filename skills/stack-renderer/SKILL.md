@@ -1,6 +1,6 @@
 ---
 name: stack-renderer
-description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, animation, virtual lists, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
+description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
 ---
 
 # Renderer and focus
@@ -83,6 +83,26 @@ on a slow CPU, and by the benchmark.
   touches no node, so it draws no frame. `./virtual`'s `preload`/`preloadItem` preload the made
   items too (a made item in a rail far down asks only once within `preloadMargin`) and cancel
   what leaves the range. Measure it with the second pass (`tizen --warm`).
+- Image fit (`fit`: `fill`, `contain`, `cover`): the decoder gets the fit (`decodeFile` in
+  `images.ts`, shared by the worker and the main thread; the worker gets it, `opaqueFile` and
+  `imageSize` as text, so they use nothing from outside) and reads the file's size from its bytes
+  (`imageSize`: PNG, JPEG, GIF, WebP). `contain` is decoded at its own shape inside the box,
+  `cover` cropped (`createImageBitmap`'s crop) to the box's shape; the key gets `|1`/`|2`.
+  `writeNode` works the same from the texture's shape, so `resizeImages: false` and the `<img>`
+  fallback fit by quad and UVs. A contained image does not hide the fill and takes no border.
+- Events: `onLoad`/`onError` are queued in `writeNode` once per `src` (`DrawState.event`; a failed
+  decode touches its users so they write again and see `Pending.failed`), `onLayout` nodes are
+  queued in `update` when their own flags have `TRANSFORM` or `SIZE`; `sendEvents` calls them after
+  the frame, before `onFrame` listeners (`onLayout` only when the box string changed).
+- Layout places a child with `node.place(x, y)` (`_lx`/`_ly`); the world transform adds the
+  child's own `_x`/`_y`, so an offset in a row or column moves only that child. Anything that
+  computes a position from the tree (`liveRect` in `solid.ts`) adds `_lx`/`_ly`.
+- `./virtual`: lines of `lanes` items; a fixed `itemSize` places by arithmetic, a function or
+  measured items by `starts` (prefix sums, rebuilt when a size changes; binary search for the
+  line at an offset). `place()` syncs the path of an animated scroll (only the landing of a jump),
+  keeps the top line put when sizes before it change, and `settle()` drops what was passed. With
+  `reuse`, nodes that leave go to `pool` and the next items take them; the pool keeps up to
+  `lanes * (2 * margin + 1)` nodes in the content. Measure a change with the grid page (below).
 - Tweens end once what is left moves less than a quarter pixel (`unit` in `animation.ts`).
 - The fragment shaders (`FRAGMENTS` in `gl.ts`, after `HEAD`) are the cost on a TV: on the 2020
   Samsung (Mali) a full-screen layer of a plain texture or color costs well under 2 ms, one with
@@ -95,7 +115,8 @@ on a slow CPU, and by the benchmark.
   drawing slowly. Count drawn frames (the bench's `counters.draws` per `requestAnimationFrame`)
   when comparing on a TV.
 - Transforms are translate plus uniform scale only, so clips stay scissor rectangles. Do not add
-  rotation without a plan for clips.
+  rotation without a plan for clips, culling and batching bounds (a rotated quad's box), the
+  `shiftNode` fast path and the vertex format (a 15th float per vertex, or a packed one).
 - Textures are described on the CPU (image URL and size, text line and font), so a lost context
   is rebuilt from the tree (`webglcontextrestored`).
 
@@ -221,6 +242,19 @@ the page's WebSocket for the DevTools protocol. Sample `__renderer.stats` per
 (with one program swapped or left out) to time the scene's GPU cost: the frame time grows by
 the scene's cost per extra replay. `readPixels` does not wait for the GPU there. Pick a local port nothing else listens on
 (a desktop Chrome with remote debugging often holds 9222/9333).
+
+### The virtual grid (`grid.html`)
+
+`src/grid/main.ts` is a grid of 1000 posters (6 per line) moved by `@tv-stack/focus`, with every
+card made in one layer (`?mode=all`) or with `./virtual` and `reuse` (`?mode=virtual`); `?count=`
+changes the size. `scripts/grid.mjs` runs both in headless Chrome and writes
+`results/grid.{json,md}` (JS heap after GC, nodes, quads drawn, textures, first
+frame, frame gaps and the renderer's work per frame while focus moves down 40 lines and back):
+
+```bash
+pnpm build
+pnpm --filter example-renderer-bench grid -- --throttle 1,4,6 --runs 3
+```
 
 Headless Chrome on a desktop is not a TV: CPU throttling slows JavaScript but not the GPU, and
 the GPU is the machine's own. Report it as such, and get TV numbers before deciding on

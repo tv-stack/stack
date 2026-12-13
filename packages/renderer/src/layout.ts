@@ -2,7 +2,8 @@ import { DIRTY_CHILD, DIRTY_LAYOUT, type Node } from "./node";
 
 /**
  * Lays out the children of a row or column: `gap`, `padding`, `justify`, `align` and the
- * children's `grow`. A size the user did not set (`w` for a row, `h` for a column, and the cross
+ * children's `grow`. Where the line puts a child is its `_lx`/`_ly` (`place`); the child's own
+ * `x`/`y` are added to it, so an offset moves only that child. A size the user did not set (`w` for a row, `h` for a column, and the cross
  * size) is taken from the children. With `itemSize`, child `i` is placed at
  * `padding + i * (itemSize + gap)` without measuring the others (the fast path for long rails).
  */
@@ -35,13 +36,8 @@ export function layoutChildren(n: Node): void {
       if (row) c.setSize(c._w, inner);
       else c.setSize(inner, c._h);
     }
-    if (row) {
-      c.x = main;
-      c.y = at;
-    } else {
-      c.x = at;
-      c.y = main;
-    }
+    if (row) c.place(main, at);
+    else c.place(at, main);
   };
 
   let main: number;

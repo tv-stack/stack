@@ -236,7 +236,7 @@ export function createHotUpdate(options: HotUpdateOptions): HotUpdate {
     let builtinVersion: string;
     try {
       builtinVersion = JSON.parse(JSON.parse(await readBuiltinText()).payload).version;
-    } catch (error) {
+    } catch {
       builtinVersion = "builtin";
     }
     let previous: AppState | undefined;

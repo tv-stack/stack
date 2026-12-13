@@ -1,6 +1,6 @@
 ---
 name: stack-testing
-description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
+description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
 ---
 
 # Testing
@@ -87,6 +87,26 @@ JSON response. Pass the fake as the `fetch` option; nothing touches the network.
 - `node.test.ts`: the root entry and auth on Node's own `fetch` against a `node:http` server on
   a random port, with no fake.
 
+## Unit tests of @js-stack/player
+
+The player needs a DOM: each test file starts with `// @vitest-environment happy-dom` (`happy-dom`
+is a devDependency of `packages/player`). Nothing loads from the network:
+
+- `player.test.ts`: the core with a fake provider (`fakeProvider()` records commands and hands the
+  test its `ProviderContext`, to report ready, states, time and errors): source parsing, the
+  command queue before `ready`, events, `toggle`/`seekBy`, `setVolume` by capability, focus given
+  back after a window `blur` (fake timers), `destroy`.
+- `youtube.test.ts`: `window.YT` is a `FakeYTPlayer` class. The loader test runs first, while
+  `window.YT` is unset, with `document.head.appendChild` mocked so happy-dom never fetches the
+  script (it fails any script load); call the script's `onerror` or `window.onYouTubeIframeAPIReady`
+  yourself.
+- `tiktok.test.ts`: the container stays out of the document (happy-dom would load
+  `tiktok.com`), and `HTMLIFrameElement.prototype.contentWindow` returns a stub with a
+  `postMessage` spy. Messages are `MessageEvent`s on `window` with `origin: TIKTOK_ORIGIN` and
+  `source` the stub.
+
+Behaviour of the real embed players is checked by hand in a browser (see the `stack-player` skill).
+
 ## Unit tests of @tv-stack/focus and @tv-stack/renderer
 
 The focus engine has no DOM: `packages/focus/test/engine.test.ts` builds trees with `add` and
@@ -101,10 +121,18 @@ The renderer's tests run without WebGL: they test what the CPU does, on `Node`s 
 attached (`node.test.ts`: dirty flags, tree, colors, `layoutText` with a fake `measure`),
 `layout.test.ts` (`layoutChildren`/`runLayout`, and how many containers were laid out again),
 `atlas.test.ts` (`ShelfPacker`, `TextureCache` with a fake backend: budget, LRU, the rule that a
-texture drawn in the last 2 frames is never evicted) and `animation.test.ts` (`createAnimator` and
-`createVirtualList` on a fake renderer whose `addTicker` you step by hand). What draws (`gl.ts`,
-`renderer.ts`) is checked in a browser by the benchmark example: run it and look at the page and
-its numbers (see the `stack-renderer` skill).
+texture drawn in the last 2 frames is never evicted), `animation.test.ts` (`createAnimator` and
+`createVirtualList` on a fake renderer whose `addTicker` you step by hand) and `virtual.test.ts`
+(grids, `reuse`, measured and function sizes, and focus moved through a 1000-item grid by a real
+`@tv-stack/focus` engine registered from `mounted`/`destroy`).
+
+`renderer.test.ts` runs the real `createRenderer` on `test/fake-gl.ts`: a canvas whose WebGL
+context is a no-op `Proxy` that keeps the vertex buffer (`quads()` reads each non-empty quad's
+position and texture coordinates), and `fakeImages(files)`, which installs `XMLHttpRequest` (PNG
+headers of the sizes given; `null` or a missing URL is a 404) and `createImageBitmap` (records its
+crop and size). `settle()` flushes frames while the decodes resolve. Use it for what the CPU writes
+for the GPU (image fit and UVs, image events, `onLayout`); how it looks is still checked in a
+browser by the benchmark example (see the `stack-renderer` skill).
 
 ## The example check
 

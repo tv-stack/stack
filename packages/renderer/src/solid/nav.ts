@@ -291,7 +291,8 @@ function navigable(props: ListProps & Partial<GridProps>, kind: "row" | "column"
     if (!cell) return;
     runLayout(content);
     const vertical = kind !== "row";
-    const at = vertical ? cell.y : cell.x;
+    // Where the row or column put it, plus its own offset.
+    const at = vertical ? cell._ly + cell.y : cell._lx + cell.x;
     const size = vertical ? cell.h : cell.w;
     const view_ = vertical ? view.h : view.w;
     const pad = props.padding || 0;

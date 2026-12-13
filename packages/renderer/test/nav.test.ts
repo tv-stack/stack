@@ -113,8 +113,8 @@ describe("Row and Column", () => {
         render: (i) => card(i),
       } as ListProps);
     let app = mount(page, focus);
-    // 450 wide: items 0..4 on screen (5 partly) plus a margin of 2.
-    expect(group.children.length).toBe(8);
+    // 450 wide: items 0..4 on screen (4 partly) plus a margin of 2.
+    expect(group.children.length).toBe(7);
     focus.focus(group);
     await tick();
     for (let i = 0; i < 30; i++) focus.move("right");
