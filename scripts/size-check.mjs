@@ -10,9 +10,11 @@
 //   plain-remote (a mini app's entry) must not contain the host side either. plain-api (the fetch
 //   client alone) must hold nothing of micro or hot-update, and the other plain apps nothing of api.
 //   plain-renderer holds nothing of focus, and plain-focus nothing of the renderer.
-//   plain-player-youtube holds nothing of the TikTok provider, plain-player-tiktok nothing of the
-//   YouTube one; the player apps hold nothing of the other packages, and the other apps nothing of
-//   the player.
+//   Each plain-player-<provider> (youtube, tiktok, mp4, hls, shaka) holds no module of another
+//   provider nor of ads (./ima), only the <video> ones hold the <video> base, and only hls and
+//   shaka the script loader; the player apps
+//   hold nothing of the other packages, and the other apps nothing of the player. hls.js, Shaka
+//   Player and the IMA SDK load from their URLs at run time: they are in no bundle.
 // - Every other app shows what one subpath costs on top of the plain app its first comment names
 //   (`// vs: plain-remote`), or plain-host.
 // - Every app, plain or not, has a budget: its size in scripts/size-baseline.json plus noise. An
@@ -35,6 +37,16 @@ const HOST_SIDE = /\/(micro\/dist\/(host|compat|errors|index)|hot-update\/dist\/
 // Growth of a plain app that still counts as noise: 1% of its baseline, at least 8 bytes.
 const NOISE = 0.01;
 const EXTERNAL = /^(solid-js|@solidjs|@module-federation|@tanstack)(\/|$)/;
+// A module of another player provider (or of ads, the <video> base or the script loader) than `provider`'s own.
+const playerLeak = (provider, m) => {
+  const hit = /\/player\/dist\/(youtube|tiktok|mp4|hls|shaka|ima|video|script)\.js$/.exec(m);
+  return (
+    !!hit &&
+    hit[1] !== provider &&
+    !(hit[1] === "video" && /^(mp4|hls|shaka)$/.test(provider)) &&
+    !(hit[1] === "script" && /^(hls|shaka)$/.test(provider))
+  );
+};
 
 async function measure(file) {
   const bundle = await rolldown({ input: dir + file, external: (id) => EXTERNAL.test(id), logLevel: "silent" });
@@ -76,8 +88,7 @@ for (const file of apps) {
         (name === "plain-api" && /\/(micro|hot-update)\/dist\//.test(m)) ||
         (name === "plain-renderer" && /\/focus\/dist\//.test(m)) ||
         (name === "plain-focus" && /\/renderer\/dist\//.test(m)) ||
-        (name === "plain-player-youtube" && m.endsWith("/player/dist/tiktok.js")) ||
-        (name === "plain-player-tiktok" && m.endsWith("/player/dist/youtube.js")) ||
+        (name.startsWith("plain-player-") && playerLeak(name.slice("plain-player-".length), m)) ||
         (name.startsWith("plain-player") !== /\/player\/dist\//.test(m) && /\/packages\/[\w-]+\/dist\//.test(m)),
     );
     if (leaked.length) errors.push(`${name} contains modules it does not import:\n    ${leaked.join("\n    ")}`);
