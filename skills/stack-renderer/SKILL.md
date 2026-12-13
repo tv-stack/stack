@@ -16,8 +16,10 @@ on a slow CPU, and by the benchmark.
   Something that should redraw must `mark()` a node or call `invalidateDisplay`/`requestFrame`.
 - A frame that ran but changed nothing on the screen is not drawn (`shown`): `writeQuad`,
   `shiftSlot` and `release` call `see()` with the quad's old and new bounds plus its layer's
-  offset; `rebuild` hashes the on-screen slots of the new order; a change of a layer's (rounded)
-  offset counts. On a TV every presented frame costs (below), so keep new changes going through
+  offset; `rebuild` hashes the on-screen slots of the new order; a change of a layer's offset
+  counts. A layer that moved this frame has its exact (fractional) canvas offset; one that holds
+  still (`exact` unchanged) or was just placed is rounded, and `unrounded` keeps one more frame
+  coming to round a layer that stopped between pixels (`roundLayers`). On a TV every presented frame costs (below), so keep new changes going through
   `see()` or setting `shown`.
 - Order: tickers (animations) → uploads of decoded images (within `uploadBudget` ms, at least
   one) → `runLayout` (dirty containers only, deepest first) → `update` (world transforms down the
