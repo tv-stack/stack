@@ -238,8 +238,9 @@ TikTok iframe's window: no network. See the `stack-testing` skill.
   `README.md` lists every package with one line and a link.
 - The docs website is the long form of the READMEs, one page per topic, in English and
   Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/,
-  https://tv-stack.github.io/hot-update/ and https://tv-stack.github.io/api/ (Vietnamese under
-  `/vi/`: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`).
+  https://tv-stack.github.io/hot-update/, https://tv-stack.github.io/api/ and
+  https://tv-stack.github.io/player/ (Vietnamese under `/vi/`: `/vi/micro/`, `/vi/hot-update/`,
+  `/vi/api/`, `/vi/player/`).
   It is **not built in this repository**: its pages are Markdown in the
   `tv-stack/tv-stack.github.io` repository (`docs/en/<name>/` and `docs/vi/<name>/`), built by that
   repository's `node src/build.mjs` and served by its Pages. Each README links to its package's

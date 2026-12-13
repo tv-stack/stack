@@ -5,9 +5,10 @@ Chromium 68 and newer), in one pnpm workspace. Packages that work in any JavaScr
 (browsers, Node, Deno, Bun, workers) are published under the `@js-stack` scope, TV-specific ones
 under `@tv-stack`.
 
-Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/ and
-https://tv-stack.github.io/api/ (English), and https://tv-stack.github.io/vi/micro/,
-https://tv-stack.github.io/vi/hot-update/ and https://tv-stack.github.io/vi/api/ (Vietnamese).
+Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/,
+https://tv-stack.github.io/api/ and https://tv-stack.github.io/player/ (English), and
+https://tv-stack.github.io/vi/micro/, https://tv-stack.github.io/vi/hot-update/,
+https://tv-stack.github.io/vi/api/ and https://tv-stack.github.io/vi/player/ (Vietnamese).
 
 | Package                                                 | What it is                                                                                                                                                                                                                                           |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

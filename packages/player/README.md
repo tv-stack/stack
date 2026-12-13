@@ -1,5 +1,8 @@
 # @js-stack/player
 
+**Docs: https://tv-stack.github.io/player/** (English) and https://tv-stack.github.io/vi/player/
+(Vietnamese).
+
 A small video player API for any web page, over the **official embed players** of YouTube and
 TikTok: create a player in an element from a URL or `{ provider, id }`, then `play`, `pause`,
 `seek`, `mute`, `setVolume`, `destroy`, and listen to `ready`, `play`, `pause`, `ended`,
