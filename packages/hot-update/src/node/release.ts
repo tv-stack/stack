@@ -323,8 +323,7 @@ export function contentSecurityPolicy(cdn: string, html?: string): string {
   const origin = new URL(cdn).origin;
   const hashes: string[] = [];
   const inline = /<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
-  let m: RegExpExecArray | null;
-  while (html && (m = inline.exec(html))) {
+  for (const m of html ? html.matchAll(inline) : []) {
     if (m[1].trim()) hashes.push(`'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
   }
   return [

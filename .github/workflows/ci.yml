@@ -21,6 +21,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      # oxlint: errors fail the job, warnings do not.
+      - run: pnpm lint
       # Every package and the examples (host and mini app).
       - run: pnpm build
       - run: pnpm typecheck

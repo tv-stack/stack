@@ -251,7 +251,7 @@ async function hotUpdateChecks() {
   const p2 = await tv2.newPage();
   await p2.goto("http://localhost:5180/?jscrypto");
   await p2.waitForFunction(
-    () => /^2\.0\.0 is ready/.test((document.querySelector("#update") || {}).textContent),
+    () => (document.querySelector("#update")?.textContent ?? "").startsWith("2.0.0 is ready"),
     null,
     {
       timeout: 30000,
@@ -281,7 +281,7 @@ async function hotUpdateChecks() {
   await p3.goto("http://localhost:5183/");
   await p3.waitForSelector("#solid-slot .hello[data-version='1.0.0']", { timeout: 15000 });
   await p3.waitForFunction(
-    () => /^2\.0\.0 is ready/.test((document.querySelector("#update") || {}).textContent),
+    () => (document.querySelector("#update")?.textContent ?? "").startsWith("2.0.0 is ready"),
     null,
     {
       timeout: 15000,

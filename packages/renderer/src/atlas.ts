@@ -94,7 +94,7 @@ export class ShelfPacker {
         // The rightmost: the shelf shrinks, and so does a hole that now ends at its end.
         s.x = r.x;
         for (let j = 0; j < s.holes.length; j += 2) {
-          if (s.holes[j]! + s.holes[j + 1]! === s.x) {
+          if (s.x === s.holes[j]! + s.holes[j + 1]!) {
             s.x = s.holes[j]!;
             s.holes.splice(j, 2);
             j = -2;
