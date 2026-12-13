@@ -179,6 +179,7 @@ const medians = (list) => {
 };
 
 const results = [];
+const blankRuns = [];
 for (const app of APPS) {
   for (const rate of rates) {
     const list = [];
@@ -200,6 +201,13 @@ for (const app of APPS) {
       med.mismatches = Math.max(...list.map((x) => x.mismatches));
       med.firstMismatch = list.map((x) => x.firstMismatch).find(Boolean) || "";
       if (med.mismatches) console.log(`  focus differs from the script: ${med.firstMismatch}`);
+      // The content area drew nothing after some Up or Down keys (src/mixed/run.ts): the run fails.
+      med.blank = Math.max(...list.map((x) => x.blank));
+      med.firstBlank = list.map((x) => x.firstBlank).find(Boolean) || "";
+      if (med.blank) {
+        blankRuns.push(`${app.name} at ${rate}x`);
+        console.log(`  the content area drew nothing after ${med.blank} keys, first ${med.firstBlank}`);
+      }
     }
     results.push(med);
   }
@@ -274,16 +282,22 @@ for (const [k, p] of Object.entries(profiles)) {
 }
 // Formatted like the repo (aligned tables), so it can be pasted into the README as it is.
 writeFileSync(out + name + ".md", await format(md, { parser: "markdown", printWidth: 120 }));
+if (blankRuns.length) {
+  console.error(
+    `The content area drew nothing after some keys (${blankRuns.join(", ")}): these numbers are not of the whole screen.`,
+  );
+  process.exitCode = 1;
+}
 console.log("\n" + md);
 
 // The mixed scene's tables: latency and upload of the whole run, then each part of the script and
 // the scroll keys by the kind of row they land in, the apps side by side per throttling rate.
 function mixedTables(list) {
   let t =
-    "\n| Renderer | CPU | frame p50 (ms) | key to frame p50 / p95 / max (ms) | uploads (MB) | nodes | first screen images in (ms) | upload ms load / run | decode ms per image | keys not drawn | focus off the script |\n";
-  t += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
+    "\n| Renderer | CPU | frame p50 (ms) | key to frame p50 / p95 / max (ms) | uploads (MB) | nodes | first screen images in (ms) | upload ms load / run | decode ms per image | keys not drawn | focus off the script | content blank |\n";
+  t += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
   for (const r of list)
-    t += `| ${r.renderer} | ${r.throttle}x | ${r.frameP50.toFixed(1)} | ${r.latencyP50.toFixed(1)} / ${r.latencyP95.toFixed(1)} / ${r.latencyMax.toFixed(1)} | ${mb(r.uploadBytes)} | ${r.nodes} | ${Math.round(r.imagesInMs)} | ${r.uploadMsLoad.toFixed(0)} / ${r.uploadMsRun.toFixed(0)} | ${r.decodeMsAvg.toFixed(1)} | ${r.undrawn} | ${r.mismatches} |\n`;
+    t += `| ${r.renderer} | ${r.throttle}x | ${r.frameP50.toFixed(1)} | ${r.latencyP50.toFixed(1)} / ${r.latencyP95.toFixed(1)} / ${r.latencyMax.toFixed(1)} | ${mb(r.uploadBytes)} | ${r.nodes} | ${Math.round(r.imagesInMs)} | ${r.uploadMsLoad.toFixed(0)} / ${r.uploadMsRun.toFixed(0)} | ${r.decodeMsAvg.toFixed(1)} | ${r.undrawn} | ${r.mismatches} | ${r.blank} of ${r.probes} |\n`;
   for (const [key, title] of [
     ["phases", "By part of the script"],
     ["kinds", "Scroll keys (down, then up) by the kind of row they land in"],

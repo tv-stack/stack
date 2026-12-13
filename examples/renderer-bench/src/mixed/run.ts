@@ -3,7 +3,10 @@
 // visited along, the menu, scrolling down, scrolling up), and the scroll keys by the kind of row
 // they land in. It also measures key-to-frame latency: from a key press to the first draw call
 // after it. Both apps call `focusLabel` when an item gets focus; each press is checked against
-// where the script says focus lands, so the two apps are known to make the same moves.
+// where the script says focus lands, so the two apps are known to make the same moves. After each
+// Up or Down, a frame's content area is read back (`contentDrawn`): a page that draws nothing
+// there (its rows culled, say) is counted in `blank`, so the numbers of an empty screen cannot pass
+// for a full one.
 import {
   box,
   counters as c,
@@ -15,6 +18,7 @@ import {
   report,
   round,
   sendKey,
+  setAfterFrame,
   settled,
   sleep,
   type Result,
@@ -95,6 +99,39 @@ export interface MixedResult extends Result {
   /** Presses after which focus was not where the script says, and the first of them. */
   mismatches: number;
   firstMismatch: string;
+  /**
+   * Up and Down presses whose frame was read back (`contentDrawn`), those after which the content
+   * area right of the menu drew nothing, and the first of them.
+   */
+  probes: number;
+  blank: number;
+  firstBlank: string;
+}
+
+/**
+ * Whether the frame just drawn shows something in the content area: one column of pixels through
+ * it (x 600 of 1920, inside the first cards of every row kind) is read back right after the
+ * renderer's frame, before it is shown. An empty area is one color from top to bottom; a drawn one
+ * has rows of cards, images and text across it. The renderer's bound framebuffer is put back.
+ */
+function contentDrawn(gl: WebGLRenderingContext): boolean {
+  const w = gl.drawingBufferWidth;
+  const h = gl.drawingBufferHeight;
+  const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  if (bound) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const px = new Uint8Array(h * 4);
+  gl.readPixels(Math.round((600 * w) / 1920), 0, 1, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  if (bound) gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+  // How many pixels have the most common color (to 4 bits a channel); the rest differ from it.
+  const count = new Map<number, number>();
+  let most = 0;
+  for (let i = 0; i < h; i++) {
+    const k = ((px[i * 4]! >> 4) << 8) | ((px[i * 4 + 1]! >> 4) << 4) | (px[i * 4 + 2]! >> 4);
+    const n = (count.get(k) || 0) + 1;
+    count.set(k, n);
+    if (n > most) most = n;
+  }
+  return h - most > h * 0.05;
 }
 
 /** Runs the mixed scene's script and measures it. */
@@ -148,12 +185,31 @@ export async function runMixed(name: string, pass = 1): Promise<MixedResult> {
   const keyMs: number[] = [];
   let mismatches = 0;
   let firstMismatch = "";
+  // The read-back after Up and Down: armed at the press, taken from the first frame drawn once
+  // the key's wait is nearly over (its scroll done or nearly).
+  let probes = 0;
+  let blank = 0;
+  let firstBlank = "";
+  let probe: { k: number; due: number } | null = null;
+  setAfterFrame((gl) => {
+    if (!probe || performance.now() < probe.due) return;
+    const k = probe.k;
+    probe = null;
+    probes++;
+    if (!contentDrawn(gl)) {
+      blank++;
+      const p = script[k]!;
+      if (!firstBlank) firstBlank = `press ${k} (${p.phase}, ${p.key}, focus ${p.expect})`;
+    }
+  });
   for (let k = 0; k < script.length; k++) {
     const p = script[k]!;
     current = k;
     pressAt.push(performance.now());
     uploadsAt.push(c.uploads);
     waiting = k;
+    probe =
+      p.key === "ArrowUp" || p.key === "ArrowDown" ? { k, due: performance.now() + Math.max(0, p.wait - 40) } : null;
     keyMs.push(sendKey(p.key, "keydown"));
     sendKey(p.key, "keyup");
     await sleep(p.wait);
@@ -163,6 +219,7 @@ export async function runMixed(name: string, pass = 1): Promise<MixedResult> {
     }
   }
   await sleep(800);
+  setAfterFrame(null);
   recording = false;
   uploadsAt.push(c.uploads);
   const uploadMsRun = uploads.ms - uploadMsLoad;
@@ -268,6 +325,9 @@ export async function runMixed(name: string, pass = 1): Promise<MixedResult> {
     decodeMsTotal: round(decode),
     mismatches,
     firstMismatch,
+    probes,
+    blank,
+    firstBlank,
   };
 }
 
@@ -332,7 +392,10 @@ function show(r: MixedResult): void {
     r.phases
       .map((p) => `${p.name}: dropped ${p.dropped}, p95 ${p.frameP95} ms, key ${p.latencyP50}/${p.latencyP95} ms`)
       .join("\n") +
-    (r.mismatches ? `\nfocus differs from the script ${r.mismatches} times: ${r.firstMismatch}` : "");
+    (r.mismatches ? `\nfocus differs from the script ${r.mismatches} times: ${r.firstMismatch}` : "") +
+    (r.blank
+      ? `\nthe content area drew nothing after ${r.blank} of ${r.probes} Up/Down keys, first ${r.firstBlank}`
+      : "");
 }
 
 /** The app calls it once the mixed scene is rendered (instead of `mounted`). */

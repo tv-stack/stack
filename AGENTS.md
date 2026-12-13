@@ -40,7 +40,7 @@ Other folders:
   the same OTT home screen (hero, nav, 6 rails of 20 cards), or with `?scene=mixed&rows=<n>` the
   mixed scene (`src/mixed/`: a side menu and rows of banners, posters, wide cards, featured posters,
   vertical lists and grids; `src/tvstack/Mixed.tsx`, `src/solidtv/Mixed.tsx`; its key script checks
-  that both apps land focus alike; rows made only around the screen, `?vvirtual=0` makes every row;
+  that both apps land focus alike and that the content area draws after each Up and Down; rows made only around the screen, `?vvirtual=0` makes every row;
   docs in `examples/renderer-bench/README.md`). `?images=real` (TMDB CDN JPEGs) or
   `?images=real-local` (the same from `public/tmdb/`, git-ignored) on both pages and scenes
   (`src/images.ts`); `scripts/tmdb.mjs collect` writes the committed path list

@@ -69,7 +69,11 @@ nearest to the last focus; a column entered along it, its near end), so every ke
 focus lands. `@solidtv/solid` enters a `Row` or `Column` at its `selected` child: its app sets
 `selected` as `@tv-stack/focus` would pick before Up, Down or Left moves into a row it has not
 been in. The run checks each key's landing against the script (`mismatches`): both apps make the
-same moves.
+same moves. It also checks that they draw them: after each Up and Down, right after a frame the
+renderer drew, one column of pixels through the content area (x 600) is read back with
+`readPixels`; if it is one color from top to bottom, the content area drew nothing and the key
+counts in `blank`. `bench` prints those runs and exits with 1, `tizen` marks them in its lines.
+The read-back costs one small `readPixels` per Up or Down on both pages.
 
 **What it measures** (`MixedResult` in `src/mixed/run.ts`): the home scene's numbers for the whole
 run, plus key-to-frame latency (from a key press to the first draw call after it; p50, p95, max),
@@ -108,20 +112,32 @@ app, both renderers in each launch, in turn first. Desktop: headless Chrome 158 
 ANGLE Metal, median of 3 runs. 30 rows, rows made around the screen unless the table says
 otherwise; generated images unless it says otherwise; 0 keys off the script in every run.
 
+### What changed in solidtv's numbers
+
+The first results of this scene measured a solidtv page that drew nothing but its menu once it had
+scrolled past the first screen. Its page view had no height, so `@solidtv/solid` gave it its
+parent's 1080 px, and `@solidtv/renderer` culls a view that leaves the screen (plus a 100 px margin)
+with every node under it: after about three Down keys the content area was empty. The page view now
+has the height of all its rows (`pageHeight`), and the run reads the content area back after every
+Up and Down (`blank`, 0 in every run below). Drawing the whole screen, solidtv's numbers on the TV
+went from 10 to 43 draw calls a frame, from 46.8 to 128.1 MB of textures, from 54 to 221 MB
+uploaded, from 0.6 to 1.3 ms of rAF work, and from a frame p95 of 29.3 to 26.3 ms (204 to 223
+dropped frames). Our page was not affected: its numbers are the same within the noise of a run.
+
 ### TV
 
 | Run               | Renderer | fps  | dropped | frame p50 / p95 (ms) | draw calls | textures (MB) | uploads (MB) | first frame (ms) | key to frame p50 / p95 (ms) | rAF work avg / p95 (ms) | nodes |
 | ----------------- | -------- | ---- | ------- | -------------------- | ---------- | ------------- | ------------ | ---------------- | --------------------------- | ----------------------- | ----- |
-| cold              | ours     | 55.8 | 154     | 17.6 / 24.0          | 18         | 97.1          | 180.0        | 454              | 12.5 / 28.8                 | 1.7 / 5.8               | 274   |
-| cold              | solidtv  | 55.6 | 204     | 18.4 / 29.3          | 10         | 46.8          | 54.2         | 739              | 11.7 / 24.7                 | 0.6 / 1.7               | 418   |
-| warm              | ours     | 55.6 | 106     | 18.0 / 23.0          | 19         | 97.1          | 147.4        | 454              | 11.9 / 20.3                 | 1.3 / 3.1               | 274   |
-| warm              | solidtv  | 55.6 | 177     | 18.5 / 25.4          | 10         | 46.8          | 22.0         | 739              | 10.9 / 18.6                 | 0.4 / 1.3               | 418   |
-| every row made    | ours     | 55.6 | 130     | 17.8 / 23.7          | 18         | 101.8         | 65.5         | 848              | 13.0 / 20.1                 | 3.3 / 8.1               | 1790  |
-| every row made    | solidtv  | 55.8 | 163     | 18.3 / 25.8          | 10         | 46.0          | 53.5         | 1658             | 10.1 / 18.1                 | 0.6 / 1.7               | 2510  |
-| real-local images | ours     | 54.4 | 264     | 17.3 / 25.5          | 18         | 97.1          | 245.2        | 427              | 12.9 / 31.5                 | 1.9 / 6.0               | 274   |
-| real-local images | solidtv  | 55.6 | 216     | 18.1 / 33.6          | 10         | 60.1          | 63.7         | 1633             | 11.7 / 25.0                 | 0.6 / 1.7               | 418   |
-| real images (CDN) | ours     | 55.3 | 233     | 17.1 / 25.4          | 18         | 97.1          | 236.6        | 488              | 13.0 / 33.0                 | 1.8 / 6.3               | 274   |
-| real images (CDN) | solidtv  | 55.7 | 224     | 18.0 / 34.1          | 10         | 60.1          | 63.6         | 751              | 11.5 / 24.0                 | 0.6 / 1.7               | 418   |
+| cold              | ours     | 55.8 | 168     | 17.3 / 24.2          | 18         | 97.1          | 180.2        | 507              | 12.3 / 28.7                 | 1.7 / 5.8               | 274   |
+| cold              | solidtv  | 54.9 | 223     | 17.7 / 26.3          | 43         | 128.1         | 220.8        | 749              | 11.0 / 26.5                 | 1.3 / 4.8               | 418   |
+| warm              | ours     | 55.5 | 163     | 17.4 / 23.8          | 19         | 97.1          | 146.5        | 507              | 11.5 / 21.1                 | 1.3 / 3.3               | 274   |
+| warm              | solidtv  | 54.9 | 148     | 18.4 / 24.3          | 43         | 128.1         | 151.1        | 1617             | 10.9 / 18.3                 | 1.1 / 2.7               | 418   |
+| every row made    | ours     | 55.5 | 152     | 17.3 / 24.2          | 18         | 101.8         | 66.1         | 873              | 13.2 / 20.2                 | 3.3 / 8.5               | 1790  |
+| every row made    | solidtv  | 55.0 | 183     | 18.1 / 25.4          | 43         | 115.5         | 220.0        | 1169             | 9.8 / 17.4                  | 1.3 / 4.6               | 2510  |
+| real-local images | ours     | 55.0 | 233     | 17.2 / 25.2          | 18         | 97.1          | 244.1        | 527              | 12.7 / 30.8                 | 1.8 / 6.0               | 274   |
+| real-local images | solidtv  | 55.1 | 239     | 17.4 / 27.1          | 43         | 147.8         | 281.0        | 899              | 11.3 / 27.1                 | 1.6 / 5.5               | 418   |
+| real images (CDN) | ours     | 55.6 | 192     | 17.2 / 24.8          | 18         | 97.1          | 241.9        | 469              | 12.8 / 31.1                 | 1.8 / 5.8               | 274   |
+| real images (CDN) | solidtv  | 54.8 | 224     | 17.5 / 26.5          | 43         | 147.8         | 280.8        | 709              | 11.4 / 26.1                 | 1.5 / 5.3               | 418   |
 
 Warm is the second pass of the key script in the same page (`--warm`). A cold launch is the first
 pass of the warm runs: each launch starts the app afresh.
@@ -130,24 +146,24 @@ By part of the script (cold; each cell ours / solidtv):
 
 | Part        | keys | dropped | frame p95 (ms) | key to frame p50 (ms) | key to frame p95 (ms) | draw calls | uploads (MB) | rAF work (ms) |
 | ----------- | ---- | ------- | -------------- | --------------------- | --------------------- | ---------- | ------------ | ------------- |
-| banner      | 10   | 7 / 11  | 25.4 / 26.5    | 14.1 / 13.4           | 28.1 / 25.2           | 13 / 21    | 0.1 / 5.8    | 2.1 / 2.3     |
-| poster      | 84   | 25 / 44 | 23.7 / 27.8    | 12.3 / 10.7           | 19.6 / 18.5           | 18 / 14    | 6.5 / 21.2   | 1.7 / 0.8     |
-| wide        | 42   | 10 / 22 | 23.1 / 25.2    | 11.8 / 11.6           | 18.4 / 18.1           | 18 / 29    | 3.0 / 19.1   | 1.8 / 1.1     |
-| featured    | 21   | 3 / 9   | 23.0 / 24.9    | 11.5 / 10.8           | 21.5 / 18.2           | 16 / 3     | 7.8 / 0.8    | 1.7 / 0.4     |
-| list        | 16   | 4 / 11  | 21.9 / 24.4    | 11.2 / 9.9            | 17.9 / 18.5           | 16 / 3     | 3.3 / 0.7    | 1.3 / 0.3     |
-| grid        | 13   | 7 / 2   | 17.5 / 19.5    | 10.6 / 9.6            | 22.9 / 16.9           | 17 / 3     | 33.8 / 0.2   | 0.6 / 0.1     |
-| menu        | 16   | 0 / 0   | 17.1 / 17.0    | 9.1 / 8.4             | 17.7 / 16.3           | 19 / 5     | 2.1 / 0.1    | 0.2 / 0.0     |
-| scroll down | 42   | 52 / 45 | 25.5 / 28.9    | 16.1 / 13.1           | 33.5 / 24.1           | 19 / 3     | 81.4 / 3.0   | 2.1 / 0.3     |
-| scroll up   | 62   | 42 / 51 | 27.3 / 35.9    | 12.6 / 12.4           | 29.5 / 24.8           | 18 / 4     | 34.9 / 3.4   | 2.0 / 0.5     |
+| banner      | 10   | 6 / 7   | 23.8 / 28.0    | 14.8 / 11.2           | 22.5 / 21.6           | 13 / 22    | 0.1 / 5.8    | 2.1 / 2.3     |
+| poster      | 84   | 27 / 60 | 23.7 / 26.7    | 11.4 / 10.1           | 20.2 / 17.9           | 18 / 41    | 6.4 / 66.0   | 1.7 / 1.6     |
+| wide        | 42   | 7 / 20  | 23.2 / 25.1    | 11.7 / 10.5           | 18.4 / 17.3           | 18 / 62    | 4.0 / 28.5   | 1.9 / 1.6     |
+| featured    | 21   | 4 / 19  | 23.0 / 27.2    | 11.1 / 11.4           | 18.6 / 20.0           | 16 / 34    | 7.8 / 17.8   | 1.7 / 1.6     |
+| list        | 16   | 4 / 12  | 22.5 / 25.0    | 8.6 / 6.8             | 18.0 / 17.2           | 16 / 40    | 3.5 / 12.8   | 1.3 / 1.2     |
+| grid        | 13   | 7 / 3   | 17.9 / 19.7    | 12.4 / 10.1           | 26.2 / 16.8           | 16 / 61    | 33.4 / 3.7   | 0.7 / 0.3     |
+| menu        | 16   | 0 / 0   | 17.0 / 17.1    | 9.6 / 9.3             | 16.7 / 15.8           | 18 / 36    | 2.1 / 0.5    | 0.1 / 0.1     |
+| scroll down | 42   | 54 / 58 | 25.6 / 27.5    | 14.5 / 13.9           | 33.5 / 31.2           | 20 / 42    | 81.3 / 58.3  | 2.1 / 1.4     |
+| scroll up   | 62   | 51 / 38 | 27.4 / 27.3    | 13.6 / 12.5           | 26.1 / 23.4           | 18 / 42    | 34.7 / 27.3  | 2.1 / 1.5     |
 
 ### TV: rows made around the screen, or every row made
 
 |                   | Renderer | nodes alive | textures (MB) | uploads (MB) | first frame (ms) | fps  | dropped | rAF work avg / p95 (ms) | scroll down: uploads (MB), key to frame p95 (ms) |
 | ----------------- | -------- | ----------- | ------------- | ------------ | ---------------- | ---- | ------- | ----------------------- | ------------------------------------------------ |
-| around the screen | ours     | 274         | 97.1          | 180.0        | 454              | 55.8 | 154     | 1.7 / 5.8               | 81.4, 33.5                                       |
-| around the screen | solidtv  | 418         | 46.8          | 54.2         | 739              | 55.6 | 204     | 0.6 / 1.7               | 3.0, 24.1                                        |
-| every row         | ours     | 1790        | 101.8         | 65.5         | 848              | 55.6 | 130     | 3.3 / 8.1               | 15.7, 20.4                                       |
-| every row         | solidtv  | 2510        | 46.0          | 53.5         | 1658             | 55.8 | 163     | 0.6 / 1.7               | 3.0, 16.6                                        |
+| around the screen | ours     | 274         | 97.1          | 180.2        | 507              | 55.8 | 168     | 1.7 / 5.8               | 81.3, 33.5                                       |
+| around the screen | solidtv  | 418         | 128.1         | 220.8        | 749              | 54.9 | 223     | 1.3 / 4.8               | 58.3, 31.2                                       |
+| every row         | ours     | 1790        | 101.8         | 66.1         | 873              | 55.5 | 152     | 3.3 / 8.5               | 15.8, 20.2                                       |
+| every row         | solidtv  | 2510        | 115.5         | 220.0        | 1169             | 55.0 | 183     | 1.3 / 4.6               | 58.4, 16.9                                       |
 
 ### Images
 
@@ -156,33 +172,34 @@ the first screen; "decode" is `createImageBitmap` of one of those files at its d
 
 | Images          | Renderer | first frame (ms) | first screen in (ms) | upload ms load / run | decode ms per image | textures (MB) | uploads (MB) | fps  | dropped | scroll down: dropped, frame p95 (ms) | scroll up: dropped, frame p95 (ms) |
 | --------------- | -------- | ---------------- | -------------------- | -------------------- | ------------------- | ------------- | ------------ | ---- | ------- | ------------------------------------ | ---------------------------------- |
-| generated PNG   | ours     | 454              | 972                  | 209 / 282            | 37.9                | 97.1          | 180.0        | 55.8 | 154     | 52, 25.5                             | 42, 27.3                           |
-| generated PNG   | solidtv  | 739              | 960                  | 118 / 141            | 36.3                | 46.8          | 54.2         | 55.6 | 204     | 45, 28.9                             | 51, 35.9                           |
-| real-local JPEG | ours     | 427              | 890                  | 29 / 184             | 50.8                | 97.1          | 245.2        | 54.4 | 264     | 72, 26.9                             | 103, 34.9                          |
-| real-local JPEG | solidtv  | 1633             | 1868                 | 193 / 212            | 44.8                | 60.1          | 63.7         | 55.6 | 216     | 62, 35.6                             | 50, 36.1                           |
-| real JPEG (CDN) | ours     | 488              | 991                  | 21 / 191             | 50.2                | 97.1          | 236.6        | 55.3 | 233     | 84, 26.6                             | 61, 28.6                           |
-| real JPEG (CDN) | solidtv  | 751              | 1571                 | 180 / 199            | 44.2                | 60.1          | 63.6         | 55.7 | 224     | 56, 35.6                             | 58, 36.2                           |
+| generated PNG   | ours     | 507              | 1110                 | 233 / 299            | 40.8                | 97.1          | 180.2        | 55.8 | 168     | 54, 25.6                             | 51, 27.4                           |
+| generated PNG   | solidtv  | 749              | 957                  | 118 / 624            | 36.4                | 128.1         | 220.8        | 54.9 | 223     | 58, 27.5                             | 38, 27.3                           |
+| real-local JPEG | ours     | 527              | 939                  | 27 / 190             | 46.9                | 97.1          | 244.1        | 55.0 | 233     | 58, 26.4                             | 108, 30.4                          |
+| real-local JPEG | solidtv  | 899              | 1188                 | 184 / 1097           | 45.0                | 147.8         | 281.0        | 55.1 | 239     | 53, 26.4                             | 46, 31.1                           |
+| real JPEG (CDN) | ours     | 469              | 942                  | 26 / 161             | 46.7                | 97.1          | 241.9        | 55.6 | 192     | 60, 26.2                             | 48, 28.1                           |
+| real JPEG (CDN) | solidtv  | 709              | 1462                 | 181 / 1073           | 44.5                | 147.8         | 280.8        | 54.8 | 224     | 55, 26.5                             | 48, 30.9                           |
 
-With JPEGs, solidtv's first frame differs from launch to launch in two groups that alternate with
-the order the two pages run in: real-local 776 to 827 ms or 1633 to 2200 ms, CDN 699 to 751 ms or
-1749 to 1812 ms (ours 402 to 603 ms and 449 to 535 ms). The table shows the medians.
+First frames differ from launch to launch, solidtv's most, and in alternate launches, as the two
+pages take turns running first: with the row window solidtv's first frame is 679 to 899 ms in one
+half of the launches and 1567 to 2805 ms in the other; ours is 429 to 775 ms. The tables give the
+medians; each launch is in the JSON files (`runs`).
 
 Desktop at 1x and 4x CPU:
 
 | CPU | Images          | Renderer | first frame (ms) | first screen in (ms) | upload ms load / run | decode ms per image | textures (MB) | uploads (MB) | fps  | dropped | scroll down: dropped, frame p95 (ms) | scroll up: dropped, frame p95 (ms) |
 | --- | --------------- | -------- | ---------------- | -------------------- | -------------------- | ------------------- | ------------- | ------------ | ---- | ------- | ------------------------------------ | ---------------------------------- |
-| 1x  | generated PNG   | ours     | 52               | 78                   | 18 / 114             | 2.7                 | 97.1          | 175.9        | 60.0 | 0       | 0, 16.7                              | 0, 16.8                            |
-| 4x  | generated PNG   | ours     | 117              | 182                  | 46 / 124             | 4.5                 | 97.1          | 176.6        | 60.0 | 0       | 0, 16.8                              | 0, 16.8                            |
-| 1x  | generated PNG   | solidtv  | 83               | 102                  | 3 / 14               | 2.8                 | 49.1          | 59.8         | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
-| 4x  | generated PNG   | solidtv  | 188              | 222                  | 13 / 13              | 4.5                 | 49.1          | 59.4         | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
-| 1x  | real-local JPEG | ours     | 44               | 83                   | 23 / 129             | 5.5                 | 97.1          | 225.8        | 60.0 | 0       | 0, 16.7                              | 0, 16.8                            |
-| 4x  | real-local JPEG | ours     | 130              | 200                  | 50 / 156             | 9.1                 | 97.1          | 238.7        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
-| 1x  | real-local JPEG | solidtv  | 80               | 100                  | 4 / 21               | 5.7                 | 63.6          | 70.3         | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
-| 4x  | real-local JPEG | solidtv  | 171              | 204                  | 19 / 27              | 9.3                 | 63.6          | 70.0         | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
-| 1x  | real JPEG (CDN) | ours     | 51               | 818                  | 15 / 125             | 5.8                 | 97.1          | 224.9        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
-| 4x  | real JPEG (CDN) | ours     | 111              | 780                  | 41 / 146             | 9.2                 | 97.1          | 228.0        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
-| 1x  | real JPEG (CDN) | solidtv  | 79               | 747                  | 7 / 23               | 5.9                 | 60.1          | 66.9         | 60.0 | 0       | 0, 16.7                              | 0, 16.8                            |
-| 4x  | real JPEG (CDN) | solidtv  | 172              | 803                  | 17 / 19              | 9.0                 | 60.1          | 66.5         | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 1x  | generated PNG   | ours     | 51               | 82                   | 13 / 33              | 1.4                 | 97.1          | 175.6        | 60.0 | 0       | 0, 16.7                              | 0, 16.8                            |
+| 4x  | generated PNG   | ours     | 133              | 192                  | 47 / 129             | 5.1                 | 97.1          | 180.9        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 1x  | generated PNG   | solidtv  | 80               | 100                  | 3 / 18               | 1.8                 | 128.1         | 231.5        | 60.0 | 1       | 0, 16.8                              | 0, 16.7                            |
+| 4x  | generated PNG   | solidtv  | 174              | 212                  | 14 / 56              | 4.8                 | 128.1         | 230.7        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 1x  | real-local JPEG | ours     | 51               | 84                   | 22 / 103             | 5.5                 | 97.1          | 225.5        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 4x  | real-local JPEG | ours     | 134              | 207                  | 53 / 158             | 9.4                 | 97.1          | 228.7        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 1x  | real-local JPEG | solidtv  | 91               | 110                  | 5 / 33               | 3.3                 | 116.1         | 292.3        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 4x  | real-local JPEG | solidtv  | 172              | 206                  | 18 / 116             | 9.7                 | 116.1         | 291.8        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 1x  | real JPEG (CDN) | ours     | 48               | 632                  | 17 / 108             | 5.4                 | 97.1          | 227.1        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 4x  | real JPEG (CDN) | ours     | 115              | 811                  | 38 / 149             | 9.4                 | 97.1          | 227.5        | 60.0 | 0       | 0, 16.7                              | 0, 16.7                            |
+| 1x  | real JPEG (CDN) | solidtv  | 142              | 839                  | 5 / 82               | 9.3                 | 147.8         | 289.7        | 60.0 | 0       | 0, 16.8                              | 0, 16.7                            |
+| 4x  | real JPEG (CDN) | solidtv  | 337              | 971                  | 22 / 296             | 11.4                | 147.8         | 292.3        | 59.0 | 57      | 19, 16.8                             | 0, 16.8                            |
 
 ### Desktop
 
@@ -193,49 +210,47 @@ Rows made around the screen:
 
 | CPU | Renderer               | fps  | dropped | frame p50 / p95 (ms) | draw calls | textures (MB) | uploads (MB) | first frame (ms) | key to frame p50 / p95 (ms) | rAF work avg / p95 (ms) | nodes | JS heap (MB) |
 | --- | ---------------------- | ---- | ------- | -------------------- | ---------- | ------------- | ------------ | ---------------- | --------------------------- | ----------------------- | ----- | ------------ |
-| 1x  | ours                   | 60.0 | 0       | 16.7 / 16.7          | 18         | 97.1          | 175.9        | 52               | 11.0 / 18.5                 | 0.3 / 0.8               | 274   | 4.3          |
-| 4x  | ours                   | 60.0 | 0       | 16.7 / 16.8          | 18         | 97.1          | 176.6        | 117              | 8.9 / 17.7                  | 0.1 / 0.7               | 274   | 4.3          |
-| 6x  | ours                   | 60.0 | 0       | 16.7 / 16.7          | 18         | 97.1          | 178.0        | 165              | 9.3 / 17.4                  | 0.2 / 1.0               | 274   | 4.3          |
-| 1x  | ours, no virtual rails | 60.0 | 0       | 16.7 / 16.7          | 18         | 83.4          | 213.3        | 53               | 10.8 / 18.3                 | 0.4 / 1.0               | 423   | 4.4          |
-| 4x  | ours, no virtual rails | 60.0 | 0       | 16.7 / 16.7          | 18         | 83.4          | 213.1        | 127              | 8.0 / 17.1                  | 0.2 / 0.8               | 423   | 4.4          |
-| 6x  | ours, no virtual rails | 60.0 | 0       | 16.7 / 16.7          | 18         | 83.4          | 213.0        | 191              | 8.6 / 17.3                  | 0.2 / 1.2               | 423   | 4.4          |
-| 1x  | solidtv                | 60.0 | 0       | 16.7 / 16.7          | 10         | 49.1          | 59.8         | 83               | 11.0 / 18.1                 | 0.1 / 0.4               | 418   | 5.0          |
-| 4x  | solidtv                | 60.0 | 0       | 16.7 / 16.7          | 10         | 49.1          | 59.4         | 188              | 9.0 / 17.4                  | 0.1 / 0.2               | 418   | 5.0          |
-| 6x  | solidtv                | 60.0 | 0       | 16.7 / 16.7          | 10         | 49.1          | 59.6         | 243              | 8.8 / 17.6                  | 0.1 / 0.3               | 418   | 5.0          |
+| 1x  | ours                   | 60.0 | 0       | 16.7 / 16.7          | 18         | 97.1          | 175.6        | 51               | 9.7 / 18.1                  | 0.1 / 0.2               | 274   | 4.3          |
+| 4x  | ours                   | 60.0 | 0       | 16.7 / 16.7          | 18         | 97.1          | 180.9        | 133              | 9.6 / 17.6                  | 0.1 / 0.8               | 274   | 4.3          |
+| 6x  | ours                   | 60.0 | 0       | 16.7 / 16.8          | 18         | 97.1          | 181.6        | 196              | 9.4 / 18.0                  | 0.2 / 1.1               | 274   | 4.3          |
+| 1x  | ours, no virtual rails | 60.0 | 0       | 16.7 / 16.7          | 18         | 83.4          | 212.4        | 52               | 10.2 / 17.7                 | 0.1 / 0.2               | 423   | 4.4          |
+| 4x  | ours, no virtual rails | 60.0 | 0       | 16.7 / 16.7          | 18         | 83.4          | 213.1        | 127              | 8.3 / 17.5                  | 0.2 / 0.8               | 423   | 4.4          |
+| 6x  | ours, no virtual rails | 60.0 | 0       | 16.7 / 16.7          | 18         | 83.4          | 213.2        | 167              | 8.4 / 17.3                  | 0.2 / 1.3               | 423   | 4.4          |
+| 1x  | solidtv                | 60.0 | 1       | 16.7 / 16.7          | 43         | 128.1         | 231.5        | 80               | 10.3 / 17.9                 | 0.1 / 0.2               | 418   | 5.2          |
+| 4x  | solidtv                | 60.0 | 0       | 16.7 / 16.7          | 43         | 128.1         | 230.7        | 174              | 9.8 / 17.3                  | 0.1 / 0.7               | 418   | 5.2          |
+| 6x  | solidtv                | 60.0 | 0       | 16.7 / 16.7          | 43         | 128.1         | 230.9        | 262              | 8.6 / 17.6                  | 0.2 / 1.0               | 418   | 5.2          |
 
 Every row made:
 
 | CPU | Renderer | fps  | dropped | frame p50 / p95 (ms) | draw calls | textures (MB) | uploads (MB) | first frame (ms) | key to frame p50 / p95 (ms) | rAF work avg / p95 (ms) | nodes | JS heap (MB) |
 | --- | -------- | ---- | ------- | -------------------- | ---------- | ------------- | ------------ | ---------------- | --------------------------- | ----------------------- | ----- | ------------ |
-| 1x  | ours     | 60.0 | 0       | 16.7 / 16.7          | 18         | 117.8         | 83.9         | 60               | 11.4 / 18.9                 | 0.8 / 1.7               | 1790  | 6.0          |
-| 4x  | ours     | 60.0 | 0       | 16.7 / 16.7          | 18         | 101.8         | 68.2         | 147              | 9.4 / 17.3                  | 0.3 / 1.0               | 1790  | 6.0          |
-| 6x  | ours     | 60.0 | 0       | 16.7 / 16.7          | 18         | 117.8         | 83.8         | 246              | 9.0 / 17.5                  | 0.3 / 1.4               | 1790  | 6.0          |
-| 1x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 10         | 48.4          | 59.0         | 86               | 10.8 / 18.2                 | 0.1 / 0.4               | 2510  | 6.9          |
-| 4x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 10         | 48.4          | 58.7         | 204              | 9.4 / 17.0                  | 0.0 / 0.1               | 2510  | 6.9          |
-| 6x  | solidtv  | 60.0 | 0       | 16.7 / 16.8          | 10         | 48.4          | 58.8         | 292              | 9.0 / 17.2                  | 0.0 / 0.1               | 2510  | 6.9          |
+| 1x  | ours     | 60.0 | 0       | 16.7 / 16.7          | 18         | 101.8         | 68.1         | 66               | 10.0 / 18.3                 | 0.1 / 0.3               | 1790  | 6.1          |
+| 4x  | ours     | 60.0 | 0       | 16.7 / 16.8          | 18         | 101.8         | 68.6         | 169              | 8.9 / 17.6                  | 0.3 / 1.1               | 1790  | 6.1          |
+| 6x  | ours     | 60.0 | 0       | 16.7 / 16.7          | 18         | 117.8         | 83.9         | 244              | 9.6 / 18.4                  | 0.5 / 1.8               | 1790  | 6.0          |
+| 1x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.7        | 74               | 10.9 / 18.0                 | 0.2 / 0.5               | 2510  | 7.1          |
+| 4x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.1        | 213              | 10.0 / 17.4                 | 0.1 / 0.5               | 2510  | 7.1          |
+| 6x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.1        | 323              | 8.8 / 17.0                  | 0.2 / 0.9               | 2510  | 7.1          |
 
 ### Where `@tv-stack/renderer` is weaker here
 
-- **Images uploaded again while scrolling.** Ours keeps 97.1 MB of image textures through the run
-  (the default `imageBudget` of 96 MB is reached), solidtv 46.8 MB. Ours packs images into
-  2048x2048 atlas pages (16 MB each) counted whole against the budget, and a page is freed only
-  when it is empty; the scene's 6 image sizes fill pages unevenly. So at the budget the cache evicts
-  the images of rows that left the window, least recently drawn first, and uploads them again when
-  the rows come back: on the TV, 81.4 MB uploaded while scrolling down (solidtv 3.0 MB) and 34.9 MB
-  while scrolling up (3.4 MB); 180 MB in the run against 54 MB. Those keys pay for it: key to frame
-  p95 33.5 ms against 24.1 ms scrolling down, 29.5 against 24.8 scrolling up. With every row made
-  the same scroll uploads 15.7 MB. Preloading is not the cause: with `?preload=0` the desktop run
-  uploads more (219 MB, 105 MB while scrolling), not less.
 - **CPU work per frame grows with nodes.** rAF work on the TV is 1.7 ms average (p95 5.8) for 274
-  nodes against solidtv's 0.6 (1.7) for 418, and 3.3 ms (p95 8.1) with every row made (1790 nodes)
-  while solidtv stays at 0.6 with 2510. It does not drop frames yet (ours drops fewer: 154 against
-  204), but it is the part that grows with the screen.
-- **Texture memory.** 97 MB against 47 MB for the same images, from the atlas pages above.
-- **More dropped frames with JPEGs.** With movie images ours drops 264 frames against 216
-  (real-local) and 233 against 224 (CDN), most of them while scrolling: 72 + 103 against 62 + 50
-  down and up with real-local. It uploads 245 MB against 64 MB in the run, the re-uploads above. Its frame p95 stays lower
-  (25.5 ms against 33.6).
+  nodes against solidtv's 1.3 (4.8) for 418, and 3.3 ms (p95 8.5) with every row made (1790 nodes)
+  while solidtv stays at 1.3 with 2510. It costs no frames yet, but it is the part that grows with
+  the screen.
+- **Images uploaded again when rows come back.** Ours holds its images to the default
+  `imageBudget` of 96 MB (97.1 MB through the run). It packs them into 2048x2048 atlas pages
+  (16 MB each) counted whole against the budget, freed only when empty, so at the budget it evicts
+  the images of rows that left the window and uploads them again when the rows come back: 180 MB
+  uploaded with the row window against 66 MB with every row made, 81 MB of it while scrolling down
+  (solidtv 58 MB). Those keys are the slowest of the run: key to frame p95 33.5 ms scrolling down
+  (solidtv 31.2). Preloading is not the cause: with `?preload=0` the desktop run uploads more.
+- **Key to frame.** p50 / p95 12.3 / 28.7 ms against 11.0 / 26.5 cold, and on entering the grid row
+  26.2 against 16.8 ms p95, when ours uploads its tiles (33 MB in that part; solidtv had them
+  already).
 
-Where it is ahead: first frame (454 ms against 739 on the TV; 848 against 1658 with every row made;
-427 against 1633 with real-local JPEGs), fewer dropped frames with the generated images and a lower frame p95 in every part of the script but the menu (24.0 ms against 29.3 overall), and
-fewer nodes for the same screen.
+Where it is ahead on the TV: fewer dropped frames (168 against 223 cold, 233 against 239 with
+real-local JPEGs, 192 against 224 from the CDN) and a lower frame p95 (24.2 against 26.3 ms); 18
+draw calls a frame against 43; 97 MB of textures against 128 (148 with JPEGs); less uploaded (180
+against 221 MB, 242 against 281 from the CDN) and much less main-thread time uploading during the
+run (299 against 624 ms, 161 against 1073 ms from the CDN); first frame (507 against 749 ms, 873
+against 1169 with every row made); fewer nodes for the same screen.

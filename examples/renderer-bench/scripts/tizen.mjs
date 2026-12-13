@@ -212,7 +212,8 @@ const line = (r, label) =>
   `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
   `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms` +
   (r.scene === "mixed"
-    ? `, key to frame p50/p95 ${r.latencyP50}/${r.latencyP95} ms${r.mismatches ? `, focus off the script ${r.mismatches} times (${r.firstMismatch})` : ""}`
+    ? `, key to frame p50/p95 ${r.latencyP50}/${r.latencyP95} ms${r.mismatches ? `, focus off the script ${r.mismatches} times (${r.firstMismatch})` : ""}` +
+      (r.blank ? `, CONTENT AREA BLANK after ${r.blank} of ${r.probes} keys (${r.firstBlank})` : "")
     : "");
 const focusLine = (r, label) =>
   `${r.renderer}${r.app.includes("repeat") ? " with @tv-stack/focus/repeat" : ""} focus on the TV${label}: taps p50/p95/max ` +

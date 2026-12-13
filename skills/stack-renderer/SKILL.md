@@ -205,7 +205,9 @@ lists, grids), focus drawn as a ring outside the item plus a background change, 
 `src/mixed/scene.ts` has its data and key script; the script simulates `@tv-stack/focus`'s moves
 (memory, else nearest; a column entered along it, its near end), and the solidtv app sets `selected`
 before entering a row so it lands alike. `src/mixed/run.ts` checks every key's landing
-(`mismatches` must be 0) and adds key-to-frame latency and numbers by part of the script and by
+(`mismatches` must be 0), reads back a column of the content area after each Up and Down (`blank`
+must be 0: a page that culls its rows draws only the menu, and its numbers look better than they
+are; `bench` exits with 1) and adds key-to-frame latency and numbers by part of the script and by
 the kind of row a scroll key lands in. `bench -- --scene mixed --rows 30` writes
 `results/mixed.{json,md}`; `tizen -- <TV_IP> --scene mixed` writes `results/tv-<app>-mixed.json`.
 Its rows are made only around the screen (`rowWindow`, the same window on both pages;

@@ -32,6 +32,7 @@ import {
   focusCenter,
   listOffset,
   menuEntry,
+  pageHeight,
   pageOffset,
   railOffset,
   rowWindow,
@@ -306,9 +307,13 @@ export function MixedApp(props: { rows: RowData[]; virtualRows: boolean }) {
   let autofocused = false;
   return (
     <view width={STAGE.width} height={STAGE.height} onLeft={left} onRight={right}>
+      {/* The height of every row, made or not (rows sit at their own y): @solidtv/renderer culls a
+          view out of the screen with everything under it, and a view without a height is given
+          its parent's 1080 px, so the rows below it would not draw once the page scrolls. */}
       <view
         y={y()}
         width={STAGE.width}
+        height={pageHeight(rows)}
         transition={{ y: { duration: 300, easing: "ease-out" } }}
         onUp={move("up")}
         onDown={move("down")}
@@ -344,7 +349,8 @@ export function MixedApp(props: { rows: RowData[]; virtualRows: boolean }) {
           }}
         </For>
       </view>
-      <view width={MENU.width} height={STAGE.height} color={C.menu}>
+      {/* Above the page: the captions of cards scrolled under the menu would draw over it. */}
+      <view width={MENU.width} height={STAGE.height} color={C.menu} zIndex={2}>
         <text x={MENU.x + 8} y={80} fontSize={36} fontFamily={FONT} color={C.accent}>
           STACK TV
         </text>
