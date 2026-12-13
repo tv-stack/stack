@@ -238,12 +238,18 @@ Every row made:
   while solidtv stays at 1.3 with 2510. It costs no frames yet, but it is the part that grows with
   the screen.
 - **Images uploaded again when rows come back.** Ours holds its images to the default
-  `imageBudget` of 96 MB (97.1 MB through the run). It packs them into 2048x2048 atlas pages
-  (16 MB each) counted whole against the budget, freed only when empty, so at the budget it evicts
-  the images of rows that left the window and uploads them again when the rows come back: 180 MB
-  uploaded with the row window against 66 MB with every row made, 81 MB of it while scrolling down
-  (solidtv 58 MB). Those keys are the slowest of the run: key to frame p95 33.5 ms scrolling down
-  (solidtv 31.2). Preloading is not the cause: with `?preload=0` the desktop run uploads more.
+  `imageBudget` of 96 MB, counted in whole textures (a 2048x2048 atlas page is 16 MB). The scene
+  draws more images at their drawn sizes than that (305 with JPEGs, 122 MB), so at the budget it
+  evicts the images of rows that left the window and uploads them again when the rows come back.
+  Until #19 the cache evicted the least recently drawn image of any size, whose hole rarely took
+  the new one, so it evicted dozens for each new image (180 MB uploaded with the row window
+  against 66 MB with every row made, the numbers above). Now a new image takes the place of the
+  least recently drawn one of its size. On the TV with real-local JPEGs (5 launches) ours uploads
+  173 MB against 242 before (105 MB while scrolling against 160), drops 140 frames against 279
+  (solidtv 239), frame p95 24.0 ms against 25.5, textures 95.1 MB; from the CDN 173 against 227 MB,
+  169 dropped frames against 240 (solidtv 224). On the desktop with the generated images it
+  uploads 144 MB against 176. What is still uploaded again (about 33 MB of images) is what does
+  not fit the budget. Preloading is not the cause: with `?preload=0` the desktop run uploads more.
 - **Key to frame.** p50 / p95 12.3 / 28.7 ms against 11.0 / 26.5 cold, and on entering the grid row
   26.2 against 16.8 ms p95, when ours uploads its tiles (33 MB in that part; solidtv had them
   already).

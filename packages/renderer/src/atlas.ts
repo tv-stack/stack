@@ -229,12 +229,11 @@ export class TextureCache<T> {
     let own = w > this.ownPage || h > this.ownPage || ph > this.pageHeight;
     let place = own ? undefined : this.tryPack(pw, ph);
     if (!place && shortLived) own = true;
-    const need = own ? w * h * this.bpp : 0;
     // Make room first when a new page (or an own page) would go past the budget.
     if (!place) {
-      const bytes = own ? need : this.pageSize * this.pageHeight * this.bpp;
+      const bytes = own ? w * h * this.bpp : this.pageSize * this.pageHeight * this.bpp;
       while (this.bytes + bytes > this.budget) {
-        if (!this.evictOne(frame)) break;
+        if (!this.evictOne(frame, w, h)) break;
         if (!own) {
           place = this.tryPack(pw, ph);
           if (place) break;
@@ -284,12 +283,9 @@ export class TextureCache<T> {
     if (entry.onEvict) entry.onEvict();
   }
 
-  /** Deletes every page and entry (context loss). The `onEvict` callbacks run. */
+  /** Deletes every page and entry (context loss; a page goes with its last entry). The `onEvict` callbacks run. */
   reset(): void {
-    const all: Entry<T>[] = [];
-    this.entries.forEach((e) => all.push(e));
-    for (const e of all) this.evict(e);
-    for (const p of this.pages.slice()) this.deletePage(p);
+    this.entries.forEach((e) => this.evict(e));
   }
 
   private tryPack(w: number, h: number): { page: Page<T>; rect: AtlasRect } | undefined {
@@ -301,12 +297,19 @@ export class TextureCache<T> {
     return undefined;
   }
 
-  // The least recently used entry that was not drawn in the last `keepFrames` frames.
-  private evictOne(frame: number): boolean {
+  // The entry to evict, of those not drawn in the last `keepFrames` frames: the least recently
+  // used one of `h` rows and at least `w` columns (its space takes the new entry, so one image
+  // goes for one, wherever the others are), else the least recently used one.
+  private evictOne(frame: number, w?: number, h?: number): boolean {
     let lru: Entry<T> | undefined;
+    let best = 0;
     this.entries.forEach((e) => {
       if (e.inList || e.used > frame - this.keepFrames) return;
-      if (!lru || e.used < lru.used) lru = e;
+      const score = e.used - (e.rect.h === h && e.rect.w >= w! ? 1e9 : 0);
+      if (!lru || score < best) {
+        lru = e;
+        best = score;
+      }
     });
     if (!lru) return false;
     this.evict(lru);
