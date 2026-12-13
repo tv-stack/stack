@@ -9,7 +9,7 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 
 - Each optional part is a subpath export (`@js-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`,
   `@js-stack/api/auth`, `@js-stack/api/solid`, `@tv-stack/renderer/animation`,
-  `@js-stack/player/youtube`), built from its own
+  `@tv-stack/renderer/webgpu`, `@js-stack/player/youtube`), built from its own
   `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
   subpath. Types may be shared through a types-only file (`src/types.ts`).
 - Packages are `"sideEffects": false` and built one file per module (`preserveModules` in
@@ -43,12 +43,17 @@ Adding an opt-in subpath:
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
 2. Add its dist module to `OPT_IN` (micro's `solid`, `vite` and `polyfills`, hot-update's
    `js-crypto`, `node` and `node/*`, api's `auth` and `solid`, renderer's `animation`, `virtual`,
-   `stats`, `solid` and `solid/jsx-runtime` today).
+   `stats`, `solid`, `solid/jsx-runtime`, `webgl2`, `webgpu`, `gpu` and `instances` (a module only
+   the backends import) today).
 3. `pnpm build && node scripts/size-check.mjs --write` (its budget), then `pnpm size`.
 
 When an app grew on purpose: `node scripts/size-check.mjs --write`, commit
 `scripts/size-baseline.json`, and say why in the PR body (for a plain app, what each added byte
 pays for: an optional feature belongs in a subpath, where apps that do not use it pay nothing).
+
+A seam in the core for an opt-in part (the renderer's `backend` option, `Backend.watch`) still
+costs the plain app bytes: keep it to what the part cannot do without, measure it against the
+baseline (`pnpm size` prints the growth) and give the number in the PR.
 
 ## Old engines: Chromium 68
 

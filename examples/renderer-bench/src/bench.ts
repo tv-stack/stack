@@ -1,5 +1,6 @@
 // The bench harness, imported first by both apps (before any WebGL context exists). It counts
-// WebGL draw calls and texture bytes by wrapping the context's methods, records every animation
+// WebGL draw calls and texture bytes by wrapping the context's methods (and WebGPU's draws,
+// textures and uploads by wrapping its prototypes, for ?backend=webgpu), records every animation
 // frame, and runs the scripted remote-key session. It runs the same in headless Chrome
 // (scripts/bench.mjs calls window.__bench.run()) and on a TV (open the page with ?run: the result
 // is shown on the screen). ?fps shows a frame-rate counter of the page (both apps).
@@ -100,8 +101,18 @@ function wrap(proto: Proto, name: string, before: (gl: WebGLRenderingContext, ar
   };
 }
 
+// Bytes per texel of a format: ALPHA, LUMINANCE and RED (0x1903, WebGL2) are 1, RGBA_INTEGER
+// (0x8d99, the WebGL2 backend's RGBA32UI quads) 16.
 const bytesPer = (gl: WebGLRenderingContext, format: number) =>
-  format === gl.ALPHA || format === gl.LUMINANCE ? 1 : format === gl.LUMINANCE_ALPHA ? 2 : 4;
+  format === gl.ALPHA || format === gl.LUMINANCE || format === 0x1903
+    ? 1
+    : format === gl.LUMINANCE_ALPHA
+      ? 2
+      : format === 0x8d99
+        ? 16
+        : 4;
+// Of an internal format of texStorage2D: R8 (0x8229) 1, RGBA32UI (0x8d70) 16, else 4.
+const storageBytes = (format: number) => (format === 0x8229 ? 1 : format === 0x8d70 ? 16 : 4);
 
 function draw(gl: WebGLRenderingContext): void {
   c.draws++;
@@ -133,7 +144,7 @@ function instrument(proto: Proto | undefined): void {
   });
   wrap(proto, "texStorage2D", (_gl, a) => {
     const t = c.bound.get(c.unit);
-    if (t) c.textures.set(t, (a[3] as number) * (a[4] as number) * 4);
+    if (t) c.textures.set(t, (a[3] as number) * (a[4] as number) * storageBytes(a[2] as number));
   });
   wrap(proto, "texSubImage2D", (gl, a) => {
     let bytes = 0;
@@ -166,6 +177,38 @@ const getExtension = (g.WebGLRenderingContext!.prototype as Proto).getExtension!
   }
   return ext;
 };
+
+// WebGPU: draws, textures (bytes from their size and format), texture copies and buffer writes.
+const gpu = globalThis as unknown as Record<string, { prototype: Proto } | undefined>;
+if (gpu.GPURenderPassEncoder) {
+  // Bytes per texel of each texture.
+  const texel = new WeakMap<object, number>();
+  wrap(gpu.GPURenderPassEncoder.prototype, "draw", () => {
+    c.draws++;
+    if (!c.firstDraw && c.mounted) c.firstDraw = performance.now();
+  });
+  const device = gpu.GPUDevice!.prototype;
+  const createTexture = device.createTexture!;
+  device.createTexture = function (this: { adapterInfo?: { vendor: string; architecture: string } }, d: unknown) {
+    if (!c.gl)
+      c.gl = "WebGPU" + (this.adapterInfo ? ` ${this.adapterInfo.vendor} ${this.adapterInfo.architecture}` : "");
+    const desc = d as { size: number[]; format: string };
+    const t = createTexture.call(this, d) as object;
+    const bpp = desc.format === "r8unorm" ? 1 : 4;
+    texel.set(t, bpp);
+    c.textures.set(t as WebGLTexture, desc.size[0]! * desc.size[1]! * bpp);
+    return t;
+  };
+  wrap(gpu.GPUTexture!.prototype, "destroy", (t) => void c.textures.delete(t as unknown as WebGLTexture));
+  wrap(gpu.GPUQueue!.prototype, "copyExternalImageToTexture", (_q, a) => {
+    const size = a[2] as number[];
+    c.uploads += size[0]! * size[1]! * (texel.get((a[1] as { texture: object }).texture) || 4);
+    c.lastUpload = performance.now();
+  });
+  wrap(gpu.GPUQueue!.prototype, "writeBuffer", (_q, a) => {
+    c.uploads += (a[4] as number | undefined) ?? (a[2] as ArrayBufferView).byteLength;
+  });
+}
 
 // Time spent in other requestAnimationFrame callbacks: the renderer's frames.
 let rafMs = 0;
@@ -315,13 +358,18 @@ function keepReport(query: string): string {
  * on to `next` if given. `suffix` is added to the app's name ("-warm" for a second pass).
  */
 function report(name: string, r: Result, params: URLSearchParams, suffix: string, last: boolean): void {
-  // The page's name (tvstack, solidtv): the launcher and the collector key results by it.
-  const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + suffix;
-  const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean } } }).__renderer;
+  // The page's name (tvstack, solidtv), and the backend asked for (tvstack-webgl2): the launcher
+  // and the collector key results by it.
+  const backend = params.get("backend");
+  const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + (backend ? "-" + backend : "") + suffix;
+  const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean; backend?: string } } })
+    .__renderer;
   const text = JSON.stringify({
     app,
     ...r,
     imageWorker: renderer && renderer.stats ? renderer.stats.imageWorker : undefined,
+    backend: renderer && renderer.stats ? renderer.stats.backend : undefined,
+    apis: apis(),
     userAgent: navigator.userAgent,
     screen: [screen.width, screen.height],
   });
@@ -341,6 +389,18 @@ function report(name: string, r: Result, params: URLSearchParams, suffix: string
   }
   const next = params.get("next");
   if (next && last) setTimeout(() => (location.href = next), 5000);
+}
+
+// The graphics APIs this browser has: WebGL (a context on a new canvas), WebGL2, and navigator.gpu.
+function apis(): { webgl: boolean; webgl2: boolean; webgpu: boolean } {
+  const has = (type: string) => {
+    try {
+      return !!document.createElement("canvas").getContext(type);
+    } catch {
+      return false;
+    }
+  };
+  return { webgl: has("webgl"), webgl2: has("webgl2"), webgpu: "gpu" in navigator };
 }
 
 function box(): HTMLElement {

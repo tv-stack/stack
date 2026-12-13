@@ -55,6 +55,11 @@
         var home = "./index.html" + (report ? "?report=" + encodeURIComponent(report) : "");
         var solidRun = "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
         var oursRun = "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
+        // The packaged app built with --backends runs our page once per backend instead (?backend=).
+        var backends = window.BENCH_BACKENDS || [];
+        var chain = home;
+        for (var b = backends.length - 1; b >= 0; b--)
+          chain = "./tvstack.html?run&fps&backend=" + backends[b] + tail + "&next=" + encodeURIComponent(chain);
         var items = [
           [
             "Run both (ours, then @solidtv/renderer)",
@@ -69,6 +74,7 @@
           ["@tv-stack/renderer: play (fps and stats overlays)", "./tvstack.html?fps&stats" + tail],
           ["@solidtv/renderer: play (fps overlay)", "./solidtv.html?fps" + tail],
         ];
+        if (backends.length) items.unshift(["Run each backend (" + backends.join(", ") + ")", chain]);
         var box = document.getElementById("links");
         var links = items.map(function (it) {
           var a = document.createElement("a");
@@ -137,7 +143,7 @@
             round = Number(localStorage.getItem("bench:round")) || 0;
             localStorage.setItem("bench:round", String(round + 1));
           } catch (e) {}
-          var first = round % 2;
+          var first = backends.length ? 0 : round % 2;
           pick(first);
           document.getElementById("results").textContent +=
             "\nStarting " + links[first].textContent + " in 3 s (press a key to stay here).";

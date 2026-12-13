@@ -13,7 +13,10 @@
 // ~/tizen-studio-data/profile/profiles.xml), --profiles <profiles.xml> (where the profile is
 // listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
 // profile; the CLI is pointed at it for the signing step and set back after), --host <this computer's address as the TV sees it>
-// (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191).
+// (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191),
+// --backends <list> (the launcher runs only our page, once per backend in the list: webgl, webgl2,
+// webgpu or auto, each result in results/tv-tvstack-<backend>.json, with the backend that drew and
+// the graphics APIs the TV has).
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
 // 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
@@ -41,6 +44,7 @@ const opt = (name, fallback) => {
 };
 const tvIp = args.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a) && args[args.indexOf(a) - 1] !== "--host");
 const packageOnly = flag("package-only");
+const backends = opt("backends", "").split(",").filter(Boolean);
 if (!tvIp && !packageOnly) {
   console.error("Usage: pnpm --filter example-renderer-bench tizen -- <TV_IP> [--profile <name>] [--host <ip>]");
   process.exit(1);
@@ -98,7 +102,7 @@ for (const page of ["index", "tvstack", "solidtv"])
 // The launcher starts "Run both" by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_BACKENDS = ${JSON.stringify(backends)};\n`,
 );
 writeFileSync(
   out + "icon.png",
@@ -176,9 +180,12 @@ run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 // 5. The collector, then the app. With --runs N the app is started again until each renderer has
 // N results; results/tv-<app>.json holds the median of each number and every run.
 const runs = Math.max(1, Number(opt("runs", "1")));
-const got = flag("warm")
-  ? { tvstack: [], solidtv: [], "tvstack-warm": [], "solidtv-warm": [] }
-  : { tvstack: [], solidtv: [] };
+const pages = backends.length ? backends.map((b) => "tvstack-" + b) : ["tvstack", "solidtv"];
+const got = {};
+for (const p of pages) {
+  got[p] = [];
+  if (flag("warm")) got[p + "-warm"] = [];
+}
 const median = (list) => {
   const out = { ...list[list.length - 1] };
   for (const k in out)
@@ -189,7 +196,7 @@ const median = (list) => {
   return { ...out, runs: list };
 };
 const line = (r, label) =>
-  `${r.renderer}${r.app.endsWith("-warm") ? " (second pass)" : ""} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
+  `${r.renderer}${r.backend ? ` (${r.backend})` : ""}${r.app.endsWith("-warm") ? " (second pass)" : ""} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
   `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
   `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms`;
 const launch = () => run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
@@ -224,7 +231,7 @@ const server = createServer((req, res) => {
           .join(", ")}.`,
       );
       server.close();
-    } else if (Object.keys(got).every((a) => got[a].length === got.tvstack.length)) {
+    } else if (Object.keys(got).every((a) => got[a].length === got[pages[0]].length)) {
       // Both are in for this round: start the app again for the next one.
       spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
       setTimeout(launch, 3000);

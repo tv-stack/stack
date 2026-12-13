@@ -13,6 +13,8 @@ import {
   TEXTURED,
   VERTEX_FLOATS,
   intersect,
+  type Backend,
+  type BackendFactory,
   type Batch,
   type Scissor,
 } from "./gl";
@@ -80,6 +82,13 @@ export interface RendererOptions {
   damage?: boolean;
   /** Tries a WebGL2 context first (32-bit indices without an extension). Default `false`. */
   webgl2?: boolean;
+  /**
+   * Draws with another backend where it works (it returns `null` where it does not: then
+   * WebGL1): `webgl2` from `@tv-stack/renderer/webgl2`, or the factory `requestWebGPU()` of
+   * `@tv-stack/renderer/webgpu` gives. `createGpuRenderer` of `@tv-stack/renderer/gpu` picks the
+   * best one the device has. Default: WebGL1.
+   */
+  backend?: BackendFactory;
   /** Extra context attributes. */
   contextAttributes?: WebGLContextAttributes;
 }
@@ -118,12 +127,15 @@ export interface RendererStats {
   contextLosses: number;
   /** Whether images are decoded in a Web Worker (see `imageWorker`). */
   imageWorker: boolean;
+  /** The backend drawing: `"webgl"`, `"webgl2"` or `"webgpu"`. */
+  backend: string;
 }
 
 /** The renderer: a scene of nodes drawn with WebGL on demand. */
 export interface Renderer {
   /** The root node, the size of the stage. */
   readonly root: Node;
+  /** The canvas drawn on: a new one in its place after a backend fell back to another graphics API. */
   readonly canvas: HTMLCanvasElement;
   readonly width: number;
   readonly height: number;
@@ -251,9 +263,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   if (options.contextAttributes)
     for (const k in options.contextAttributes)
       (attributes as Record<string, unknown>)[k] = (options.contextAttributes as Record<string, unknown>)[k];
-  const gl = new GLBackend(canvas, attributes, !!options.webgl2);
-  const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
-  const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
+  const gl: Backend =
+    (options.backend && options.backend(canvas, attributes)) || new GLBackend(canvas, attributes, !!options.webgl2);
+  const pageSize = Math.min(options.atlasSize || 2048, gl.maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
   const decoder = createImageDecoder(options.imageWorker !== false);
@@ -1522,7 +1534,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       shownHash = hash;
       shown = true;
     }
-    gl.uploadIndices(indices, indexCount);
+    gl.uploadIndices(indices, indexCount, data);
     displayDirty = false;
     stats.rebuilt = true;
     if (damageOn) addDamage(0, 0, canvas.width, canvas.height);
@@ -1576,6 +1588,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     rebuilt: false,
     contextLosses: 0,
     imageWorker: false,
+    backend: gl.name,
   };
 
   function requestFrame(): void {
@@ -1707,15 +1720,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return intersect({ x, y, w: Math.ceil(d.x + d.w) - x + 1, h: Math.ceil(d.y + d.h) - y + 1 }, screen);
   }
 
-  // --- context loss: textures are described on the CPU (URLs, text lines) and made again ---
-  const onLost = (e: Event) => {
-    e.preventDefault();
+  // --- context loss: textures are described on the CPU (URLs, text lines) and made again (a
+  // backend that could not get its GPU back may draw with another API from then on) ---
+  const onLost = () => {
     lost = true;
   };
   const onRestored = () => {
     lost = false;
     stats.contextLosses++;
-    gl.init();
+    stats.backend = gl.name;
     pending.clear();
     ready.length = 0;
     for (const p of readyPreloads) p.decoded!.close();
@@ -1729,15 +1742,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       for (const c of n.children) all(c);
     };
     all(root);
-    gl.vboBytes = 0;
-    gl.iboBytes = 0;
     displayDirty = true;
     first = true;
     shown = true;
     requestFrame();
   };
-  canvas.addEventListener("webglcontextlost", onLost, false);
-  canvas.addEventListener("webglcontextrestored", onRestored, false);
+  const unwatch = gl.watch(onLost, onRestored);
 
   const owner: NodeOwner = {
     requestFrame,
@@ -1770,7 +1780,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   const renderer: Renderer = {
     root,
-    canvas,
+    get canvas() {
+      return gl.canvas;
+    },
     width,
     height,
     ratio,
@@ -1811,8 +1823,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     destroy() {
       destroyed = true;
       decoder.destroy();
-      canvas.removeEventListener("webglcontextlost", onLost, false);
-      canvas.removeEventListener("webglcontextrestored", onRestored, false);
+      unwatch();
       images.reset();
       texts.reset();
     },

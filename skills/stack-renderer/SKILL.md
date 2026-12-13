@@ -1,6 +1,6 @@
 ---
 name: stack-renderer
-description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
+description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding, the opt-in WebGL2 and WebGPU backends) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
 ---
 
 # Renderer and focus
@@ -108,7 +108,37 @@ on a slow CPU, and by the benchmark.
   rotation without a plan for clips, culling and batching bounds (a rotated quad's box), the
   `shiftNode` fast path and the vertex format (a 15th float per vertex, or a packed one).
 - Textures are described on the CPU (image URL and size, text line and font), so a lost context
-  is rebuilt from the tree (`webglcontextrestored`).
+  is rebuilt from the tree: the backend's `watch(lost, restored)` (`webglcontextlost` /
+  `webglcontextrestored` for WebGL, `device.lost` for WebGPU) calls the renderer back.
+
+## Backends (`gl.ts` `Backend`, `webgl2.ts`, `webgpu.ts`, `gpu.ts`, `instances.ts`)
+
+- The renderer draws through `Backend` (`gl.ts`): textures, `uploadVertices` (the quads in slot
+  order, dirty slot ranges), `uploadIndices` (the draw order, with every quad), `setOffsets`,
+  `draw(batches)`, `watch`. `GLBackend` (WebGL1) is the root entry's; `RendererOptions.backend`
+  is a factory that returns another one or `null` (then WebGL1). Texture handles are the
+  backend's own objects typed as `WebGLTexture`; the renderer only passes them back.
+- The core seam costs the plain app bytes (the `backend` option, `watch`, `stats.backend`, the
+  `canvas` getter): keep it that small; anything a backend can do itself stays in its subpath.
+- WebGL2 and WebGPU draw **instances**: `Instances` keeps one record of 24 words per quad in draw
+  order (from the index buffer: slot = index / 4), copied bit for bit from vertices 0 and 3 and
+  the 4 corner colors, and rewrites only the records of dirty slots. WebGL2 reads them in the
+  vertex shader with `texelFetch` from an RGBA32UI texture (256 per row) and draws a batch with
+  one `drawArraysInstanced(TRIANGLE_STRIP, 0, 4, n)` after setting `u_base`; WebGPU binds them as
+  an instance-step vertex buffer and draws with `firstInstance`. The vertex shaders pick a corner
+  by vertex index; a quad's 4 vertices in strip order are the same triangles as the index buffer's.
+- WebGL2's fragment shaders are `FRAGMENTS`/`HEAD` rewritten to GLSL ES 3.00 (text from the red
+  channel of an R8 page); WebGPU's are the same math in WGSL (`SHADER` in `webgpu.ts`). A change
+  to a shader changes all three: then run `backends` (below).
+- WebGPU: one render pass a frame, the whole canvas (it ignores `damage`); the canvas texture is
+  `getPreferredCanvasFormat()`, `alphaMode: "opaque"`. A lost device is asked for again; with
+  none, `Switching` makes the fallback on a new canvas put in the old one's place (a canvas that
+  had WebGPU cannot have WebGL) and the renderer's `canvas` follows. WebGPU starts
+  asynchronously: `requestWebGPU()` / `pickBackend()` before `createRenderer`.
+- Same picture: WebGL2 is pixel for pixel WebGL1's. WebGPU differs by 1 in one channel on a few
+  hundred gradient pixels: WebGL in Chrome draws the canvas bottom row first (ANGLE) and WebGPU
+  top first, so a pixel's interpolated color can land on the other side of half a step;
+  `backends --flip` draws WebGPU upside down and gets 0 differing pixels.
 
 ## Rules
 
@@ -120,7 +150,8 @@ on a slow CPU, and by the benchmark.
 - Text is drawn by Canvas2D into an alpha atlas, one entry per line (font, size, line). A new
   line past the upload budget waits for the next frame (`deferredText`), except on the first
   frame.
-- Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats` or `solid`,
+- Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `solid`,
+  `webgl2`, `webgpu`, `gpu` or `instances`,
   and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
 - Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT: it may be read for
@@ -216,6 +247,24 @@ frame, frame gaps and the renderer's work per frame while focus moves down 40 li
 pnpm build
 pnpm --filter example-renderer-bench grid -- --throttle 1,4,6 --runs 3
 ```
+
+### Comparing the backends
+
+```bash
+pnpm build
+pnpm --filter example-renderer-bench backends -- --out /tmp/backends            # pixel diff vs WebGL1
+pnpm --filter example-renderer-bench backends -- --out /tmp/backends --flip     # WebGPU drawn upside down
+pnpm --filter example-renderer-bench bench -- --apps tvstack,tvstack-webgl2,tvstack-webgpu --out backends
+pnpm --filter example-renderer-bench tizen -- <TV_IP> --backends webgl,webgl2,auto --runs 3
+```
+
+`scripts/backends.mjs` captures each backend (`tvstack.html?backend=`) at the capture states
+(hero, rail, down; `?virtual=0` too) by copying each drawn frame onto a 2D canvas in the frame's
+own task, and diffs them against WebGL1 (exit 1 on a difference or a page that fell back).
+`bench.mjs --out <name>` writes `results/<name>.{json,md}`; the apps take turns within each run.
+`tizen.mjs --backends` makes the launcher run only our page once per backend
+(`results/tv-tvstack-<backend>.json`, with `backend`, the one that drew, and `apis`, what the TV
+has). `src/bench.ts` counts WebGPU draws, textures and uploads by wrapping its prototypes.
 
 Headless Chrome on a desktop is not a TV: CPU throttling slows JavaScript but not the GPU, and
 the GPU is the machine's own. Report it as such, and get TV numbers before deciding on

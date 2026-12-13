@@ -130,6 +130,13 @@ crop and size). `settle()` flushes frames while the decodes resolve. Use it for 
 for the GPU (image fit and UVs, image events, `onLayout`); how it looks is still checked in a
 browser by the benchmark example (see the `stack-renderer` skill).
 
+`backends.test.ts` picks and falls back between backends on fakes (`test/fake-gpu.ts`: a canvas
+whose contexts each test chooses, a WebGL context that accepts every call, `navigator.gpu` with
+adapters, devices and `lose()`), checks `createRenderer` with a recording backend, and the
+instance records (`src/instances.ts`) word by word. How the backends draw (`webgl2.ts`,
+`webgpu.ts`) is checked in a browser: compare their pixels with the benchmark's `backends` script
+(see the `stack-renderer` skill).
+
 ## The example check
 
 `scripts/example-check.mjs` serves `examples/hello` and `examples/host` with `vite preview`

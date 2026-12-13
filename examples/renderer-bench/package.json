@@ -9,6 +9,7 @@
     "build": "node scripts/images.mjs && vite build",
     "preview": "vite preview --port 5190 --host",
     "bench": "node scripts/bench.mjs",
+    "backends": "node scripts/backends.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "tizen": "node scripts/tizen.mjs",
     "tv-capture": "node scripts/tv-capture.mjs",

@@ -1,7 +1,8 @@
 # @tv-stack/renderer
 
-A renderer for TV apps: a retained tree of nodes drawn with WebGL1, on demand. It is built for a
-steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
+A renderer for TV apps: a retained tree of nodes drawn with WebGL1, on demand (WebGL2 and WebGPU
+backends are opt-in: [Backends](#backends)). It is built for a steady 60 fps on TV hardware (webOS,
+Tizen and other Chromium 68+ engines):
 
 - **No work when nothing changed.** A frame runs only when a node is dirty; a frame that finds
   nothing dirty makes no GL call, and neither does one whose changes are all off the screen (an
@@ -84,7 +85,8 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 | `resizeImages`      | `true`          | Decodes images at their drawn size, so an atlas holds no more pixels than the screen shows. `false` keeps the file's size and lets the GPU scale it.                                                                                                                                                                                                              |
 | `imageWorker`       | `true`          | Loads, decodes and resizes images in a Web Worker (from a `blob:` URL). Falls back to the main thread where a worker cannot start (a CSP without `worker-src blob:`) or lacks `createImageBitmap`. Resizing on the main thread stalls frames in Chrome (10 dropped frames per run at 6x in the benchmark): without the worker, think about `resizeImages: false`. |
 | `damage`            | `false`         | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                                                                                                                                                                                                                              |
-| `webgl2`            | `false`         | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                                                                                                                                                                                                                               |
+| `webgl2`            | `false`         | Tries a WebGL2 context first (32-bit indices without an extension), with the WebGL1 programs. For the WebGL2 backend, see `backend`.                                                                                                                                                                                                                              |
+| `backend`           | WebGL1          | A backend factory: `webgl2` from `@tv-stack/renderer/webgl2`, or what `requestWebGPU()` (`./webgpu`) or `pickBackend()` (`./gpu`) resolves to. Where it returns `null`, WebGL1. See [Backends](#backends).                                                                                                                                                        |
 | `contextAttributes` |                 | Extra context attributes.                                                                                                                                                                                                                                                                                                                                         |
 
 The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `createNode(props)`,
@@ -175,7 +177,8 @@ leaves the layout (`absolute`, another parent, `layout: null`) is placed by `x` 
 `drawCalls`, `quads`, `uploadBytes`, `textureBytes` (`imageBytes` + `textBytes`),
 `pendingUploads`, `frameMs` and its parts (`uploadMs`, `layoutMs`, `updateMs`, `drawMs`),
 `written` (nodes rewritten or shifted), `rebuilt` (the draw order was rebuilt), `contextLosses`,
-`imageWorker` (images are decoded in a worker).
+`imageWorker` (images are decoded in a worker), `backend` (`"webgl"`, `"webgl2"` or `"webgpu"`:
+the one drawing).
 
 ## Opt-in parts
 
@@ -290,6 +293,72 @@ same: images load only near the screen either way. Run it with
 of drawn frames, the worst gap between frames, the work per frame (ms), draw calls, quads and
 texture MB. Frames are drawn only when something changes, so an idle screen shows no fps: read it
 while moving.
+
+### Backends: `@tv-stack/renderer/webgl2`, `/webgpu`, `/gpu`
+
+The root entry draws with WebGL1. Three subpaths add the newer APIs where the device has them,
+with WebGL1 as the fallback:
+
+```ts
+import { createGpuRenderer } from "@tv-stack/renderer/gpu";
+
+// WebGPU (navigator.gpu, an adapter and a device), else WebGL2, else WebGL1.
+const renderer = await createGpuRenderer({ width: 1920, height: 1080 });
+renderer.stats.backend; // "webgpu", "webgl2" or "webgl"
+```
+
+Or one backend alone (an app pays only for the one it imports):
+
+```ts
+import { createRenderer } from "@tv-stack/renderer";
+import { webgl2 } from "@tv-stack/renderer/webgl2";
+import { requestWebGPU } from "@tv-stack/renderer/webgpu";
+
+createRenderer({ backend: webgl2 }); // WebGL1 where there is no WebGL2
+
+// WebGPU starts asynchronously: ask for it first. null without navigator.gpu, an adapter or a device.
+const gpu = await requestWebGPU({ fallback: webgl2 });
+createRenderer({ backend: gpu || webgl2 });
+```
+
+| Export                                               | What it does                                                                                                                                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `webgl2` (`./webgl2`)                                | A backend factory: the WebGL2 backend, or `null` without a WebGL2 context. Where WebGL2 is there but its shaders do not build, the WebGL1 programs on the WebGL2 context.                                                            |
+| `requestWebGPU(options?)` (`./webgpu`)               | Resolves to a backend factory, or `null` without `navigator.gpu`, an adapter or a device. Options: `powerPreference` (default `"high-performance"`), `fallback` (the factory used when the device is lost for good; default WebGL1). |
+| `pickBackend(backends?, powerPreference?)` (`./gpu`) | Resolves to a factory that makes the first of `backends` (default `["webgpu", "webgl2", "webgl"]`) the device has; WebGL1 is the last resort whether listed or not.                                                                  |
+| `createGpuRenderer(options?)` (`./gpu`)              | `pickBackend(options.backends, options.powerPreference)`, then `createRenderer` with it. An app's own `backend` is used as it is.                                                                                                    |
+
+What each one does with its API, beyond the WebGL1 backend (same batches, same draw calls):
+
+- **WebGL2**: the quads are **instances**. One record of 24 words per quad, in draw order, in an
+  RGBA32UI texture the vertex shader reads with `texelFetch`; a batch is one
+  `drawArraysInstanced` of a 4-vertex strip after one `u_base` uniform. A moved or changed quad
+  uploads 96 bytes instead of 224 (4 vertices), and there is no index buffer. The canvas size and
+  the 64 layer offsets are one **uniform block** shared by every program (one upload when a layer
+  moves, not one per program). Atlas pages are immutable (**`texStorage2D`**; text pages are
+  `R8`). There are no vertex attributes, so the vertex array object bound once is an empty one.
+- **WebGPU**: **one render pass** a frame; the instance records are an instance-step vertex buffer
+  written with `queue.writeBuffer` only where quads changed, and a batch is one `draw` with its
+  first instance; the uniforms are one buffer in a **bind group** set once per pass, and each
+  atlas page has its bind group, made once. Images and text lines go to their page with
+  **`copyExternalImageToTexture`** (text pages are `r8unorm`). It draws the whole canvas each
+  frame: `damage` is not used (a WebGPU canvas keeps nothing from the frame before).
+
+**Context and device loss.** WebGL backends rebuild on `webglcontextrestored` as before. A lost
+WebGPU device is asked for again; where there is none, the backend draws with its `fallback`
+(WebGL2, then WebGL1 with `./gpu`) on a new canvas put in the old one's place, with its size, id,
+classes and style (a canvas that had WebGPU cannot have WebGL): `renderer.canvas` and
+`stats.backend` follow, and every texture is made again as after a context loss.
+
+**Same picture.** `pnpm --filter example-renderer-bench backends` captures the benchmark's home
+screen drawn by each backend at 3 focus states, with and without virtual rails, and compares them
+with WebGL1 pixel by pixel:
+
+<!-- backends-diff -->
+
+**Cost.** `pnpm size`, gzipped, on top of the plain renderer: <!-- backends-size -->
+
+<!-- backends-results -->
 
 ### `@tv-stack/renderer/solid`
 
@@ -567,7 +636,11 @@ LAN (port 5190): open `http://<computer>:5190/` (the launcher), or
 ## Old TV engines
 
 The build lowers syntax to Chromium 68, and the code calls no newer built-in (`pnpm legacy`).
-WebGL1 only, with `OES_element_index_uint` for more than 16383 quads (or WebGL2 with `webgl2`).
+WebGL1 by default, with `OES_element_index_uint` for more than 16383 quads (or a WebGL2 context
+with `webgl2`). The WebGL2 backend needs GLSL ES 3.00 (`texelFetch` in the vertex shader,
+`unpackUnorm4x8`, integer textures), which every WebGL2 has; it falls back to the WebGL1
+programs where they do not build. `./gpu` uses only what Chromium 68 has where WebGPU is
+missing (it checks `navigator.gpu` first).
 Text uses Canvas2D (`fillText`, `measureText`). Images are loaded with `XMLHttpRequest` (which
 also reads the `file:` URLs of a packaged TV app; `fetch` does not) and decoded with
 `createImageBitmap` in a Web Worker made from a `blob:` URL, resized there to the node's size
@@ -589,8 +662,8 @@ which one runs.
   format is stretched (and `onLoad` reports its decoded size).
 - Text is Canvas2D rasterised per line: no MSDF, so text scaled up is blurry until it is drawn
   again at the new size, and a new line costs a raster and an upload.
-- No instancing: 4 vertices of 14 floats per quad. The ANGLE/WebGL2 instanced fast path is not
-  done.
+- The WebGL1 backend has no instancing (4 vertices of 14 floats per quad); the WebGL2 and WebGPU
+  backends draw instances.
 - Clips are scissor rectangles: a clip inside a scaled node is clipped to its box, not to
   rounded corners.
 - No effects (blur of what is behind, masks, shaders per node).

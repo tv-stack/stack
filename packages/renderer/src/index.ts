@@ -1,8 +1,10 @@
 // @tv-stack/renderer: a retained scene of nodes drawn with WebGL on demand, for TV apps. Optional
 // parts are subpaths: `@tv-stack/renderer/animation` (tweens, springs), `/virtual` (virtual lists
-// and rails), `/stats` (an fps overlay) and `/solid` (Solid 2 JSX).
+// and rails), `/stats` (an fps overlay), `/solid` (Solid 2 JSX), and the backends `/webgl2`,
+// `/webgpu` and `/gpu` (picks the best one the device has).
 export { createRenderer } from "./renderer";
 export type { Renderer, RendererOptions, RendererStats } from "./renderer";
+export type { Backend, BackendFactory, Batch, Scissor } from "./gl";
 export {
   DIRTY_ALPHA,
   DIRTY_CHILD,

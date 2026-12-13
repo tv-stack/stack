@@ -3,6 +3,10 @@
 //
 //   pnpm --filter example-renderer-bench build
 //   pnpm --filter example-renderer-bench bench -- --throttle 1,4,6 --runs 3
+//   pnpm --filter example-renderer-bench bench -- --apps tvstack,tvstack-webgl2,tvstack-webgpu --out backends
+//
+// --apps picks the pages (tvstack-webgl2 and tvstack-webgpu are the @tv-stack/renderer page on
+// those backends); --out <name> writes results/<name>.{json,md} instead of results/results.*.
 //
 // For each app and CPU throttling rate (Emulation.setCPUThrottlingRate: 4 means the main thread runs
 // 4 times slower), each run opens the page in a fresh browser context (a cold cache) with a
@@ -31,10 +35,13 @@ const runs = Number(arg("runs", "3"));
 // it): more profiled runs give a steadier median.
 const profileRuns = Number(arg("profile-runs", String(runs)));
 const port = Number(arg("port", "5192"));
+const outName = arg("out", "results");
 const only = arg("apps", "tvstack,tvstack-all,solidtv").split(",");
 const APPS = [
   { id: "tvstack", name: "@tv-stack/renderer", path: "tvstack.html" },
   { id: "tvstack-all", name: "@tv-stack/renderer, no virtual rails", path: "tvstack.html?virtual=0" },
+  { id: "tvstack-webgl2", name: "@tv-stack/renderer, WebGL2", path: "tvstack.html?backend=webgl2" },
+  { id: "tvstack-webgpu", name: "@tv-stack/renderer, WebGPU", path: "tvstack.html?backend=webgpu" },
   { id: "solidtv", name: "@solidtv/renderer", path: "solidtv.html" },
 ].filter((a) => only.includes(a.id));
 
@@ -80,7 +87,11 @@ function bundle(entry) {
 const sizes = { tvstack: bundle("tvstack.html"), solidtv: bundle("solidtv.html") };
 
 const server = await preview({ root, logLevel: "silent", preview: { port, strictPort: true } });
-const browser = await chromium.launch({ executablePath, headless: true, args: ["--enable-precise-memory-info"] });
+const browser = await chromium.launch({
+  executablePath,
+  headless: true,
+  args: ["--enable-precise-memory-info"],
+});
 const chromeVersion = browser.version();
 const median = (xs) => {
   const s = xs.slice().sort((a, b) => a - b);
@@ -152,16 +163,19 @@ function summarize(profile) {
 }
 
 const results = [];
-for (const app of APPS) {
-  for (const rate of rates) {
-    const list = [];
-    for (let r = 0; r < runs; r++) {
+// The apps take turns within each run, so a busier machine for a while hits them all.
+for (const rate of rates) {
+  const lists = APPS.map(() => []);
+  for (let r = 0; r < runs; r++)
+    for (const [i, app] of APPS.entries()) {
       const { result } = await once(app, rate, false);
-      list.push(result);
+      lists[i].push(result);
       console.log(
         `${app.name} x${rate} run ${r + 1}: ${result.fpsAvg} fps, 1% low ${result.fpsP1Low}, dropped ${result.dropped}, p95 ${result.frameP95} ms`,
       );
     }
+  for (const [i, app] of APPS.entries()) {
+    const list = lists[i];
     const keys = Object.keys(list[0]).filter((k) => typeof list[0][k] === "number");
     const med = { app: app.id, renderer: app.name, throttle: rate, runs, gl: list[0].gl };
     for (const k of keys) med[k] = median(list.map((x) => x[k]));
@@ -195,7 +209,7 @@ const meta = {
   platform: `${process.platform} ${process.arch}`,
 };
 writeFileSync(
-  out + "results.json",
+  out + outName + ".json",
   await format(JSON.stringify({ meta, sizes, results, profiles, profileRate }), { parser: "json", printWidth: 120 }),
 );
 
@@ -203,10 +217,10 @@ const kb = (b) => (b / 1024).toFixed(1);
 const mb = (b) => (b / 1048576).toFixed(1);
 let md = `Headless Chrome ${meta.chrome}, ${meta.platform}, GPU: ${meta.gl}. Canvas 1920x1080, median of ${runs} runs.\n\n`;
 md +=
-  "| Renderer | CPU | fps avg | fps 1% low | dropped | frame p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |\n";
+  "| Renderer | CPU | fps avg | fps 1% low | dropped | frame p50 / p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |\n";
 md += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
 for (const r of results)
-  md += `| ${r.renderer} | ${r.throttle}x | ${r.fpsAvg.toFixed(1)} | ${r.fpsP1Low.toFixed(1)} | ${r.dropped} | ${r.frameP95.toFixed(1)} | ${r.rafMsAvg.toFixed(2)} / ${r.rafMsP95.toFixed(2)} | ${r.keyMsAvg.toFixed(2)} / ${r.keyMsMax.toFixed(1)} | ${r.drawCallsAvg.toFixed(1)} (${r.drawCallsMax}) | ${mb(r.textureBytes)} | ${mb(r.heapBytes)} | ${Math.round(r.firstFrameMs)} |\n`;
+  md += `| ${r.renderer} | ${r.throttle}x | ${r.fpsAvg.toFixed(1)} | ${r.fpsP1Low.toFixed(1)} | ${r.dropped} | ${r.frameP50.toFixed(1)} / ${r.frameP95.toFixed(1)} | ${r.rafMsAvg.toFixed(2)} / ${r.rafMsP95.toFixed(2)} | ${r.keyMsAvg.toFixed(2)} / ${r.keyMsMax.toFixed(1)} | ${r.drawCallsAvg.toFixed(1)} (${r.drawCallsMax}) | ${mb(r.textureBytes)} | ${mb(r.heapBytes)} | ${Math.round(r.firstFrameMs)} |\n`;
 md += `\n| App | JavaScript (min) | gzip | by chunk (gzip) |\n| --- | --- | --- | --- |\n`;
 for (const [k, s] of Object.entries(sizes))
   md += `| ${k} | ${kb(s.min)} KB | ${kb(s.gzip)} KB | ${Object.entries(s.chunks)
@@ -221,5 +235,5 @@ for (const [k, p] of Object.entries(profiles)) {
   md += "\n";
 }
 // Formatted like the repo (aligned tables), so it can be pasted into the README as it is.
-writeFileSync(out + "results.md", await format(md, { parser: "markdown", printWidth: 120 }));
+writeFileSync(out + outName + ".md", await format(md, { parser: "markdown", printWidth: 120 }));
 console.log("\n" + md);
