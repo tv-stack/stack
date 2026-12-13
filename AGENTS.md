@@ -44,8 +44,11 @@ Other folders:
   `dist-tizen/`, git-ignored), signs it with the active Tizen Studio profile, installs and starts
   it with `sdb`, and collects the TV's results on port 5191 (`results/tv-<app>.json`, the median of
   `--runs <n>` launches; with `--warm` each page runs the key script twice and the second pass goes
-  to `results/tv-<app>-warm.json`; canvas captures of both on the TV are `results/tv-*.png`). Built by
-  `pnpm build`, not run in CI.
+  to `results/tv-<app>-warm.json`; canvas captures of both on the TV are `results/tv-*.png`);
+  `scripts/capture.mjs` reads back our page's exact pixels at fixed focus states in headless
+  Chrome and diffs two captures pixel by pixel (a change meant to draw the same picture must show
+  0 differing pixels). `images.mjs` also writes each poster at the sizes the cards draw it
+  (`?sized` loads them through the renderer's `imageUrl`). Built by `pnpm build`, not run in CI.
 - `scripts/size-check.mjs`, `scripts/size/*.ts`, `scripts/size-baseline.json`: the bundle-size check.
 - `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
 - `scripts/example-check.mjs`: runs the built example in headless Chrome.
@@ -104,6 +107,11 @@ node packages/hot-update/bin/hot-update.js --help
 
 # The renderer benchmark (after `pnpm build`; CHROME_PATH if Chrome is not in a usual place)
 pnpm --filter example-renderer-bench bench -- --throttle 1,4,6 --runs 3
+
+# The renderer's exact pixels at fixed focus states (headless Chrome, after `pnpm build`), and the
+# pixel-by-pixel comparison of two captures: the proof that a change draws the same picture
+pnpm --filter example-renderer-bench capture -- --out /tmp/before
+pnpm --filter example-renderer-bench capture -- --diff /tmp/before /tmp/after
 
 # The benchmark as a signed Tizen app (.wgt) only; with a TV's IP instead of --package-only, it
 # also installs, starts it and collects the results (Tizen Studio, a certificate profile, the TV in

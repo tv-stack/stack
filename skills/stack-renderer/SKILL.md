@@ -36,6 +36,10 @@ on a slow CPU, and by the benchmark.
   out. The bounds each quad had then are kept (`orderBounds`): a quad that grows out of them
   (`outgrown`) is checked against the quads it was batched past (`orderIndex`, `slotBatch`), and
   only an overlap rebuilds the order, so a focus scale animation does not rebuild every frame.
+  A batch's `box` covers its quads (`outgrown` grows it when a quad moves without a rebuild; it
+  may be bigger, never smaller): `GLBackend.draw` skips a batch whose box plus its layer's offset
+  is wholly off the screen (the rails a page scrolled away), which halves the bench's draw calls.
+  A new way to move a quad must keep calling `outgrown`, or a batch on the screen goes missing.
 - Dirty flags (`src/node.ts`): `TRANSFORM`, `ALPHA`, `VISUAL`, `TEXT`, `SIZE`, `LAYOUT`, and
   `CHILD` up the path to the root. A setter that changes the look marks `VISUAL`; a size change
   marks the parent's layout. Changing what is drawn at all (alpha to or from 0, hidden, insert,
@@ -53,6 +57,8 @@ on a slow CPU, and by the benchmark.
   scales it on an `OffscreenCanvas` when it is wrong. Keep that check. The worker also reads
   whether the file is opaque (`opaqueFile`: JPEG, PNG without alpha or `tRNS`, passed to the
   worker as an argument); `writeNode` drops the fill under an opaque image at full alpha.
+  `imageUrl(src, w, h)` (opt-in) gives the URL the decoder loads for a size (a resizing CDN);
+  the key stays `src|wxh`, so it changes only where the bytes come from.
 - Image sharpness: the image quad's UVs put its first and last pixel centres on the first and
   last texel centres, so at its own size an image maps texel on pixel (an inset of half a texel
   at both ends, as there was before, blurs every poster). A node drawn bigger than its image
@@ -96,9 +102,15 @@ on a slow CPU, and by the benchmark.
   `writeNode` may allocate (it runs when a look changes).
 - The texture caches never evict what was drawn in the last 2 frames (`keepFrames`); they go over
   the budget instead and say so (`over`). Keep that rule and its test in `atlas.test.ts`.
-- Text is drawn by Canvas2D into an alpha atlas, one entry per line (font, size, line). A new
+- Text is drawn by Canvas2D into an alpha atlas, one entry per line (font, size, line), on pages
+  a quarter of `atlasSize` tall (`pageHeight`: a screen's lines fill a few hundred rows). A new
   line past the upload budget waits for the next frame (`deferredText`), except on the first
-  frame.
+  frame. A cache of single glyphs is not pixel-identical to whole lines (kerning, fractional
+  advances: hundreds to thousands of pixels differ per line), so do not swap to one without the
+  owner's say.
+- The owner's rule is no quality loss: no RGB565, no compressed textures, no lower render
+  resolution, no lossy resize. A change meant to draw the same picture shows 0 differing pixels
+  in `capture --diff` (below) before and after; explain any pixel that differs or drop the change.
 - Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats` or `solid`,
   and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
@@ -141,7 +153,19 @@ the PR). Options: `--throttle`, `--runs`, `--port`, `--apps tvstack,tvstack-all,
 names in the profile.
 
 Pages take `?run` (run the script on load and show the result on screen), `?fps` (a DOM fps box,
-both apps), `?stats` (the renderer's own overlay), `?damage` and `?virtual=0` (ours). On a TV,
+both apps), `?stats` (the renderer's own overlay), `?damage`, `?sized` (posters at their drawn
+size through `imageUrl`) and `?virtual=0` (ours).
+
+```bash
+pnpm --filter example-renderer-bench capture -- --out /tmp/before   # this build's pixels
+pnpm --filter example-renderer-bench capture -- --diff /tmp/before /tmp/after
+```
+
+`scripts/capture.mjs` opens our page (`--query`, default `` and `virtual=0`) at three focus
+states (hero, rail, down), reads every drawn frame back with `readPixels` right after its draw
+calls and keeps the last one once nothing is left to load, as raw RGBA and PNG. `--diff` prints
+the differing pixels per state and writes `<name>-diff.png`. Two captures of one build are
+identical, so any difference is the change's. On a TV,
 open `http://<computer's LAN address>:5190/tvstack.html?run` from the dev server (it listens on
 the LAN), in the TV's browser or a packaged app that loads that URL.
 

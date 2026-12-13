@@ -117,7 +117,7 @@ export interface Batch {
   layer: number;
   /** Its quads' slots, in draw order. */
   slots: number[];
-  /** The box around its quads (x0, y0, x1, y1 in the layer). */
+  /** The box around its quads (x0, y0, x1, y1 in the layer); it may be bigger, never smaller. */
   box: number[];
   scissor: Scissor | null;
 }
@@ -313,7 +313,7 @@ export class GLBackend {
       }
   }
 
-  /** Clears and draws the batches; with `damage`, only inside it. */
+  /** Clears and draws the batches (not those wholly off the screen); with `damage`, only inside it. */
   draw(
     batches: Batch[],
     count: number,
@@ -340,6 +340,11 @@ export class GLBackend {
     const size = uint ? 4 : 2;
     for (let i = 0; i < count; i++) {
       const b = batches[i]!;
+      // All of it off the screen (a rail scrolled away in a layer): no draw call.
+      const box = b.box;
+      const ox = this.offsets[b.layer * 2]!;
+      const oy = this.offsets[b.layer * 2 + 1]!;
+      if (box[0]! + ox >= w || box[2]! + ox <= 0 || box[1]! + oy >= h || box[3]! + oy <= 0) continue;
       if (b.program !== this.current) {
         this.current = b.program;
         gl.useProgram(this.programs[b.program]!);

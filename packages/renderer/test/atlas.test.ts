@@ -70,6 +70,22 @@ describe("TextureCache", () => {
     expect(cache.bytes).toBe(100 * 100 + 80 * 30);
   });
 
+  test("pageHeight: shorter shared pages (text); a taller entry gets its own page", () => {
+    const made: string[] = [];
+    const cache = new TextureCache<string>(
+      { create: (w, h) => (made.push(`+${w}x${h}`), `${w}x${h}`), delete: () => {} },
+      { pageSize: 100, pageHeight: 25, budget: Infinity, bytesPerPixel: 1, padding: 1 },
+    );
+    const a = cache.add("a", 40, 20, 1);
+    expect(cache.add("b", 40, 20, 1).page).toBe(a.page);
+    // A third line does not fit beside them (2 x 42 + 42 > 100): a second short page.
+    expect(cache.add("c", 40, 20, 1).page).not.toBe(a.page);
+    // 24 + 2 padding is taller than the page: its own page.
+    expect(cache.add("tall", 30, 24, 1).page.packer).toBeUndefined();
+    expect(made).toEqual(["+100x25", "+100x25", "+30x24"]);
+    expect(cache.bytes).toBe(100 * 25 * 2 + 30 * 24);
+  });
+
   test("a short-lived entry goes where a page has room, else on its own page, never on a new shared page", () => {
     const { cache, made } = setup(Infinity);
     cache.add("a", 40, 40, 1);

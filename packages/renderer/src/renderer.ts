@@ -76,6 +76,13 @@ export interface RendererOptions {
    * costs a copy on some GPUs). Default `false`.
    */
   damage?: boolean;
+  /**
+   * The URL to load an image from, given its `src` and the size it is decoded at (canvas pixels):
+   * an app whose CDN resizes can ask it for that size, so the TV downloads and decodes no more
+   * pixels than it draws. Called for the node's size and for the bigger size of a node drawn
+   * scaled up (a focused card); with `resizeImages: false`, `w` and `h` are 0. Default: `src` as it is.
+   */
+  imageUrl?: (src: string, w: number, h: number) => string;
   /** Tries a WebGL2 context first (32-bit indices without an extension). Default `false`. */
   webgl2?: boolean;
   /** Extra context attributes. */
@@ -210,6 +217,14 @@ interface Preload {
 /** Milliseconds without animation before a preload is uploaded. */
 const PRELOAD_QUIET = 200;
 
+// Grows a box (x0, y0, x1, y1) to cover another.
+function cover(box: number[], x0: number, y0: number, x1: number, y1: number): void {
+  if (x0 < box[0]!) box[0] = x0;
+  if (y0 < box[1]!) box[1] = y0;
+  if (x1 > box[2]!) box[2] = x1;
+  if (y1 > box[3]!) box[3] = y1;
+}
+
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const raf: (cb: (t: number) => void) => unknown =
   typeof requestAnimationFrame === "function"
@@ -248,6 +263,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
+  const imageUrl = options.imageUrl;
   const decoder = createImageDecoder(options.imageWorker !== false);
   const preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
   const clearRgba = toRgba(options.clearColor === undefined ? 0x000000ff : options.clearColor);
@@ -268,6 +284,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   });
   const texts = new TextureCache<WebGLTexture>(backend(true), {
     pageSize,
+    // A quarter page: a screen's text lines fill a few hundred rows (1 MB, not 4 MB, of texture).
+    pageHeight: pageSize / 4,
     bytesPerPixel: 1,
     budget: options.textBudget === undefined ? 16 * 1024 * 1024 : options.textBudget,
   });
@@ -548,6 +566,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     orderBounds[b + 1] = y0;
     orderBounds[b + 2] = w;
     orderBounds[b + 3] = h;
+    // The batch's box keeps covering the quad: a batch whose box is off the screen is not drawn.
+    cover(batches[own]!.box, x0, y0, x0 + w, y0 + h);
   }
 
   // --- nodes ---
@@ -626,7 +646,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     pending.set(key, p);
     if (preload) preloading++;
     else nodeDecodes++;
-    decoder.decode(url, w, h).then(
+    decoder.decode(imageUrl ? imageUrl(url, w, h) : url, w, h).then(
       (d) => {
         if (preload) preloading--;
         else nodeDecodes--;
@@ -1420,11 +1440,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         target.box[3] = y1;
       }
       target.slots.push(slot);
-      const box = target.box;
-      if (x0 < box[0]!) box[0] = x0;
-      if (y0 < box[1]!) box[1] = y0;
-      if (x1 > box[2]!) box[2] = x1;
-      if (y1 > box[3]!) box[3] = y1;
+      cover(target.box, x0, y0, x1, y1);
     }
     let at = 0;
     // What the screen shows of the order: when only quads off the screen came or went, the

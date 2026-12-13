@@ -2,7 +2,7 @@
 // The home screen on @tv-stack/renderer, with @tv-stack/focus. ?virtual=0 makes every card (no
 // virtual rails); ?preload=<n> preloads the posters of n cards on each side of a virtual rail's
 // made ones (default 8, 0: none); ?stats shows the renderer's overlay; ?damage redraws only what
-// changed.
+// changed; ?sized loads each poster at the size it is drawn (`imageUrl`, as from a resizing CDN).
 import { mounted } from "../bench";
 import { createRenderer } from "@tv-stack/renderer";
 import { createAnimator } from "@tv-stack/renderer/animation";
@@ -19,6 +19,13 @@ const renderer = createRenderer({
   height: STAGE.height,
   clearColor: COLORS.bg,
   damage: params.has("damage"),
+  // The poster files scripts/images.mjs writes at the sizes the cards draw them (SIZED there).
+  imageUrl: params.has("sized")
+    ? (src, w, h) =>
+        /poster-\d+\.png$/.test(src) && /^(240x360|259x389)$/.test(w + "x" + h)
+          ? src.replace(".png", `@${w}x${h}.png`)
+          : src
+    : undefined,
 });
 const animator = createAnimator(renderer);
 const focus = createFocusEngine();
