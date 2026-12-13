@@ -241,3 +241,52 @@ describe("imageSize", () => {
     expect(imageSize(new Uint8Array([1, 2, 3]))).toEqual([0, 0]);
   });
 });
+
+describe("translate layers", () => {
+  // A layer with one box in it, and the box's quad where the layer's offset puts it.
+  const scene = () => {
+    const r = fakeRenderer();
+    const layer = r.renderer.createNode({ x: 0, y: 0, w: 1000, h: 100 });
+    layer.layer = true;
+    layer.insert(r.renderer.createNode({ x: 10, y: 10, w: 50, h: 50, color: 0xff0000ff }));
+    r.renderer.root.insert(layer);
+    r.renderer.flush();
+    return { ...r, layer, x: () => r.offsets()[0] };
+  };
+
+  test("a layer that moves by a fraction of a pixel is drawn where it is, by even steps", () => {
+    const { renderer, layer, x } = scene();
+    expect(x()).toBe(0);
+    const drawn: number[] = [];
+    for (let i = 1; i <= 8; i++) {
+      layer.x = -0.4 * i;
+      renderer.flush();
+      drawn.push(x()!);
+    }
+    // Not 0, -1, -1, -2, -2, -2, -3, -3 (whole pixels): each frame moves 0.4.
+    for (let i = 1; i < drawn.length; i++) expect(drawn[i]! - drawn[i - 1]!).toBeCloseTo(-0.4, 5);
+  });
+
+  test("a layer that stops between pixels is put on the nearest whole pixel the next frame", () => {
+    const { renderer, layer, x } = scene();
+    layer.x = -10.4;
+    renderer.flush();
+    layer.x = -10.7;
+    renderer.flush();
+    expect(x()).toBeCloseTo(-10.7, 5);
+    // It holds still: the next frame draws it on whole pixels, so its text is sharp.
+    renderer.flush();
+    expect(x()).toBe(-11);
+    renderer.flush();
+    expect(x()).toBe(-11);
+  });
+
+  test("a layer that jumps between pixels is on whole pixels once it holds still", () => {
+    const { renderer, layer, x } = scene();
+    // The first frame placed it at 0: a jump to a new place is one move, then it holds still.
+    layer.x = -20.3;
+    renderer.flush();
+    renderer.flush();
+    expect(x()).toBe(-20);
+  });
+});

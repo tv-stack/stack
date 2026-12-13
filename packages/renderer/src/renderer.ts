@@ -320,8 +320,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let orderIndex = new Int32Array(cap);
   let slotBatch = new Int32Array(cap);
   // Whether this frame changed what the screen shows: a frame that did not is not drawn (the
-  // canvas keeps the last one), as at the end of an ease where the layers' rounded offsets no
-  // longer move, or when an image arrives for a card off the screen.
+  // canvas keeps the last one), as when an image arrives for a card off the screen.
   let shown = true;
   let shownHash = 0;
   const drawnOffsets = new Float32Array(MAX_LAYERS * 2);
@@ -374,16 +373,25 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       ox = outer.ox;
       oy = outer.oy;
     }
+    const still = node.ox === ox + node.wx && node.oy === oy + node.wy;
     node.ox = ox + node.wx;
     node.oy = oy + node.wy;
     const i = node.layerIndex;
     layerStamp[i] = stamp;
-    // Whole canvas pixels, so text stays sharp.
-    offsets[i * 2] = Math.round(node.ox * ratio);
-    offsets[i * 2 + 1] = Math.round(node.oy * ratio);
+    const x = node.ox * ratio;
+    const y = node.oy * ratio;
+    // A layer that moves is drawn where it is, to a fraction of a canvas pixel, so a slow scroll (a
+    // glide slowing down, the end of an ease) moves by even steps instead of whole-pixel ones (1, 0,
+    // 1, 0). One that holds still is drawn on whole canvas pixels, so its text is sharp: the frame
+    // after one stopped between pixels works its origin out again (`unrounded`), and rounds it.
+    offsets[i * 2] = still ? Math.round(x) : x;
+    offsets[i * 2 + 1] = still ? Math.round(y) : y;
+    if (!still && (x % 1 || y % 1)) unrounded = true;
   }
   const layerStamp: number[] = [];
   for (let i = 0; i < MAX_LAYERS; i++) layerStamp.push(0);
+  // A layer was drawn between pixels: the next frame puts it on whole pixels if it stopped there.
+  let unrounded = false;
   let damage: Scissor | null = null;
   let listEntries: Entry<WebGLTexture>[] = [];
 
@@ -1650,7 +1658,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (again) lastAnimated = t0;
     const quiet = t0 - lastAnimated >= PRELOAD_QUIET;
     const preloadNow = readyPreloads.length > 0 && quiet;
-    const idle = !root.flags && !displayDirty && !ready.length && !writeLater.size && !preloadNow;
+    const idle = !root.flags && !displayDirty && !ready.length && !writeLater.size && !preloadNow && !unrounded;
     if (idle) {
       stats.idle++;
       if (again || settling.size || readyPreloads.length) requestFrame();
@@ -1670,8 +1678,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       writeLater.clear();
     }
     layersMoved = false;
+    const settleLayers = unrounded;
+    unrounded = false;
     update(root, null, false, null, first);
     first = false;
+    // A layer drawn between pixels last frame: its origin again, on whole pixels if it did not move.
+    if (settleLayers) layersMoved = true;
     if (layersMoved) {
       // Layers inside a moved layer were not visited: their origins follow.
       for (let i = 1; i < MAX_LAYERS; i++) {
@@ -1718,7 +1730,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.imageWorker = decoder.worker;
     sendEvents();
     for (const l of listeners) l(stats);
-    if (again || ready.length || readyPreloads.length || writeLater.size || root.flags || settling.size) requestFrame();
+    if (again || ready.length || readyPreloads.length || writeLater.size || root.flags || settling.size || unrounded)
+      requestFrame();
   }
 
   // Calls `onLayout` for the nodes whose box changed, and the image events, after the frame (they

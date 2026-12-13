@@ -5,8 +5,7 @@ steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
 
 - **No work when nothing changed.** A frame runs only when a node is dirty; a frame that finds
   nothing dirty makes no GL call, and neither does one whose changes are all off the screen (an
-  image that arrives for a card further down, the last steps of an ease that no longer move a
-  layer by a whole pixel): the screen keeps the last frame.
+  image that arrives for a card further down): the screen keeps the last frame.
 - **Cheap pixels, few GL calls.** Rounded boxes, borders, shadows, solid and gradient fills,
   images and text lines are quads in one vertex buffer, drawn by small programs that share one
   vertex shader: a plain fill or image only reads a color or a texel, and only quads with rounded
@@ -155,7 +154,9 @@ that scrolls up and down, a rail's content (the virtual list's content is a laye
 - The quads of a layer are not culled against the screen (they move without being visited), so
   keep what is in a layer bounded: a virtual list, a page of a few rails. Images and text in it
   still load only when they come within `preloadMargin` of the screen.
-- Offsets are whole canvas pixels, so text stays sharp while it scrolls.
+- A layer that moves is drawn where it is, to a fraction of a canvas pixel, so a slow scroll (a
+  glide slowing down, the end of an ease) moves by even steps instead of whole-pixel ones (1, 0, 1,
+  0). Once it holds still for a frame it is drawn on whole canvas pixels, so its text is sharp.
 - 63 layers can be active at once (the GPU's uniform space); a layer past that acts as a plain
   node. Layers nest.
 - A clip inside a moving layer rebuilds the draw order while it moves (its scissor moves).

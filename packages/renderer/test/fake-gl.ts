@@ -86,8 +86,11 @@ export function fakeRenderer(options: RendererOptions = {}): {
   quads(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
   /** Waits for the decodes and draws the frames they ask for. */
   settle(): Promise<void>;
+  /** The translate layers' offsets (canvas pixels) of the last frame drawn: x, y of layer 1, then layer 2, … */
+  offsets(): number[];
 } {
   let vertices: Float32Array = new Float32Array(0);
+  let offsets: number[] = [];
   const names = new Map<string, number>();
   const gl = new Proxy(
     {},
@@ -109,6 +112,10 @@ export function fakeRenderer(options: RendererOptions = {}): {
             return () => false;
           case "getAttribLocation":
             return () => 0;
+          case "uniform2fv":
+            return (_location: unknown, data: Float32Array) => {
+              if (data.length > 2) offsets = [...data.subarray(2)];
+            };
           case "bufferData":
             return (target: number, data: unknown) => {
               if (target === names.get("ARRAY_BUFFER") && data instanceof Float32Array) vertices = data;
@@ -151,6 +158,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
       }
       return out;
     },
+    offsets: () => offsets,
     async settle() {
       for (let i = 0; i < 5; i++) {
         renderer.flush();
