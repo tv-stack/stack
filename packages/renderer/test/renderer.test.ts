@@ -168,6 +168,27 @@ describe("onLayout", () => {
   });
 });
 
+describe("onLayout callbacks that change the tree", () => {
+  test("a callback that removes another node with onLayout: that one is not called", async () => {
+    fakeImages({});
+    const { renderer, settle } = fakeRenderer();
+    const calls: string[] = [];
+    const b = renderer.createNode({ w: 10, h: 10, onLayout: () => calls.push("b") });
+    const a = renderer.createNode({
+      w: 10,
+      h: 10,
+      onLayout: () => {
+        calls.push("a");
+        renderer.root.remove(b);
+      },
+    });
+    renderer.root.insert(a);
+    renderer.root.insert(b);
+    await settle();
+    expect(calls).toEqual(["a"]);
+  });
+});
+
 describe("imageSize", () => {
   test("PNG, GIF, JPEG and WebP headers", () => {
     expect(imageSize(pngHeader(1920, 1080))).toEqual([1920, 1080]);

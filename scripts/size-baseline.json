@@ -28,12 +28,12 @@
     "gzip": 126
   },
   "plain-renderer": {
-    "min": 43807,
-    "gzip": 16716
+    "min": 43826,
+    "gzip": 16721
   },
   "animation": {
-    "min": 46082,
-    "gzip": 17678
+    "min": 46101,
+    "gzip": 17684
   },
   "api-auth": {
     "min": 4612,
@@ -52,19 +52,19 @@
     "gzip": 2335
   },
   "renderer-solid": {
-    "min": 54158,
-    "gzip": 20558
+    "min": 54177,
+    "gzip": 20564
   },
   "solid": {
     "min": 4621,
     "gzip": 2032
   },
   "stats": {
-    "min": 44819,
-    "gzip": 17156
+    "min": 44838,
+    "gzip": 17162
   },
   "virtual": {
-    "min": 49614,
-    "gzip": 19164
+    "min": 49633,
+    "gzip": 19170
   }
 }

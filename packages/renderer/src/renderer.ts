@@ -1683,7 +1683,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function sendEvents(): void {
     for (const n of laidOut) {
       const box: Layout = { x: n._x + n._lx, y: n._y + n._ly, w: n._w, h: n._h };
-      const st = n.draw as DrawState;
+      const st = n.draw as DrawState | undefined;
+      // An earlier callback may have taken it out of the tree.
+      if (!st) continue;
       const key = box.x + " " + box.y + " " + box.w + " " + box.h;
       if (st.box !== key && n.onLayout) n.onLayout(n, box);
       st.box = key;
