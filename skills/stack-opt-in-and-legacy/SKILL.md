@@ -51,9 +51,11 @@ When an app grew on purpose: `node scripts/size-check.mjs --write`, commit
 `scripts/size-baseline.json`, and say why in the PR body (for a plain app, what each added byte
 pays for: an optional feature belongs in a subpath, where apps that do not use it pay nothing).
 
-A seam in the core for an opt-in part (the renderer's `backend` option, `Backend.watch`) still
+A seam in the core for an opt-in part (the renderer's `backend` option and `stats.backend`) still
 costs the plain app bytes: keep it to what the part cannot do without, measure it against the
-baseline (`pnpm size` prints the growth) and give the number in the PR.
+baseline (`pnpm size` prints the growth) and give the number in the PR. Gzip sizes differ by
+platform: CI (Linux) measures the renderer about 90 bytes bigger than macOS does, against a
+baseline written on macOS, so read the growth from CI's `pnpm size` log too.
 
 ## Old engines: Chromium 68
 

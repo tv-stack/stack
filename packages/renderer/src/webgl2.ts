@@ -309,10 +309,6 @@ class GL2Backend implements Backend {
       this.drawCalls++;
     }
   }
-
-  watch(lost: () => void, restored: () => void): () => void {
-    return GLBackend.prototype.watch.call(this as unknown as GLBackend, lost, restored);
-  }
 }
 
 /**

@@ -92,12 +92,17 @@ describe("WebGPU device loss", () => {
     const parent = fakeParent(canvas);
     const factory = (await requestWebGPU({ fallback }))!;
     const backend = factory(asCanvas(canvas), attributes)!;
+    // What the renderer hears: the events on its canvas, and the backend drawing after each.
     const calls: string[] = [];
-    const stop = backend.watch(
-      () => calls.push("lost"),
-      () => calls.push("restored " + backend.name),
-    );
-    return { canvas, parent, backend, calls, stop };
+    canvas.addEventListener("webglcontextlost", (e) => {
+      expect(e.cancelable).toBe(true);
+      calls.push("lost");
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      backend.init();
+      calls.push("restored " + backend.name);
+    });
+    return { canvas, parent, backend, calls };
   };
 
   test("a new device is asked for and the backend draws on it", async () => {
@@ -118,9 +123,13 @@ describe("WebGPU device loss", () => {
 
   test("without a new device it falls back to WebGL on a new canvas in the old one's place", async () => {
     const made: FakeCanvas[] = [];
+    // Shaders made on the new canvas's WebGL2 context: a count of the backend's init.
+    let shaders = 0;
+    const gl2 = fakeGL();
+    (gl2 as unknown as Record<string, unknown>).createShader = () => (shaders++, {});
     (globalThis as { document?: unknown }).document = {
       createElement: () => {
-        const c = fakeCanvas({ webgl2: fakeGL(), webgl: fakeGL() });
+        const c = fakeCanvas({ webgl2: gl2, webgl: fakeGL() });
         made.push(c);
         return c;
       },
@@ -141,10 +150,14 @@ describe("WebGPU device loss", () => {
       canvas.className,
       canvas.style.cssText,
     ]);
-    // The WebGL context's own losses are watched from then on.
+    // The init after the fall back made nothing again (the backend is new); the WebGL context's
+    // own losses reach the renderer's canvas from then on, and init makes it all again then.
+    const once = shaders;
+    expect(once).toBeGreaterThan(0);
     next.fire("webglcontextlost");
     next.fire("webglcontextrestored");
     expect(calls).toEqual(["lost", "restored webgl2", "lost", "restored webgl2"]);
+    expect(shaders).toBe(once * 2);
   });
 
   test("WebGL1 is the fallback by default", async () => {
@@ -158,18 +171,30 @@ describe("WebGPU device loss", () => {
     expect(calls).toEqual(["lost", "restored webgl"]);
   });
 
-  test("a device destroyed on purpose, or a loss after stop, is not handled", async () => {
-    const a = await start(["ok", "ok"]);
+  test("a device destroyed on purpose is not handled", async () => {
+    const { calls } = await start(["ok", "ok"]);
     gpu!.devices[0]!.lose("destroyed");
     await tick();
-    expect(a.calls).toEqual([]);
-    gpu!.remove();
-    const b = await start(["ok", "ok"]);
-    b.stop();
-    gpu!.devices[0]!.lose();
-    await tick();
-    await tick();
-    expect(b.calls).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(gpu!.devices.length).toBe(1);
+  });
+
+  test("when WebGPU cannot be configured, WebGL on a new canvas, its losses sent to the old one", async () => {
+    (globalThis as { document?: unknown }).document = {
+      createElement: () => fakeCanvas({ webgl: fakeGL() }),
+    };
+    gpu = fakeGPU(["ok"]);
+    const context = fakeGPUContext();
+    context.configure = () => {
+      throw new Error("no");
+    };
+    const canvas = fakeCanvas({ webgpu: context });
+    fakeParent(canvas);
+    const backend = (await requestWebGPU())!(asCanvas(canvas), attributes)!;
+    expect(backend.name).toBe("webgl");
+    expect(backend.canvas).not.toBe(canvas);
+    (backend.canvas as unknown as FakeCanvas).fire("webglcontextlost");
+    expect(canvas.fired).toEqual(["webglcontextlost"]);
   });
 
   test("requestWebGPU resolves to null without navigator.gpu", async () => {
@@ -182,8 +207,7 @@ describe("createRenderer and its backend", () => {
   function recorder(
     name: string,
     canvas: FakeCanvas,
-  ): { -readonly [K in keyof Backend]: Backend[K] } & { watched: number; restore(): void } {
-    let restored = () => {};
+  ): { -readonly [K in keyof Backend]: Backend[K] } & { inits: number } {
     const b = {
       name,
       canvas: asCanvas(canvas),
@@ -191,7 +215,7 @@ describe("createRenderer and its backend", () => {
       uintIndices: true,
       drawCalls: 0,
       uploadBytes: 0,
-      watched: 0,
+      inits: 0,
       createTexture: () => ({}) as WebGLTexture,
       deleteTexture() {},
       upload() {},
@@ -199,13 +223,8 @@ describe("createRenderer and its backend", () => {
       uploadIndices() {},
       setOffsets() {},
       draw() {},
-      watch(_lost: () => void, r: () => void) {
-        b.watched++;
-        restored = r;
-        return () => void b.watched--;
-      },
-      restore() {
-        restored();
+      init() {
+        b.inits++;
       },
     };
     return b;
@@ -216,9 +235,14 @@ describe("createRenderer and its backend", () => {
     const b = recorder("webgpu", canvas);
     const r = createRenderer({ canvas: asCanvas(canvas), imageWorker: false, backend: () => b });
     expect(r.stats.backend).toBe("webgpu");
-    expect(b.watched).toBe(1);
+    canvas.fire("webglcontextlost");
+    canvas.fire("webglcontextrestored");
+    expect(b.inits).toBe(1);
+    expect(r.stats.contextLosses).toBe(1);
     r.destroy();
-    expect(b.watched).toBe(0);
+    // Not listened to after destroy.
+    canvas.fire("webglcontextrestored");
+    expect(b.inits).toBe(1);
     const plain = createRenderer({
       canvas: asCanvas(fakeCanvas({ webgl: fakeGL() })),
       imageWorker: false,
@@ -235,7 +259,8 @@ describe("createRenderer and its backend", () => {
     const next = fakeCanvas({});
     b.name = "webgl2";
     b.canvas = asCanvas(next);
-    b.restore();
+    canvas.fire("webglcontextlost");
+    canvas.fire("webglcontextrestored");
     expect(r.stats.backend).toBe("webgl2");
     expect(r.stats.contextLosses).toBe(1);
     expect(r.canvas).toBe(next);

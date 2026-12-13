@@ -108,18 +108,20 @@ on a slow CPU, and by the benchmark.
   rotation without a plan for clips, culling and batching bounds (a rotated quad's box), the
   `shiftNode` fast path and the vertex format (a 15th float per vertex, or a packed one).
 - Textures are described on the CPU (image URL and size, text line and font), so a lost context
-  is rebuilt from the tree: the backend's `watch(lost, restored)` (`webglcontextlost` /
-  `webglcontextrestored` for WebGL, `device.lost` for WebGPU) calls the renderer back.
+  is rebuilt from the tree: the renderer listens to `webglcontextlost` / `webglcontextrestored`
+  on its canvas and calls `backend.init()` on restore. The WebGPU backend sends those events
+  itself (from `device.lost`, once it has a new device or fell back) and forwards them from the
+  replacement canvas, so the core has no loss code per API.
 
 ## Backends (`gl.ts` `Backend`, `webgl2.ts`, `webgpu.ts`, `gpu.ts`, `instances.ts`)
 
 - The renderer draws through `Backend` (`gl.ts`): textures, `uploadVertices` (the quads in slot
   order, dirty slot ranges), `uploadIndices` (the draw order, with every quad), `setOffsets`,
-  `draw(batches)`, `watch`. `GLBackend` (WebGL1) is the root entry's; `RendererOptions.backend`
+  `draw(batches)`, `init`. `GLBackend` (WebGL1) is the root entry's; `RendererOptions.backend`
   is a factory that returns another one or `null` (then WebGL1). Texture handles are the
   backend's own objects typed as `WebGLTexture`; the renderer only passes them back.
-- The core seam costs the plain app bytes (the `backend` option, `watch`, `stats.backend`, the
-  `canvas` getter): keep it that small; anything a backend can do itself stays in its subpath.
+- The core seam costs the plain app bytes (the `backend` option, `stats.backend`, the `canvas`
+  getter: 42 bytes gzipped): keep it that small; anything a backend can do itself stays in its subpath.
 - WebGL2 and WebGPU draw **instances**: `Instances` keeps one record of 24 words per quad in draw
   order (from the index buffer: slot = index / 4), copied bit for bit from vertices 0 and 3 and
   the 4 corner colors, and rewrites only the records of dirty slots. WebGL2 reads them in the

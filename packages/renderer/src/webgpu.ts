@@ -188,11 +188,15 @@ class GPUBackend implements Backend {
     this.frame = new Float32Array(4 + MAX_LAYERS * 2);
     this.instances = new Instances();
     this.pages = new Set();
-    this.init(device);
+    this.setup(device);
+    this.watch(device);
   }
 
+  /** Does nothing: the backend makes its resources again itself, on a new device. */
+  init(): void {}
+
   /** Makes every GPU resource on `device`: at start and on a new device after a loss. */
-  init(device: GPUDevice): void {
+  setup(device: GPUDevice): void {
     this.device = device;
     this.maxTexture = device.limits.maxTextureDimension2D;
     this.context.configure({ device, format: this.format, alphaMode: "opaque" });
@@ -418,29 +422,53 @@ class GPUBackend implements Backend {
     this.bundleSize = w * 65536 + h;
   }
 
-  watch(lost: () => void, restored: () => void): () => void {
-    let on = true;
-    const wait = (device: GPUDevice) =>
-      device.lost.then((info) => {
-        if (!on || info.reason === "destroyed") return;
-        lost();
-        requestDevice("high-performance").then((next) => {
-          if (!on) return;
-          if (next) {
-            this.init(next);
-            restored();
-            wait(next);
-          } else if (this.onFail) this.onFail();
-        });
+  /**
+   * Tells the renderer when `device` is lost (unless it was destroyed on purpose), then asks for a
+   * new device and makes everything again on it, or calls `onFail` when there is none.
+   */
+  watch(device: GPUDevice): void {
+    device.lost.then((info) => {
+      if (info.reason === "destroyed") return;
+      fire(this.canvas, "webglcontextlost");
+      requestDevice("high-performance").then((next) => {
+        if (next) {
+          this.setup(next);
+          fire(this.canvas, "webglcontextrestored");
+          this.watch(next);
+        } else if (this.onFail) this.onFail();
       });
-    wait(this.device);
-    return () => {
-      on = false;
-    };
+    });
   }
 
   /** Called when a lost device cannot be had again. */
   declare onFail: (() => void) | undefined;
+}
+
+/** Sends an event of `type` to `canvas`, the way the renderer hears of losses. */
+function fire(canvas: HTMLCanvasElement, type: string): void {
+  canvas.dispatchEvent(new Event(type, { cancelable: true }));
+}
+
+/**
+ * Makes a WebGL backend for `old`'s place: on a new canvas that takes its place, with the new
+ * canvas's loss events sent on to `old` (the canvas the renderer listens on). `null` when `make`
+ * gives none or throws.
+ */
+function replace(old: HTMLCanvasElement, make: (canvas: HTMLCanvasElement) => Backend | null): Backend | null {
+  let next: Backend | null = null;
+  try {
+    next = make(replaceCanvas(old));
+  } catch {
+    // No WebGL either.
+  }
+  if (next) {
+    next.canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      fire(old, "webglcontextlost");
+    });
+    next.canvas.addEventListener("webglcontextrestored", () => fire(old, "webglcontextrestored"));
+  }
+  return next;
 }
 
 /** A canvas in the place of `old`, with its size, id, classes and style. */
@@ -461,11 +489,19 @@ function replaceCanvas(old: HTMLCanvasElement): HTMLCanvasElement {
  */
 class Switching implements Backend {
   declare b: Backend;
-  declare make: (canvas: HTMLCanvasElement) => Backend | null;
+  /** True from the fall back to the renderer's `init` that follows it: the new backend is made already. */
+  declare fresh: boolean;
 
-  constructor(b: Backend, make: (canvas: HTMLCanvasElement) => Backend | null) {
-    this.b = b;
-    this.make = make;
+  constructor(gpu: GPUBackend, make: (canvas: HTMLCanvasElement) => Backend | null) {
+    this.b = gpu;
+    this.fresh = false;
+    gpu.onFail = () => {
+      const next = replace(gpu.canvas, make);
+      if (!next) return; // It stays lost.
+      this.b = next;
+      this.fresh = true;
+      fire(gpu.canvas, "webglcontextrestored");
+    };
   }
   get name(): string {
     return this.b.name;
@@ -518,23 +554,9 @@ class Switching implements Backend {
   ): void {
     this.b.draw(batches, count, clear, uint, damage);
   }
-  watch(lost: () => void, restored: () => void): () => void {
-    let stop = this.b.watch(lost, restored);
-    const gpu = this.b as GPUBackend;
-    gpu.onFail = () => {
-      stop();
-      let next: Backend | null = null;
-      try {
-        next = this.make(replaceCanvas(gpu.canvas));
-      } catch {
-        // No WebGL either: it stays lost.
-      }
-      if (!next) return;
-      this.b = next;
-      stop = next.watch(lost, restored);
-      restored();
-    };
-    return () => stop();
+  init(): void {
+    if (this.fresh) this.fresh = false;
+    else this.b.init();
   }
 }
 
@@ -556,7 +578,7 @@ export async function requestWebGPU(options: WebGPUOptions = {}): Promise<Backen
     try {
       gpu = new GPUBackend(canvas, context, device);
     } catch {
-      return make(replaceCanvas(canvas));
+      return replace(canvas, make);
     }
     return new Switching(gpu, make);
   };

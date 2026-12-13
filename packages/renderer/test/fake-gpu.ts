@@ -42,8 +42,11 @@ export interface FakeCanvas {
   getContext(type: string): unknown;
   addEventListener(type: string, f: (e: Event) => void): void;
   removeEventListener(type: string, f: (e: Event) => void): void;
+  dispatchEvent(e: Event): boolean;
   /** Sends a canvas event (webglcontextlost, webglcontextrestored). */
   fire(type: string): void;
+  /** The types of the events sent to the canvas, in order. */
+  fired: string[];
 }
 
 export function fakeCanvas(contexts: Record<string, unknown>): FakeCanvas {
@@ -69,9 +72,15 @@ export function fakeCanvas(contexts: Record<string, unknown>): FakeCanvas {
     removeEventListener(type, f) {
       listeners[type] = (listeners[type] || []).filter((g) => g !== f);
     },
-    fire(type) {
-      for (const f of listeners[type] || []) f({ preventDefault() {} } as Event);
+    dispatchEvent(e) {
+      c.fired.push(e.type);
+      for (const f of listeners[e.type] || []) f(e);
+      return true;
     },
+    fire(type) {
+      c.dispatchEvent(new Event(type, { cancelable: true }));
+    },
+    fired: [],
   };
   return c;
 }

@@ -351,7 +351,10 @@ What each one does with its API, beyond the WebGL1 backend (same batches, same d
 WebGPU device is asked for again; where there is none, the backend draws with its `fallback`
 (WebGL2, then WebGL1 with `./gpu`) on a new canvas put in the old one's place, with its size, id,
 classes and style (a canvas that had WebGPU cannot have WebGL): `renderer.canvas` and
-`stats.backend` follow, and every texture is made again as after a context loss.
+`stats.backend` follow, and every texture is made again as after a context loss. The renderer
+hears of every loss the same way: the WebGPU backend sends `webglcontextlost` and
+`webglcontextrestored` to the canvas the renderer was given, and so do the new canvas's WebGL
+events, so an app listening to them there keeps working.
 
 **Same picture.** `pnpm --filter example-renderer-bench backends -- --out <dir>` captures the benchmark's home
 screen drawn by each backend at 3 focus states, with and without virtual rails, and compares them
@@ -372,9 +375,8 @@ script to draw upside down, the captures turned back) WebGPU gives 0 differing p
 state, so nothing else differs: text and images sample exactly as with WebGL1.
 
 **Cost.** `pnpm size`, gzipped, on top of the plain renderer: `./webgl2` +2.6 KB, `./webgpu`
-+3.5 KB, `./gpu` (both) +5.4 KB. The seam in the core (the `backend` option, `Backend.watch`,
-`stats.backend`, the `canvas` getter) adds 85 bytes gzipped (172 minified) to an app that
-imports none of them.
++3.5 KB, `./gpu` (both) +5.4 KB. The seam in the core (the `backend` option, `stats.backend`, the
+`canvas` getter) adds 42 bytes gzipped (60 minified) to an app that imports none of them.
 
 **Measured.** Desktop: headless Chrome 158 on an Apple M2 (WebGPU and WebGL2 available), CPU
 throttled, median of 5 runs, the backends taking turns within each run (`results/backends.md`).

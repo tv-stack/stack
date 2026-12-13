@@ -1721,13 +1721,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   // --- context loss: textures are described on the CPU (URLs, text lines) and made again (a
-  // backend that could not get its GPU back may draw with another API from then on) ---
-  const onLost = () => {
+  // backend on another API sends these events too, and may draw with another API after one) ---
+  const onLost = (e: Event) => {
+    e.preventDefault();
     lost = true;
   };
   const onRestored = () => {
     lost = false;
     stats.contextLosses++;
+    gl.init();
     stats.backend = gl.name;
     pending.clear();
     ready.length = 0;
@@ -1747,7 +1749,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     shown = true;
     requestFrame();
   };
-  const unwatch = gl.watch(onLost, onRestored);
+  canvas.addEventListener("webglcontextlost", onLost, false);
+  canvas.addEventListener("webglcontextrestored", onRestored, false);
 
   const owner: NodeOwner = {
     requestFrame,
@@ -1823,7 +1826,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     destroy() {
       destroyed = true;
       decoder.destroy();
-      unwatch();
+      canvas.removeEventListener("webglcontextlost", onLost, false);
+      canvas.removeEventListener("webglcontextrestored", onRestored, false);
       images.reset();
       texts.reset();
     },

@@ -160,10 +160,12 @@ export interface Backend {
     damage: Scissor | null,
   ): void;
   /**
-   * Calls `lost` when the GPU is lost and `restored` once the backend made its resources again
-   * (on the same GPU, or with another API it fell back to). Returns a function that stops it.
+   * Makes the backend's resources again after a loss: the renderer calls it on a
+   * `webglcontextrestored` event of the canvas it was given. A backend on another API sends the
+   * `webglcontextlost` (cancelable) and `webglcontextrestored` events to that canvas itself, once
+   * it has its resources back, and its `init` does nothing.
    */
-  watch(lost: () => void, restored: () => void): () => void;
+  init(): void;
 }
 
 /** Makes a backend on the renderer's canvas, or returns `null` where it cannot (the WebGL1 backend is used then). */
@@ -218,9 +220,6 @@ export class GLBackend implements Backend {
     this.size = [0, 0];
     this.vbo = null;
     this.ibo = null;
-    this.vboBytes = 0;
-    this.iboBytes = 0;
-    this.uintIndices = false;
     this.bound = null;
     this.drawCalls = 0;
     this.uploadBytes = 0;
@@ -351,24 +350,6 @@ export class GLBackend implements Backend {
       this.iboBytes = bytes;
     } else gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, view);
     this.uploadBytes += view.byteLength;
-  }
-
-  watch(lost: () => void, restored: () => void): () => void {
-    const c = this.canvas;
-    const onLost = (e: Event) => {
-      e.preventDefault();
-      lost();
-    };
-    const onRestored = () => {
-      this.init();
-      restored();
-    };
-    c.addEventListener("webglcontextlost", onLost);
-    c.addEventListener("webglcontextrestored", onRestored);
-    return () => {
-      c.removeEventListener("webglcontextlost", onLost);
-      c.removeEventListener("webglcontextrestored", onRestored);
-    };
   }
 
   /** Sets the layers' offsets (x, y pairs in canvas pixels, layer 0 first). */
