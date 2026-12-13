@@ -14,9 +14,10 @@
 // listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
 // profile; the CLI is pointed at it for the signing step and set back after), --host <this computer's address as the TV sees it>
 // (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191),
-// --backends <list> (the launcher runs only our page, once per backend in the list: webgl, webgl2,
-// webgpu or auto, each result in results/tv-tvstack-<backend>.json, with the backend that drew and
-// the graphics APIs the TV has).
+// --backends <list> (the launcher runs only our page, on one backend of the list per launch, the
+// next one at each launch: webgl, webgl2, webgpu or auto; the app is started --runs times per
+// backend; each result in results/tv-tvstack-<backend>.json, with the backend that drew and the
+// graphics APIs the TV has).
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
 // 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
@@ -214,7 +215,8 @@ const server = createServer((req, res) => {
       return console.log("A result that is not JSON:", body.slice(0, 200));
     }
     if (!got[r.app]) return;
-    got[r.app].push(r);
+    // A backend that has its runs (the launches go round the list) keeps them.
+    if (got[r.app].length < runs) got[r.app].push(r);
     console.log(`\n${line(r, ` (run ${got[r.app].length} of ${runs})`)}\n  ${r.userAgent}`);
     const list = got[r.app];
     mkdirSync(root + "results", { recursive: true });
@@ -231,8 +233,13 @@ const server = createServer((req, res) => {
           .join(", ")}.`,
       );
       server.close();
-    } else if (Object.keys(got).every((a) => got[a].length === got[pages[0]].length)) {
-      // Both are in for this round: start the app again for the next one.
+    } else if (
+      backends.length
+        ? !flag("warm") || r.app.endsWith("-warm")
+        : Object.keys(got).every((a) => got[a].length === got[pages[0]].length)
+    ) {
+      // Each launch runs one backend: start the next. Without --backends, both renderers are in
+      // for this round: start the app again for the next one.
       spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
       setTimeout(launch, 3000);
     }

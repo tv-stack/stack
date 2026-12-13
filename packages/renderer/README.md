@@ -339,7 +339,10 @@ What each one does with its API, beyond the WebGL1 backend (same batches, same d
   `R8`). There are no vertex attributes, so the vertex array object bound once is an empty one.
 - **WebGPU**: **one render pass** a frame; the instance records are an instance-step vertex buffer
   written with `queue.writeBuffer` only where quads changed, and a batch is one `draw` with its
-  first instance; the uniforms are one buffer in a **bind group** set once per pass, and each
+  first instance. The draws are recorded in **render bundles** when the draw order changes (one per
+  run of batches with the same clip: a bundle cannot set the scissor), and each frame replays
+  them, so a frame that only moves layers or rewrites quads encodes a handful of
+  `executeBundles` instead of every draw; the uniforms are one buffer in a **bind group** set once per pass, and each
   atlas page has its bind group, made once. Images and text lines go to their page with
   **`copyExternalImageToTexture`** (text pages are `r8unorm`). It draws the whole canvas each
   frame: `damage` is not used (a WebGPU canvas keeps nothing from the frame before).

@@ -183,9 +183,24 @@ const gpu = globalThis as unknown as Record<string, { prototype: Proto } | undef
 if (gpu.GPURenderPassEncoder) {
   // Bytes per texel of each texture.
   const texel = new WeakMap<object, number>();
-  wrap(gpu.GPURenderPassEncoder.prototype, "draw", () => {
-    c.draws++;
+  const drew = (n: number) => {
+    c.draws += n;
     if (!c.firstDraw && c.mounted) c.firstDraw = performance.now();
+  };
+  wrap(gpu.GPURenderPassEncoder.prototype, "draw", () => drew(1));
+  // Draws recorded in render bundles count when a pass executes the bundle.
+  const recorded = new WeakMap<object, number>();
+  const bundle = gpu.GPURenderBundleEncoder!.prototype;
+  wrap(bundle, "draw", (e) => void recorded.set(e as object, (recorded.get(e as object) || 0) + 1));
+  const finish = bundle.finish!;
+  bundle.finish = function (this: object, ...a: unknown[]) {
+    const b = finish.apply(this, a) as object;
+    recorded.set(b, recorded.get(this) || 0);
+    recorded.delete(this);
+    return b;
+  };
+  wrap(gpu.GPURenderPassEncoder.prototype, "executeBundles", (_e, a) => {
+    for (const b of a[0] as object[]) drew(recorded.get(b) || 0);
   });
   const device = gpu.GPUDevice!.prototype;
   const createTexture = device.createTexture!;

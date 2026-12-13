@@ -130,7 +130,10 @@ on a slow CPU, and by the benchmark.
 - WebGL2's fragment shaders are `FRAGMENTS`/`HEAD` rewritten to GLSL ES 3.00 (text from the red
   channel of an R8 page); WebGPU's are the same math in WGSL (`SHADER` in `webgpu.ts`). A change
   to a shader changes all three: then run `backends` (below).
-- WebGPU: one render pass a frame, the whole canvas (it ignores `damage`); the canvas texture is
+- WebGPU: one render pass a frame, the whole canvas (it ignores `damage`); the batches are
+  recorded as render bundles (`record`, one per run of batches with the same clip) when the draw
+  order, the vertex buffer or the canvas size changes, and replayed with `executeBundles` (the
+  bench counts their draws when executed); the canvas texture is
   `getPreferredCanvasFormat()`, `alphaMode: "opaque"`. A lost device is asked for again; with
   none, `Switching` makes the fallback on a new canvas put in the old one's place (a canvas that
   had WebGPU cannot have WebGL) and the renderer's `canvas` follows. WebGPU starts

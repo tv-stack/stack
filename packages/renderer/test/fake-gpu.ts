@@ -131,6 +131,13 @@ function device(gpu: FakeGPU): GPUDevice {
     createSampler: () => ({}),
     createBuffer: (desc: { size: number }) => ({ size: desc.size, destroy() {} }),
     createTexture: () => ({ createView: () => ({}), destroy() {} }),
+    createRenderBundleEncoder: () => ({
+      setBindGroup() {},
+      setVertexBuffer() {},
+      setPipeline() {},
+      draw: () => void d.draws++,
+      finish: () => ({}),
+    }),
     createCommandEncoder: () => ({
       beginRenderPass: () => ({
         setBindGroup() {},
@@ -138,6 +145,7 @@ function device(gpu: FakeGPU): GPUDevice {
         setPipeline() {},
         setScissorRect() {},
         draw: () => void d.draws++,
+        executeBundles() {},
         end() {},
       }),
       finish: () => ({}),

@@ -8,7 +8,8 @@
 //
 // What it does with WebGPU: one render pass per frame; the quads are instances in draw order in
 // one vertex buffer (96 bytes each, written with queue.writeBuffer only where they changed) and a
-// batch is one draw with its first instance; the canvas size and layer offsets are one uniform
+// batch is one draw with its first instance, recorded in render bundles when the draw order
+// changes and replayed by the frames after it; the canvas size and layer offsets are one uniform
 // buffer in the bind group set once per pass, each atlas page has its bind group, made once;
 // images and text lines go to their page with copyExternalImageToTexture. A lost device is asked
 // for again; where there is none, it draws with WebGL on a new canvas put in the old one's place.
@@ -126,6 +127,13 @@ const TEXTURE_COPY_DST = 0x02;
 const TEXTURE_BINDING = 0x04;
 const RENDER_ATTACHMENT = 0x10;
 
+/** A run of batches with the same clip, recorded as one render bundle. */
+interface Segment {
+  bundle: GPURenderBundle;
+  scissor: Scissor | null;
+  draws: number;
+}
+
 /** An atlas page: its texture and the bind group that samples it. */
 interface Page {
   texture: GPUTexture;
@@ -165,6 +173,9 @@ class GPUBackend implements Backend {
   declare vertices: GPUBuffer | null;
   declare instances: Instances;
   declare pages: Set<Page>;
+  /** The batches recorded as render bundles (null: record them at the next draw), and the canvas size they were for. */
+  declare bundles: Segment[] | null;
+  declare bundleSize: number;
 
   constructor(canvas: HTMLCanvasElement, context: GPUCanvasContext, device: GPUDevice) {
     this.name = "webgpu";
@@ -230,6 +241,7 @@ class GPUBackend implements Backend {
     });
     this.frameDirty = true;
     this.vertices = null;
+    this.bundles = null;
     this.pages.clear();
   }
 
@@ -274,6 +286,7 @@ class GPUBackend implements Backend {
   uploadIndices(indices: Uint16Array | Uint32Array, count: number, data: Float32Array): void {
     const inst = this.instances;
     inst.order(indices, count, data);
+    this.bundles = null;
     const size = inst.words.byteLength;
     if (!this.vertices || this.vertices.size < size) {
       if (this.vertices) this.vertices.destroy();
@@ -337,38 +350,72 @@ class GPUBackend implements Backend {
       ],
     });
     if (this.vertices && count) {
-      pass.setBindGroup(0, this.frameGroup);
-      pass.setVertexBuffer(0, this.vertices);
-      const screen = { x: 0, y: 0, w, h };
-      let pipeline = -1;
-      let page: Page | null = null;
+      if (!this.bundles || this.bundleSize !== w * 65536 + h) this.record(batches, count, w, h);
       let clipped = false;
-      for (let i = 0; i < count; i++) {
-        const b = batches[i]!;
-        if (b.scissor) {
-          const s = intersect(b.scissor, screen);
-          if (s.w <= 0 || s.h <= 0) continue;
-          pass.setScissorRect(s.x, s.y, s.w, s.h);
+      for (const seg of this.bundles!) {
+        const sc = seg.scissor;
+        if (sc) {
+          if (sc.w <= 0 || sc.h <= 0) continue;
+          pass.setScissorRect(sc.x, sc.y, sc.w, sc.h);
           clipped = true;
         } else if (clipped) {
           pass.setScissorRect(0, 0, w, h);
           clipped = false;
         }
-        if (b.program !== pipeline) {
-          pipeline = b.program;
-          pass.setPipeline(this.pipelines[pipeline]!);
-        }
-        const p = b.texture as unknown as Page | null;
-        if (p && p !== page) {
-          page = p;
-          pass.setBindGroup(1, p.group);
-        }
-        pass.draw(4, b.count / 6, 0, b.start / 6);
-        this.drawCalls++;
+        pass.executeBundles([seg.bundle]);
+        this.drawCalls += seg.draws;
       }
     }
     pass.end();
     device.queue.submit([encoder.finish()]);
+  }
+
+  /**
+   * Records the batches as render bundles, one per run of batches with the same clip (a bundle
+   * cannot set the scissor rect): the frames that follow replay them, until the draw order, the
+   * vertex buffer or the canvas size changes.
+   */
+  record(batches: Batch[], count: number, w: number, h: number): void {
+    const screen = { x: 0, y: 0, w, h };
+    const out: Segment[] = [];
+    let enc: GPURenderBundleEncoder | null = null;
+    let seg: Segment | null = null;
+    let pipeline = -1;
+    let page: Page | null = null;
+    const close = () => {
+      if (enc && seg) {
+        seg.bundle = enc.finish();
+        out.push(seg);
+      }
+    };
+    for (let i = 0; i < count; i++) {
+      const b = batches[i]!;
+      const sc = b.scissor ? intersect(b.scissor, screen) : null;
+      const prev = seg && seg.scissor;
+      if (!seg || (sc ? !prev || sc.x !== prev.x || sc.y !== prev.y || sc.w !== prev.w || sc.h !== prev.h : prev)) {
+        close();
+        enc = this.device.createRenderBundleEncoder({ colorFormats: [this.format] });
+        enc.setBindGroup(0, this.frameGroup);
+        enc.setVertexBuffer(0, this.vertices!);
+        seg = { bundle: null as unknown as GPURenderBundle, scissor: sc, draws: 0 };
+        pipeline = -1;
+        page = null;
+      }
+      if (b.program !== pipeline) {
+        pipeline = b.program;
+        enc!.setPipeline(this.pipelines[pipeline]!);
+      }
+      const p = b.texture as unknown as Page | null;
+      if (p && p !== page) {
+        page = p;
+        enc!.setBindGroup(1, p.group);
+      }
+      enc!.draw(4, b.count / 6, 0, b.start / 6);
+      seg!.draws++;
+    }
+    close();
+    this.bundles = out;
+    this.bundleSize = w * 65536 + h;
   }
 
   watch(lost: () => void, restored: () => void): () => void {
