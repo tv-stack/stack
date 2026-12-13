@@ -147,8 +147,13 @@ on a slow CPU, and by the benchmark.
 - Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url` or `solid`,
   and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
-- Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT: it may be read for
-  reference, and adapted code is credited in a comment and in the README.
+- Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT and
+  `@lightningjs/renderer` Apache-2.0: they may be read for reference, and adapted code is credited
+  in a comment and in the README.
+- A page on a renderer that culls what leaves the screen (`@solidtv/renderer`, `@lightningjs/renderer`)
+  must give every view that holds rows its real size, or a container with no size: a view given the
+  screen's height while its rows reach further is culled with all its rows once it scrolls away
+  (the `blank` check of the mixed scene catches it).
 
 ## Focus (`packages/focus/src/engine.ts`)
 
@@ -181,9 +186,11 @@ benchmark example.
 
 ## The benchmark (`examples/renderer-bench`)
 
-The same OTT home screen twice: `src/tvstack/` (this renderer, Solid through
-`@tv-stack/renderer/solid`) and `src/solidtv/` (`@solidtv/renderer` 2.1 with `@solidtv/solid`).
-`src/bench.ts` is loaded first by both: it counts WebGL calls and texture bytes, times
+The same OTT home screen three times: `src/tvstack/` (this renderer, Solid through
+`@tv-stack/renderer/solid`), `src/solidtv/` (`@solidtv/renderer` 2.1 with `@solidtv/solid`) and
+`src/lightning/` (`@lightningjs/renderer` 3.15 used directly: `createNode`/`createTextNode`, SDF
+text, its rounded and border shaders, keys and focus in the page, no framework). `src/bench.ts` is
+loaded first by each: it counts WebGL calls and texture bytes, times
 `requestAnimationFrame` callbacks, and runs the key script (`window.__bench.run`).
 
 ```bash
@@ -195,22 +202,23 @@ pnpm --filter example-renderer-bench dev                      # http://localhost
 `scripts/bench.mjs` serves the build on port 5192, runs each app in a fresh headless Chrome
 context per CPU throttling rate, takes medians, profiles one run at the first rate above 1, and
 writes `results/results.json` and `results/results.md` (paste those tables into the README and
-the PR). Options: `--throttle`, `--runs`, `--port`, `--apps tvstack,tvstack-all,solidtv`
-(`tvstack-all` turns the virtual rails off). Build with `BENCH_PROFILE=1` for unminified function
+the PR). Options: `--throttle`, `--runs`, `--port`, `--apps tvstack,tvstack-all,solidtv,lightning`
+(`tvstack-all` turns the virtual rails off), `--merge` (keep the other apps' results in the file and
+replace only those of `--apps`). Build with `BENCH_PROFILE=1` for unminified function
 names in the profile.
 
-`?scene=mixed&rows=<n>` (both pages; default 30 rows) draws the mixed scene instead of the home
+`?scene=mixed&rows=<n>` (every page; default 30 rows) draws the mixed scene instead of the home
 screen: a side menu and rows of six kinds (banners, posters, wide cards, featured posters, vertical
 lists, grids), focus drawn as a ring outside the item plus a background change, no scale.
 `src/mixed/scene.ts` has its data and key script; the script simulates `@tv-stack/focus`'s moves
-(memory, else nearest; a column entered along it, its near end), and the solidtv app sets `selected`
-before entering a row so it lands alike. `src/mixed/run.ts` checks every key's landing
+(memory, else nearest; a column entered along it, its near end), the solidtv app sets `selected`
+before entering a row so it lands alike, and the lightning app moves focus by the same rules itself. `src/mixed/run.ts` checks every key's landing
 (`mismatches` must be 0), reads back a column of the content area after each Up and Down (`blank`
 must be 0: a page that culls its rows draws only the menu, and its numbers look better than they
 are; `bench` exits with 1) and adds key-to-frame latency and numbers by part of the script and by
 the kind of row a scroll key lands in. `bench -- --scene mixed --rows 30` writes
 `results/mixed.{json,md}`; `tizen -- <TV_IP> --scene mixed` writes `results/tv-<app>-mixed.json`.
-Its rows are made only around the screen (`rowWindow`, the same window on both pages;
+Its rows are made only around the screen (`rowWindow`, the same window on every page;
 `?vvirtual=0` makes every row): a row made again is entered as a new group, and the script knows
 it. A rail entered with Up or Down jumps instead of animating, so a fast next key does not pick its
 entry from a moving rail. `?images=real` / `real-local` (both scenes, `src/images.ts`) draw TMDB

@@ -36,26 +36,28 @@ Other folders:
   `http://localhost:5181/mf-manifest.json` (or `VITE_HELLO_MANIFEST`) without hot-update. Ports:
   host 5180, mini app 5181, CDN 5182 (dev and preview). They use the built packages (their
   `dist`), not their source.
-- `examples/renderer-bench`: the benchmark of `@tv-stack/renderer` against `@solidtv/renderer` on
-  the same OTT home screen (hero, nav, 6 rails of 20 cards), or with `?scene=mixed&rows=<n>` the
+- `examples/renderer-bench`: the benchmark of `@tv-stack/renderer` against `@solidtv/renderer` and
+  `@lightningjs/renderer` (used directly, `src/lightning/`) on the same OTT home screen (hero, nav, 6 rails of 20 cards), or with `?scene=mixed&rows=<n>` the
   mixed scene (`src/mixed/`: a side menu and rows of banners, posters, wide cards, featured posters,
-  vertical lists and grids; `src/tvstack/Mixed.tsx`, `src/solidtv/Mixed.tsx`; its key script checks
-  that both apps land focus alike and that the content area draws after each Up and Down; rows made only around the screen, `?vvirtual=0` makes every row;
+  vertical lists and grids; `src/tvstack/Mixed.tsx`, `src/solidtv/Mixed.tsx`, `src/lightning/Mixed.ts`; its key script checks
+  that every app lands focus alike and that the content area draws after each Up and Down; rows made only around the screen, `?vvirtual=0` makes every row;
   docs in `examples/renderer-bench/README.md`). `?images=real` (TMDB CDN JPEGs) or
-  `?images=real-local` (the same from `public/tmdb/`, git-ignored) on both pages and scenes
+  `?images=real-local` (the same from `public/tmdb/`, git-ignored) on every page and scene
   (`src/images.ts`); `scripts/tmdb.mjs collect` writes the committed path list
   `src/tmdb-images.json` from `TMDB_API_KEY` (read from the environment of that run only, never
   written or committed), `scripts/tmdb.mjs download` fetches the files. Vite app on port 5190
-  (`tvstack.html`, `solidtv.html`), and a 1000-poster grid on `./virtual` against every card made (`grid.html`,
+  (`tvstack.html`, `solidtv.html`, `lightning.html`), and a 1000-poster grid on `./virtual` against every card made (`grid.html`,
   `scripts/grid.mjs` writes `results/grid.{json,md}`; not run in CI); `scripts/mixed-images.mjs` (which runs
   `scripts/images.mjs`) writes the posters, wide images and banners to `public/img/` (git-ignored) before
   `dev` and `build`; `scripts/bench.mjs` runs the scripted key presses in headless Chrome with CPU
   throttling and writes `results/results.{json,md}` (`--scene mixed --rows <n>`:
-  `results/mixed.{json,md}`; `--vvirtual 0` and `--images <mode>` add `-allrows`, `-<mode>`); `scripts/tizen.mjs` builds it as a Tizen TV
+  `results/mixed.{json,md}`; `--vvirtual 0` and `--images <mode>` add `-allrows`, `-<mode>`; `--apps` picks the pages and
+  `--merge` keeps the other pages' results in the file); `scripts/tizen.mjs` builds it as a Tizen TV
   app (`BENCH_TIZEN=<page>` builds in `vite.config.js`: one classic script per page, into
   `dist-tizen/`, git-ignored), signs it with the active Tizen Studio profile, installs and starts
   it with `sdb`, and collects the TV's results on port 5191 (`results/tv-<app>.json`, the median of
-  `--runs <n>` launches; with `--warm` each page runs the key script twice and the second pass goes
+  `--runs <n>` launches; `--apps tvstack,solidtv,lightning` picks the pages each launch runs, in turn
+  first; with `--warm` each page runs the key script twice and the second pass goes
   to `results/tv-<app>-warm.json`; with `--focus` the pages run the focus script instead, ours also
   with `?repeat`, into `results/tv-<app>-focus.json`; `--scene mixed` writes
   `results/tv-<app>-mixed[-allrows][-<images>][-warm].json` (`--vvirtual 0`, `--images <mode>`); canvas captures of both on the TV are

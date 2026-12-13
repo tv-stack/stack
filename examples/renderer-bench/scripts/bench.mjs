@@ -1,4 +1,4 @@
-// Runs the scripted remote-key session on both apps in headless Chrome and writes the results
+// Runs the scripted remote-key session on each app (tvstack, tvstack-all, solidtv, lightning) in headless Chrome and writes the results
 // (results/results.json and results/results.md).
 //
 //   pnpm --filter example-renderer-bench build
@@ -31,6 +31,8 @@ const runs = Number(arg("runs", "3"));
 // it): more profiled runs give a steadier median.
 const profileRuns = Number(arg("profile-runs", String(runs)));
 const port = Number(arg("port", "5192"));
+// --apps <ids>: the apps to run (default all four). --merge: keep the other apps' results, profiles
+// and sizes from the file this run writes, and replace only those of --apps.
 const only = arg("apps", "tvstack,tvstack-all,solidtv,lightning").split(",");
 const merge = process.argv.includes("--merge");
 // --scene mixed: the mixed scene (src/mixed/scene.ts) with --rows rows (default 30), written to

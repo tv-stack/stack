@@ -5,8 +5,9 @@
 //   pnpm --filter example-renderer-bench tizen -- <TV_IP>        # build, sign, install, launch
 //   pnpm --filter example-renderer-bench tizen -- --package-only # build and sign only
 //
-// Options: --manual (the launcher waits for a pick instead of starting "Run both" by itself),
-// --runs <n> (start the app n times; each launch runs both renderers, which one first in turn, and
+// Options: --apps <list> (the pages each launch runs, default tvstack,solidtv,lightning),
+// --manual (the launcher waits for a pick instead of starting the run by itself),
+// --runs <n> (start the app n times; each launch runs every page of --apps, a different one first in turn, and
 // results/tv-<app>.json gets the median of each number and every run; default 1), --warm (each
 // page runs the key script twice without a reload; the second pass goes to results/tv-<app>-warm.json),
 // --focus (the focus run instead: key-to-frame latency of taps and held keys, on ours, ours with
@@ -23,7 +24,7 @@
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
 // 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
-// app opens a launcher; "Run both" runs one renderer, then the other, and each POSTs its result
+// app opens a launcher; "Run all" runs one renderer after the other, and each POSTs its result
 // to http://<host>:<port>/results, which this script prints and writes to results/tv-<app>.json.
 // It keeps listening until every result is in (Ctrl-C to stop earlier).
 //
@@ -300,7 +301,7 @@ server.listen(port, "0.0.0.0", () => {
   launch();
   console.log(
     flag("manual")
-      ? 'On the TV: pick "Run both" and press Enter; do not touch the remote until the launcher shows again.'
-      : "The TV runs both renderers by itself in a few seconds; do not touch the remote until the launcher shows again.",
+      ? 'On the TV: pick "Run all" and press Enter; do not touch the remote until the launcher shows again.'
+      : "The TV runs the renderers by itself in a few seconds; do not touch the remote until the launcher shows again.",
   );
 });
