@@ -51,24 +51,36 @@
         var params = new URLSearchParams(location.search);
         var report = params.get("report") || window.BENCH_REPORT || "";
         // The packaged app built with --warm runs the key script twice per page (a warm pass).
-        var tail = (report ? "&report=" + encodeURIComponent(report) : "") + (window.BENCH_WARM ? "&warm" : "");
-        var home = "./index.html" + (report ? "?report=" + encodeURIComponent(report) : "");
-        var solidRun = "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
-        // --damage: ours redraws only what changed.
-        var oursRun =
-          "./tvstack.html?run&fps" +
-          tail +
-          (window.BENCH_DAMAGE ? "&damage" : "") +
-          "&next=" +
-          encodeURIComponent(home);
+        // The focus run (?focus, or the packaged app built with --focus) measures key-to-frame
+        // latency; "Run both" then also runs ours with ?repeat (@tv-stack/focus/repeat).
+        var focus = params.has("focus") || window.BENCH_FOCUS;
+        var tail =
+          (report ? "&report=" + encodeURIComponent(report) : "") +
+          (window.BENCH_WARM ? "&warm" : "") +
+          (focus ? "&focus" : "") +
+          // --damage: ours redraws only what changed (the other page ignores it).
+          (window.BENCH_DAMAGE ? "&damage" : "");
+        var home =
+          "./index.html" +
+          (report ? "?report=" + encodeURIComponent(report) : "") +
+          (focus ? (report ? "&" : "?") + "focus" : "");
+        // Each page runs, then opens the next.
+        var chain = function (pages) {
+          var url = home;
+          for (var i = pages.length - 1; i >= 0; i--) {
+            var q = pages[i].split("?");
+            url = "./" + q[0] + "?run&fps" + (q[1] ? "&" + q[1] : "") + tail + "&next=" + encodeURIComponent(url);
+          }
+          return url;
+        };
         var items = [
           [
             "Run both (ours, then @solidtv/renderer)",
-            "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(solidRun),
+            chain(focus ? ["tvstack.html", "tvstack.html?repeat", "solidtv.html"] : ["tvstack.html", "solidtv.html"]),
           ],
           [
             "Run both (@solidtv/renderer, then ours)",
-            "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(oursRun),
+            chain(focus ? ["solidtv.html", "tvstack.html", "tvstack.html?repeat"] : ["solidtv.html", "tvstack.html"]),
           ],
           ["@tv-stack/renderer: run", "./tvstack.html?run&fps" + tail],
           ["@solidtv/renderer: run", "./solidtv.html?run&fps" + tail],

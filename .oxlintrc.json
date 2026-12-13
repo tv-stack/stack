@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "import", "jsx-a11y"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.__mf__temp/**",
+    "**/@mf-types/**",
+    "examples/host/.releases/**",
+    "examples/host/cdn/**",
+    "examples/host/public/builtin/**",
+    "coverage/**"
+  ],
+  "rules": {
+    // Solid refs (`let el!: HTMLElement; <div ref={el}>`) are assigned by the JSX compiler.
+    "no-unassigned-vars": "off",
+    // toSorted/toReversed do not exist on Chromium 68, the oldest TV engine we ship to.
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // Underscore marks internal node fields in the renderer and federation globals (__FEDERATION__).
+    "no-underscore-dangle": "off",
+    // One on* handler per one-shot IndexedDB request, Image or Worker is the intent.
+    "unicorn/prefer-add-event-listener": "off",
+    // Our postMessage calls are Worker messages, which take no targetOrigin.
+    "unicorn/require-post-message-target-origin": "off",
+    // Small helpers stay next to their only use; hoisting them adds no speed that matters here.
+    "unicorn/consistent-function-scoping": "off",
+    // Short local names (url, id, r) reused in inner callbacks are clear in context.
+    "no-shadow": "off"
+  }
+}

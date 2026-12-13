@@ -21,11 +21,13 @@ import { runLayout } from "./layout";
 import {
   DIRTY_ALPHA,
   DIRTY_CHILD,
+  DIRTY_SIZE,
   DIRTY_TEXT,
   DIRTY_TRANSFORM,
   DIRTY_VISUAL,
   Node,
   attachRoot,
+  type Layout,
   type NodeOwner,
   type NodeProps,
 } from "./node";
@@ -153,8 +155,9 @@ export interface Renderer {
    * and one upload a frame at most, once nothing has animated for 200 ms, with time left in the
    * upload budget. Returns a function that cancels it (a decode not started is dropped, a
    * finished one is not uploaded); once uploaded, the image stays in the cache like any other.
+   * `fit` is the node's (`contain` and `cover` are other textures than `fill`).
    */
-  preload(src: string, w: number, h: number): () => void;
+  preload(src: string, w: number, h: number, fit?: NodeProps["fit"]): () => void;
   /** Lays text out with the renderer's measure (sync). */
   measureText(
     text: string,
@@ -190,13 +193,19 @@ interface DrawState {
   wantH: number;
   /** The `pass` of the node's last write. */
   writtenPass: number;
+  /** Its first write waited a frame (a new node of a layer, off the screen). */
+  waited: boolean;
+  /** The `src` whose load or error event was sent. */
+  event: string | null;
+  /** The box last given to `onLayout`. */
+  box: string;
 }
 
 interface Pending {
   key: string;
   users: Set<Node>;
   decoded: Decoded | null;
-  failed: boolean;
+  failed: Error | null;
   /** An image at a node's drawn size: dropped on arrival when no node wants it any more. */
   variant: boolean;
   /** A node asked for it (not only preloads). */
@@ -210,11 +219,14 @@ interface Preload {
   src: string;
   w: number;
   h: number;
+  fit: number;
   holders: number;
 }
 
 /** Milliseconds without animation before a preload is uploaded. */
 const PRELOAD_QUIET = 200;
+// How long nothing must have animated for a frame to count as the first after a rest.
+const REST_MS = 50;
 
 // Grows a box (x0, y0, x1, y1) to cover another.
 function cover(box: number[], x0: number, y0: number, x1: number, y1: number): void {
@@ -583,7 +595,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let frame = 0;
   let budgetEnd = 0;
   let written = 0;
-  const deferredText = new Set<Node>();
+  // Nodes written in the next frame (text over the upload budget, new nodes off the screen).
+  const writeLater = new Set<Node>();
+  // Sent after the frame: nodes with `onLayout` that moved or changed size, and image events
+  // (a node, then its image's entry or the error).
+  const laidOut: Node[] = [];
+  const events: (Node | Entry<WebGLTexture> | Error)[] = [];
 
   function state(node: Node): DrawState {
     let st = node.draw as DrawState | undefined;
@@ -607,6 +624,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         wantW: 0,
         wantH: 0,
         writtenPass: 0,
+        waited: false,
+        event: null,
+        box: "",
       };
       node.draw = st;
     }
@@ -634,17 +654,25 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     displayDirty = true;
   }
 
-  function requestImage(key: string, url: string, w: number, h: number, variant = false, preload = false): void {
+  function requestImage(
+    key: string,
+    url: string,
+    w: number,
+    h: number,
+    fit: number,
+    variant = false,
+    preload = false,
+  ): void {
     const had = pending.get(key);
     if (had) {
       if (!preload) had.forNode = true;
       return;
     }
-    const p: Pending = { key, users: new Set(), decoded: null, failed: false, variant, forNode: !preload, holders: 0 };
+    const p: Pending = { key, users: new Set(), decoded: null, failed: null, variant, forNode: !preload, holders: 0 };
     pending.set(key, p);
     if (preload) preloading++;
     else nodeDecodes++;
-    decoder.decode(url, w, h).then(
+    decoder.decode(url, w, h, fit).then(
       (d) => {
         if (preload) preloading--;
         else nodeDecodes--;
@@ -659,10 +687,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         pumpPreloads();
         requestFrame();
       },
-      () => {
+      (e: Error) => {
         if (preload) preloading--;
         else nodeDecodes--;
-        p.failed = true;
+        p.failed = e;
+        // Its nodes send their error event.
+        if (imageUsers.has(key)) touchUsers(imageUsers, key);
         pumpPreloads();
       },
     );
@@ -672,13 +702,20 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const preloadQueue = new Map<string, Preload>();
   const readyPreloads: Pending[] = [];
   let lastAnimated = 0;
+  // The frame comes after REST_MS with nothing animated (a key press after a pause).
+  let fromRest = false;
   let preloading = 0;
   let nodeDecodes = 0;
 
-  function imageKeyFor(src: string, w: number, h: number): [string, number, number] {
-    const dw = resizeImages ? Math.round(w * ratio) : 0;
-    const dh = resizeImages ? Math.round(h * ratio) : 0;
-    return [resizeImages ? src + "|" + dw + "x" + dh : src, dw, dh];
+  // 0 fill, 1 contain, 2 cover.
+  const fitOf = (f?: NodeProps["fit"]) => (f === "contain" ? 1 : f === "cover" ? 2 : 0);
+
+  // The key of an image at a size (stage pixels times `k`) and fit, and the size it is decoded at.
+  // Without resizing, every fit is the same texture (the file's size).
+  function imageKeyFor(src: string, w: number, h: number, fit: number, k = ratio): [string, number, number] {
+    const dw = resizeImages ? Math.round(w * k) : 0;
+    const dh = resizeImages ? Math.round(h * k) : 0;
+    return [resizeImages ? src + "|" + dw + "x" + dh + (fit ? "|" + fit : "") : src, dw, dh];
   }
 
   // Sends waiting preloads to the decoder: 2 at a time, none while a node's image decodes, none
@@ -697,13 +734,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         if (had) had.holders += q.holders;
         continue;
       }
-      requestImage(q.key, q.src, q.w, q.h, false, true);
+      requestImage(q.key, q.src, q.w, q.h, q.fit, false, true);
       pending.get(q.key)!.holders = q.holders;
     }
   }
 
-  function preloadImage(src: string, w: number, h: number): () => void {
-    const [key, dw, dh] = imageKeyFor(src, w, h);
+  function preloadImage(src: string, w: number, h: number, fitName?: NodeProps["fit"]): () => void {
+    const fit = fitOf(fitName);
+    const [key, dw, dh] = imageKeyFor(src, w, h, fit);
     if (images.get(key)) return () => {};
     let done = false;
     const p = pending.get(key);
@@ -711,7 +749,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     else {
       const q = preloadQueue.get(key);
       if (q) q.holders++;
-      else preloadQueue.set(key, { key, src, w: dw, h: dh, holders: 1 });
+      else preloadQueue.set(key, { key, src, w: dw, h: dh, fit, holders: 1 });
       pumpPreloads();
     }
     return () => {
@@ -731,6 +769,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const d = p.decoded!;
     const entry = images.add(p.key, d.width, d.height, frame, p.variant);
     entry.opaque = d.opaque;
+    entry.nw = d.nw;
+    entry.nh = d.nh;
     entry.onEvict = () => {
       touchUsers(imageUsers, p.key);
       touchUsers(variantUsers, p.key);
@@ -782,7 +822,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     let e = texts.get(key) || null;
     if (e) return e;
     if (frame > 1 && now() > budgetEnd) {
-      deferredText.add(node);
+      writeLater.add(node);
       return null;
     }
     const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, ratio);
@@ -829,6 +869,27 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           (sh.spread || 0) +
           Math.max(Math.abs(sh.x || 0), Math.abs(sh.y || 0))) *
         s;
+    // A new node of a layer, off the screen (an item a virtual list makes ahead of a scroll), in
+    // the first frame after a rest: its first write waits for the next frame, which is drawn
+    // before the layer can bring it in. The frame of a key press then shows the focus without
+    // that node's text and a new draw order. While things move (a held key) it is written at once:
+    // the next frame is the next move's, and waiting would only stack the work there.
+    if (
+      L > 0 &&
+      fromRest &&
+      frame > 1 &&
+      !st.waited &&
+      st.shadow < 0 &&
+      st.fill < 0 &&
+      st.image < 0 &&
+      !st.text.length &&
+      !(ax + w + ext > 0 && ax - ext < canvas.width && ay + h + ext > 0 && ay - ext < canvas.height)
+    ) {
+      st.waited = true;
+      writeLater.add(node);
+      written--;
+      return;
+    }
     const inView =
       ax + w + ext > clip.x && ax - ext < clip.x + clip.w && ay + h + ext > clip.y && ay - ext < clip.y + clip.h;
     const drawn = L > 0 || inView;
@@ -875,10 +936,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // Image (looked up first: the border goes on the top quad).
     let entry: Entry<WebGLTexture> | null = null;
     let variant = false;
+    const fit = fitOf(node._fit);
     if (node._src !== null && w > 0 && h > 0) {
-      const dw = resizeImages ? Math.round(node._w * r) : 0;
-      const dh = resizeImages ? Math.round(node._h * r) : 0;
-      const key = resizeImages ? node._src + "|" + dw + "x" + dh : node._src;
+      const [key, dw, dh] = imageKeyFor(node._src, node._w, node._h, fit);
       if (key !== st.imageKey) {
         unuse(imageUsers, st.imageKey, node);
         st.imageKey = key;
@@ -887,13 +947,22 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       entry = images.get(key) || null;
       st.imageEntry = entry;
-      if (!entry && near) requestImage(key, node._src, dw, dh);
+      if (!entry && near) requestImage(key, node._src, dw, dh, fit);
+      // Its load or error event, once per src (sent after the frame).
+      if (st.event !== node._src) {
+        const p = entry ? undefined : pending.get(key);
+        const failed = p ? p.failed : null;
+        if (entry || failed) {
+          st.event = node._src;
+          if (entry ? node.onLoad : node.onError) events.push(node, entry || failed!);
+        }
+      }
       if (!entry && !near) waits = true;
       // Drawn bigger than its image: the image at the drawn size once the size settles (drawn
       // 1:1, so as sharp as at scale 1); until then this one, scaled.
       const vw = Math.round(w);
       const vh = Math.round(h);
-      const want = resizeImages && inView && (vw > dw || vh > dh) ? node._src + "|" + vw + "x" + vh : null;
+      const want = resizeImages && inView && (vw > dw || vh > dh) ? imageKeyFor(node._src, vw, vh, fit, 1)[0] : null;
       if (want !== st.variantKey) dropVariant(st, node);
       st.wantKey = want;
       if (want !== null) {
@@ -920,13 +989,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       dropVariant(st, node);
       st.wantKey = null;
     }
+    if (node._src === null) st.event = null;
     const isText = node._text !== null;
-    const borderOnImage = entry !== null;
+    // A contained image does not cover the box: the border goes on the fill.
+    const borderOnImage = entry !== null && fit !== 1;
 
-    // Fill and border. An opaque image hides the fill under it (same box, same corners): it is
-    // not drawn, which saves filling those pixels twice.
+    // Fill and border. An opaque image that covers the box hides the fill under it (same box,
+    // same corners): it is not drawn, which saves filling those pixels twice.
     const fillAlpha =
-      entry && entry.opaque && a >= 1 ? 0 : node._color & 0xff || (node._gradient ? node._colorEnd & 0xff : 0);
+      borderOnImage && entry!.opaque && a >= 1 ? 0 : node._color & 0xff || (node._gradient ? node._colorEnd & 0xff : 0);
     if (!isText && (fillAlpha || (node._borderWidth && !borderOnImage))) {
       if (st.fill < 0) st.fill = alloc();
       const c0 = packColor(node._color, a);
@@ -967,18 +1038,39 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       // own size (images are resized to it) the image maps 1:1, texel on pixel, with no bilinear
       // blur; drawn bigger (a focused card) it never reads the atlas padding around it.
       // The image at the drawn size goes on whole pixels (it moves by less than half a pixel), so
-      // each texel lands on one pixel.
-      const ix = variant ? Math.round(x) : x;
-      const iy = variant ? Math.round(y) : y;
-      const iw = variant ? rc.w : w;
-      const ih = variant ? rc.h : h;
-      const kx = iw > 1 ? (rc.w - 1) / (iw - 1) : 0;
-      const ky = ih > 1 ? (rc.h - 1) / (ih - 1) : 0;
-      const u0 = rc.x + 0.5 - 0.5 * kx;
-      const v0 = rc.y + 0.5 - 0.5 * ky;
+      // each texel lands on one pixel. `contain` draws the image's own shape in the middle of the
+      // box; `cover` samples the middle of the image that has the box's shape (`gx`..`gx + gw`
+      // texels across). A resized image already has that shape: both are then the whole texture.
+      let iw = w;
+      let ih = h;
+      let gw = rc.w;
+      let gh = rc.h;
+      if (variant) {
+        iw = gw;
+        ih = gh;
+      } else if (fit === 1) {
+        const k = Math.min(w / gw, h / gh);
+        iw = gw * k;
+        ih = gh * k;
+      } else if (fit === 2) {
+        const k = Math.max(w / gw, h / gh);
+        gw = w / k;
+        gh = h / k;
+      }
+      let ix = x + (w - iw) / 2;
+      let iy = y + (h - ih) / 2;
+      if (variant) {
+        ix = Math.round(ix);
+        iy = Math.round(iy);
+      }
+      const kx = iw > 1 ? (gw - 1) / (iw - 1) : 0;
+      const ky = ih > 1 ? (gh - 1) / (ih - 1) : 0;
+      const u0 = rc.x + (rc.w - gw) / 2 + 0.5 - 0.5 * kx;
+      const v0 = rc.y + (rc.h - gh) / 2 + 0.5 - 0.5 * ky;
+      const ib = borderOnImage ? node._borderWidth : 0;
       writeQuad(
         st.image,
-        node._radius || node._borderWidth ? PROGRAM_SHAPE_IMAGE : PROGRAM_IMAGE,
+        node._radius || ib ? PROGRAM_SHAPE_IMAGE : PROGRAM_IMAGE,
         ix,
         iy,
         iw,
@@ -989,7 +1081,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         (u0 + iw * kx) / p.width,
         (v0 + ih * ky) / p.height,
         node._radius * s,
-        node._borderWidth * s,
+        ib * s,
         0,
         tint,
         tint,
@@ -1188,7 +1280,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (!st || st.wantKey === null || st.variantKey !== null) return;
       st.variantKey = st.wantKey;
       use(variantUsers, st.wantKey, n);
-      requestImage(st.wantKey, st.wantSrc, st.wantW, st.wantH, true);
+      requestImage(st.wantKey, st.wantSrc, st.wantW, st.wantH, fitOf(n._fit), true);
     });
   }
 
@@ -1203,7 +1295,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const s of st.text) release(s);
     unuse(imageUsers, st.imageKey, node);
     for (const k of st.textKeys) unuse(textUsers, k, node);
-    deferredText.delete(node);
+    writeLater.delete(node);
     needy.delete(node);
     if (node.layerIndex > 0) releaseLayer(node);
     node.draw = undefined;
@@ -1239,8 +1331,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         // Children of a layer are placed in its space, which starts at the layer's origin.
         const inner = parent.layerIndex > 0;
         node.ws = ps * sc;
-        node.wx = (inner ? 0 : parent.wx) + ps * (node._x + node._w * (1 - sc) * node._pivotX);
-        node.wy = (inner ? 0 : parent.wy) + ps * (node._y + node._h * (1 - sc) * node._pivotY);
+        node.wx = (inner ? 0 : parent.wx) + ps * (node._x + node._lx + node._w * (1 - sc) * node._pivotX);
+        node.wy = (inner ? 0 : parent.wy) + ps * (node._y + node._ly + node._h * (1 - sc) * node._pivotY);
         node.wa = parent.wa * node._alpha;
       } else {
         node.ws = node._scale;
@@ -1256,6 +1348,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       layersMoved = true;
     }
     if (f & DIRTY_TEXT) node.measure();
+    if (node.onLayout && f & (DIRTY_TRANSFORM | DIRTY_SIZE)) laidOut.push(node);
     if (f & (DIRTY_VISUAL | DIRTY_TEXT)) writeNode(node);
     else if (moved) {
       // Only moved (same scale and alpha): shift the quads instead of writing them again.
@@ -1553,10 +1646,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     pass++;
     // A preload is uploaded once nothing has animated for PRELOAD_QUIET ms (an upload can stall
     // the GPU for a while on a TV); such a frame draws nothing.
+    fromRest = t0 - lastAnimated >= REST_MS;
     if (again) lastAnimated = t0;
     const quiet = t0 - lastAnimated >= PRELOAD_QUIET;
     const preloadNow = readyPreloads.length > 0 && quiet;
-    const idle = !root.flags && !displayDirty && !ready.length && !deferredText.size && !preloadNow;
+    const idle = !root.flags && !displayDirty && !ready.length && !writeLater.size && !preloadNow;
     if (idle) {
       stats.idle++;
       if (again || settling.size || readyPreloads.length) requestFrame();
@@ -1571,9 +1665,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const t1 = now();
     runLayout(root);
     const t2 = now();
-    if (deferredText.size) {
-      deferredText.forEach((n) => n.mark(DIRTY_VISUAL));
-      deferredText.clear();
+    if (writeLater.size) {
+      writeLater.forEach((n) => n.mark(DIRTY_VISUAL));
+      writeLater.clear();
     }
     layersMoved = false;
     update(root, null, false, null, first);
@@ -1622,9 +1716,32 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.drawMs = t4 - t3;
     stats.written = written;
     stats.imageWorker = decoder.worker;
+    sendEvents();
     for (const l of listeners) l(stats);
-    if (again || ready.length || readyPreloads.length || deferredText.size || root.flags || settling.size)
-      requestFrame();
+    if (again || ready.length || readyPreloads.length || writeLater.size || root.flags || settling.size) requestFrame();
+  }
+
+  // Calls `onLayout` for the nodes whose box changed, and the image events, after the frame (they
+  // may change the tree: the next frame draws that).
+  function sendEvents(): void {
+    for (const n of laidOut) {
+      const box: Layout = { x: n._x + n._lx, y: n._y + n._ly, w: n._w, h: n._h };
+      const st = n.draw as DrawState | undefined;
+      // An earlier callback may have taken it out of the tree.
+      if (!st) continue;
+      const key = box.x + " " + box.y + " " + box.w + " " + box.h;
+      if (st.box !== key && n.onLayout) n.onLayout(n, box);
+      st.box = key;
+    }
+    laidOut.length = 0;
+    for (let i = 0; i < events.length; i += 2) {
+      const n = events[i] as Node;
+      const e = events[i + 1] as Entry<WebGLTexture> & Error;
+      if (e.nw === undefined) {
+        if (n.onError) n.onError(n, e);
+      } else if (n.onLoad) n.onLoad(n, { width: e.nw, height: e.nh! });
+    }
+    events.length = 0;
   }
 
   function clampToScreen(d: Scissor): Scissor {

@@ -13,13 +13,14 @@ in its root entry) is published under `@js-stack` instead (not published yet: do
 from an agent). `@js-stack/micro` is for any JS app; its TV defaults are opt-in
 (`microFederation({ preset: "tv" })`).
 
-| Package                | Folder                | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@js-stack/micro`      | `packages/micro`      | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only; `preset: "tv"` for TVs), `./polyfills` (`LEGACY_POLYFILLS`, loaded by the TV preset). Docs: `packages/micro/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `@tv-stack/hot-update` | `packages/hot-update` | Updates of mini apps without a store release, as a micro host plugin. Root: `createHotUpdate` (`src/hot-update.ts`: launch choice, check, download, `markReady`, the plugin), `decideLaunch`/`needsStoreUpdate` (`src/select.ts`), the signed manifest (`src/manifest.ts`, `src/types.ts`), rollout (`src/rollout.ts`), IndexedDB (`src/store.ts`), `blob:` modules from verified bytes (`src/loader.ts`), WebCrypto (`src/crypto.ts`), errors (`src/errors.ts`). Opt-in subpaths: `./js-crypto` (SHA-256 and P-256 in JavaScript), `./node` (release tooling and the CLI, Node only: `src/node/*`). Bin: `bin/hot-update.js`. Platform templates: `templates/`. Docs: `packages/hot-update/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `@js-stack/api`        | `packages/api`        | An HTTP client on `fetch` for any JavaScript project, with no dependencies. Root: `fetchApi`, `createApiClient`, `buildUrl` (`src/fetch-api.ts`: config, timeout, signal, reading the body), `ApiError`/`isApiError` (`src/errors.ts`), types (`src/types.ts`, incl. `ApiAuth`, the interface auth implements). Opt-in subpaths: `./auth` (`createAuth`: token header, one shared refresh on 401, retry once), `./solid` (`useFetchData`, `useMutateData`, `apiQueryKey`, `createApiHooks` on `@tanstack/solid-query` 6; it and `solid-js` are optional peers). Docs: `packages/api/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `@tv-stack/renderer`   | `packages/renderer`   | A WebGL1 renderer for TV apps (step 0 spike). Root: `createRenderer` (`src/renderer.ts`: the frame loop on demand, slots of quads, draw order and batches, uploads under a time budget, context loss), the node tree with dirty flags (`src/node.ts`), Row/Column layout (`src/layout.ts`), shelf-packed atlases with a byte budget and LRU (`src/atlas.ts`), Canvas2D text (`src/text.ts`), image load, decode, resize and the opaque check in a Web Worker (`src/images.ts`), preloading at the lowest priority (`renderer.preload`, in `src/renderer.ts`), translate layers (a uniform offset per layer, in `src/renderer.ts` and the shader), the WebGL backend and its programs, one per kind of quad (`src/gl.ts`), colors (`src/color.ts`). Opt-in subpaths: `./animation` (tweens, springs), `./virtual` (virtual lists and rails), `./stats` (the fps overlay), `./image-url` (`createImageUrlDecoder`: images from a resizing server, for the `imageDecoder` option), `./solid` (the Solid 2 universal renderer, with focus props) and `./solid/jsx-runtime` (its JSX types). Docs: `packages/renderer/README.md`. |
-| `@tv-stack/focus`      | `packages/focus`      | A focus engine in plain TypeScript, no DOM. Root: `createFocusEngine` (`src/engine.ts`: groups with row/column/grid/spatial topology, scopes, focus history, the spatial fallback, the rule of each move) and remote keys to typed actions (`src/keys.ts`). Docs: `packages/focus/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Package                | Folder                | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@js-stack/micro`      | `packages/micro`      | Mini apps on Module Federation. Root: the host (`createMicroHost` in `src/host.ts`), the compat check (`src/compat.ts`), errors (`src/errors.ts`), types (`src/types.ts`). Opt-in subpaths: `./remote` (`defineMiniApp`, for a mini app), `./solid` (`MiniApp`, a Solid component), `./vite` (the build preset, Node only; `preset: "tv"` for TVs), `./polyfills` (`LEGACY_POLYFILLS`, loaded by the TV preset). Docs: `packages/micro/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `@tv-stack/hot-update` | `packages/hot-update` | Updates of mini apps without a store release, as a micro host plugin. Root: `createHotUpdate` (`src/hot-update.ts`: launch choice, check, download, `markReady`, the plugin), `decideLaunch`/`needsStoreUpdate` (`src/select.ts`), the signed manifest (`src/manifest.ts`, `src/types.ts`), rollout (`src/rollout.ts`), IndexedDB (`src/store.ts`), `blob:` modules from verified bytes (`src/loader.ts`), WebCrypto (`src/crypto.ts`), errors (`src/errors.ts`). Opt-in subpaths: `./js-crypto` (SHA-256 and P-256 in JavaScript), `./node` (release tooling and the CLI, Node only: `src/node/*`). Bin: `bin/hot-update.js`. Platform templates: `templates/`. Docs: `packages/hot-update/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `@js-stack/api`        | `packages/api`        | An HTTP client on `fetch` for any JavaScript project, with no dependencies. Root: `fetchApi`, `createApiClient`, `buildUrl` (`src/fetch-api.ts`: config, timeout, signal, reading the body), `ApiError`/`isApiError` (`src/errors.ts`), types (`src/types.ts`, incl. `ApiAuth`, the interface auth implements). Opt-in subpaths: `./auth` (`createAuth`: token header, one shared refresh on 401, retry once), `./solid` (`useFetchData`, `useMutateData`, `apiQueryKey`, `createApiHooks` on `@tanstack/solid-query` 6; it and `solid-js` are optional peers). Docs: `packages/api/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `@tv-stack/renderer`   | `packages/renderer`   | A WebGL1 renderer for TV apps (step 0 spike). Root: `createRenderer` (`src/renderer.ts`: the frame loop on demand, slots of quads, draw order and batches, uploads under a time budget, context loss), the node tree with dirty flags (`src/node.ts`), Row/Column layout (`src/layout.ts`), shelf-packed atlases with a byte budget and LRU (`src/atlas.ts`), Canvas2D text (`src/text.ts`), image load, decode, resize and the opaque check in a Web Worker (`src/images.ts`), preloading at the lowest priority (`renderer.preload`, in `src/renderer.ts`), translate layers (a uniform offset per layer, in `src/renderer.ts` and the shader), the WebGL backend and its programs, one per kind of quad (`src/gl.ts`), colors (`src/color.ts`). Opt-in subpaths: `./animation` (tweens, springs), `./virtual` (virtual lists, rails and grids: items measured or sized by a function, nodes reused), `./stats` (the fps overlay), `./image-url` (`createImageUrlDecoder`: images from a resizing server, for the `imageDecoder` option), `./solid` (the Solid 2 universal renderer, with focus props), `./solid/jsx-runtime` (its JSX types) and `./solid/nav` (`Row`, `Column`, `Grid`: focus groups with a selected index, `onSelectedChanged` and scroll-to-focus, virtual or animated; `revealFocus` for the focus memory). Docs: `packages/renderer/README.md`. |
+| `@tv-stack/focus`      | `packages/focus`      | A focus engine in plain TypeScript, no DOM. Root: `createFocusEngine` (`src/engine.ts`: groups with row/column/grid/spatial topology, scopes, focus history, the spatial fallback, the rule of each move) and remote keys to typed actions (`src/keys.ts`). Opt-in subpaths: `./repeat` (`createKeyRepeat`: held arrows wait for the frame of the previous move, `interval`, acceleration, long presses) and `./memory` (`createFocusMemory`: focus restored when a page is made again). Docs: `packages/focus/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `@js-stack/player`     | `packages/player`     | A video player over the official YouTube and TikTok embed players, for any web page. Root: `createPlayer` and `resolveSource` (`src/player.ts`: options, command queue until ready, state and time, events, `toggle`/`seekBy` for remote keys, focus given back from the iframe), `PlayerError`/`isPlayerError` (`src/errors.ts`), types incl. `PlayerProvider`, the interface a provider implements (`src/types.ts`). Opt-in subpaths, one per provider: `./youtube` (`youtube`, `loadYouTubeApi`: the IFrame Player API loaded on first use) and `./tiktok` (`tiktok`: the `tiktok.com/player/v1` iframe and its postMessage API). Docs: `packages/player/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Other folders:
 
@@ -37,14 +38,22 @@ Other folders:
   `dist`), not their source.
 - `examples/renderer-bench`: the benchmark of `@tv-stack/renderer` against `@solidtv/renderer` on
   the same OTT home screen (hero, nav, 6 rails of 20 cards). Vite app on port 5190 (`tvstack.html`,
-  `solidtv.html`); `scripts/images.mjs` writes the posters to `public/img/` (git-ignored) before
+  `solidtv.html`), and a 1000-poster grid on `./virtual` against every card made (`grid.html`,
+  `scripts/grid.mjs` writes `results/grid.{json,md}`; not run in CI); `scripts/images.mjs` writes the posters to `public/img/` (git-ignored) before
   `dev` and `build`; `scripts/bench.mjs` runs the scripted key presses in headless Chrome with CPU
   throttling and writes `results/results.{json,md}`; `scripts/tizen.mjs` builds it as a Tizen TV
   app (`BENCH_TIZEN=<page>` builds in `vite.config.js`: one classic script per page, into
   `dist-tizen/`, git-ignored), signs it with the active Tizen Studio profile, installs and starts
   it with `sdb`, and collects the TV's results on port 5191 (`results/tv-<app>.json`, the median of
   `--runs <n>` launches; with `--warm` each page runs the key script twice and the second pass goes
-  to `results/tv-<app>-warm.json`; canvas captures of both on the TV are `results/tv-*.png`);
+  to `results/tv-<app>-warm.json`; with `--focus` the pages run the focus script instead, ours also
+  with `?repeat`, into `results/tv-<app>-focus.json`; canvas captures of both on the TV are
+  `results/tv-*.png`). `scripts/focus.mjs` runs the focus script (`runFocus` in `src/bench.ts`:
+  key-to-frame latency of taps and held keys, each tap split into parts (key to handler, JS, wait
+  for the frame, frame to draw call), focus JS per move) in headless Chrome and writes
+  `results/focus.{json,md}`; with `--tv` it writes the table of the TV's focus results to
+  `results/focus-tv.md`. Both pages focus a card with a border and no scale; `?scale` brings back
+  the scaled card the key-script results were measured with.
   `scripts/capture.mjs` reads back our page's exact pixels at fixed focus states in headless
   Chrome and diffs two captures pixel by pixel (a change meant to draw the same picture must show
   0 differing pixels). `images.mjs` also writes each poster at the sizes the cards draw it
@@ -62,7 +71,7 @@ Other folders:
   includes `src` and `test`) and `tsconfig.build.json` (emits `dist` types from `src`).
 - `vitest.config.js`: tests run from source: `@tv-stack/<pkg>` and `@js-stack/<pkg>` map to
   `packages/<pkg>/src/index.ts`, `@tv-stack/<pkg>/<sub>` and `@js-stack/<pkg>/<sub>` to `packages/<pkg>/src/<sub>.ts`.
-- `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, build,
+- `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, lint, build,
   typecheck, test, size, legacy and example checks.
 
 ## Commands
@@ -89,7 +98,7 @@ pnpm vitest run packages/micro/test/compat.test.ts
 # Bundle-size check (run `pnpm build` first: it measures the built dist)
 pnpm size
 
-# Record the current plain-app sizes as the new baseline (only when growth is intended; commit scripts/size-baseline.json)
+# Record the current sizes of every size app as the new baseline (each app's budget; only when growth is intended; commit scripts/size-baseline.json)
 node scripts/size-check.mjs --write
 
 # Chromium 68 check of every built .js file and index.html (run `pnpm build` first)
@@ -97,6 +106,10 @@ pnpm legacy
 
 # The built example in headless Chrome (run `pnpm build` first; CHROME_PATH if Chrome is not in a usual place)
 pnpm example:check
+
+# oxlint (config: .oxlintrc.json; errors fail CI, warnings do not)
+pnpm lint
+pnpm lint:fix
 
 # Prettier
 pnpm format:check
@@ -134,7 +147,7 @@ pnpm dev
 pnpm --filter "./examples/*" --parallel preview
 ```
 
-There is no linter script. Before a PR, run `pnpm format:check`, `pnpm build`, `pnpm typecheck`,
+Before a PR, run `pnpm format:check`, `pnpm lint`, `pnpm build`, `pnpm typecheck`,
 `pnpm test`, `pnpm size`, `pnpm legacy` and `pnpm example:check`. CI runs the same.
 
 ## Code conventions
@@ -152,11 +165,17 @@ does not cover it.
   to `exports`**: the build, Vitest and the size check find it from there and from the file name.
 - Optional parts are their own subpath and are never imported by the root entry: `@js-stack/micro`
   must not import `./solid`, `./remote`, `./vite` or `./polyfills`; `@js-stack/api` must not
-  import `./auth` or `./solid`. A subpath's file starts with a comment that says how to import it.
+  import `./auth` or `./solid`; `@js-stack/player` must not import `./youtube` or `./tiktok`, and
+  neither provider imports the other. A subpath's file starts with a comment that says how to import it.
 - A `@js-stack` package's root entry imports no framework; a framework integration is its own
   subpath (`./solid`) with the framework as an optional peer. In `@js-stack/api`, the root entry
   and `./auth` also use only what every runtime has (`fetch`, `AbortController`, `Response`,
   timers). Another framework gets another subpath; the core does not change for it.
+- `@js-stack/player` plays videos only through a platform's official embed player (YouTube IFrame
+  Player API, TikTok's `tiktok.com/player/v1` embed and its postMessage API): never stream
+  extraction or download. A provider loads its remote script or page only when a player of it is
+  created, accepts messages only from its own iframe and origin, and lists what it cannot do in
+  its `capabilities` and in the README's provider table.
 - Node-only code (Vite plugins, release tooling) is its own subpath (`@js-stack/micro/vite`,
   `@tv-stack/hot-update/node` with its modules in `src/node/`); it may import `node:*`, `vite`,
   `@module-federation/vite` (peers) and `acorn`. Browser code must not. A CLI is a small file in
@@ -193,6 +212,9 @@ does not cover it.
   `ApiError` and its union is `ApiErrorKind` on `kind` (`timeout`, `network`, `http`, `abort`,
   `parse`); messages name the request (`Request GET /users/9 failed with HTTP 404.`).
 - Prettier (`.prettierrc.json`, print width 120) formats everything; CI fails on unformatted files.
+- oxlint (`.oxlintrc.json`: correctness rules are errors, suspicious ones warnings) lints everything;
+  CI fails on errors. Fix what it reports; a rule that misfires here is turned off in
+  `.oxlintrc.json` with a one-line reason, not disabled inline.
 
 ### Module Federation
 
@@ -227,8 +249,10 @@ no network. `@tv-stack/hot-update` tests build real releases from fake mini app 
 folders, read them through the `read` option, and keep versions in `fake-indexeddb`
 (`packages/hot-update/test/fixtures.ts`). `@js-stack/api` tests send requests through a fake
 `fetch` (`packages/api/test/fake-fetch.ts`), run the Solid hooks on a real `QueryClient`, and run
-the core and auth on Node's own `fetch` against a local HTTP server (`test/node.test.ts`). See the
-`stack-testing` skill.
+the core and auth on Node's own `fetch` against a local HTTP server (`test/node.test.ts`).
+`@js-stack/player` tests run on happy-dom (`// @vitest-environment happy-dom` at the top of each
+file; `happy-dom` is a devDependency of the package) with fakes in place of `window.YT` and of the
+TikTok iframe's window: no network. See the `stack-testing` skill.
 
 ## Docs
 
@@ -237,8 +261,9 @@ the core and auth on Node's own `fetch` against a local HTTP server (`test/node.
   `README.md` lists every package with one line and a link.
 - The docs website is the long form of the READMEs, one page per topic, in English and
   Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/,
-  https://tv-stack.github.io/hot-update/ and https://tv-stack.github.io/api/ (Vietnamese under
-  `/vi/`: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`).
+  https://tv-stack.github.io/hot-update/, https://tv-stack.github.io/api/ and
+  https://tv-stack.github.io/player/ (Vietnamese under `/vi/`: `/vi/micro/`, `/vi/hot-update/`,
+  `/vi/api/`, `/vi/player/`).
   It is **not built in this repository**: its pages are Markdown in the
   `tv-stack/tv-stack.github.io` repository (`docs/en/<name>/` and `docs/vi/<name>/`), built by that
   repository's `node src/build.mjs` and served by its Pages. Each README links to its package's
@@ -257,7 +282,9 @@ the core and auth on Node's own `fetch` against a local HTTP server (`test/node.
   without a `feat:` or `fix:` prefix: `Add @js-stack/micro`, `Micro: retry a failed manifest`.
 - The PR body opens with a paragraph on what the PR adds and why, then sections (what is added by
   package, how it was tested, open questions), and the commands that were run.
-- Say in the body when the plain apps' sizes changed and why; otherwise say that they did not.
+- Say in the body when the plain apps' sizes changed and why, byte by byte for a plain app (an
+  optional feature goes in a subpath instead); otherwise say that they did not. Every size app
+  has a budget in `scripts/size-baseline.json`.
 - Review a PR with the `stack-review` skill.
 
 ## Keep this guidance current
@@ -281,6 +308,7 @@ Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
 - **stack-testing** (`skills/stack-testing/SKILL.md`): unit tests from source, fake mini apps on a real federation instance, Solid tests, the browser example check.
 - **stack-hot-update** (`skills/stack-hot-update/SKILL.md`): work on `@tv-stack/hot-update`: launch choice and rollback, the signed manifest, `blob:` module loading and the links the CLI records, IndexedDB, the CLI and keys, the example releases, platform templates.
 - **stack-api** (`skills/stack-api/SKILL.md`): work on `@js-stack/api`: `fetchApi` and clients, timeouts and signals, `ApiError` kinds, auth and the shared refresh, the Solid hooks, a new framework integration.
+- **stack-player** (`skills/stack-player/SKILL.md`): work on `@js-stack/player`: the core player, the YouTube and TikTok providers, the capability table, focus on TVs, a new provider or framework binding.
 - **stack-docs** (`skills/stack-docs/SKILL.md`): change the docs website pages of the packages (in `tv-stack/tv-stack.github.io`) to match the code, in English and Vietnamese, and check them.
 - **stack-renderer** (`skills/stack-renderer/SKILL.md`): work on `@tv-stack/renderer` and `@tv-stack/focus`: the node tree and dirty flags, the frame loop, quads and the shader, atlases, text, layout, animation, virtual lists, the Solid binding, the focus engine, and the benchmark.
 - **stack-review** (`skills/stack-review/SKILL.md`): review a PR against these rules.

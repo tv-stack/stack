@@ -35,7 +35,7 @@ export interface FocusProps {
   onFocusChange?: (focused: boolean) => void;
   /** Focus entered or left it. */
   onWithinChange?: (within: boolean) => void;
-  /** Gets the node's focus node once it is registered. */
+  /** Gets the node's focus node once it is registered (after the focus nodes inside it). */
   focusRef?: (focus: FocusNode) => void;
 }
 
@@ -84,8 +84,8 @@ export function liveRect(n: Node): { x: number; y: number; w: number; h: number 
   let h = n._h;
   for (let k: Node | null = n; k; k = k.parent) {
     const s = k._scale;
-    x = k._x + k._w * (1 - s) * k._pivotX + x * s;
-    y = k._y + k._h * (1 - s) * k._pivotY + y * s;
+    x = k._x + k._lx + k._w * (1 - s) * k._pivotX + x * s;
+    y = k._y + k._ly + k._h * (1 - s) * k._pivotY + y * s;
     w *= s;
     h *= s;
   }
@@ -111,6 +111,7 @@ let autofocusQueued = false;
 
 function register(node: Node): void {
   const e = extras.get(node);
+  let fresh: FocusNode | undefined;
   if (engine && e && e.focus && !e.focusNode && (e.focus.focusable || e.focus.focusGroup)) {
     const f = e.focus;
     const fn = engine.add({
@@ -123,8 +124,7 @@ function register(node: Node): void {
       onWithinChange: f.onWithinChange && ((v) => f.onWithinChange!(v)),
       data: node,
     });
-    e.focusNode = fn;
-    if (f.focusRef) f.focusRef(fn);
+    e.focusNode = fresh = fn;
     if (f.autofocus) {
       autofocus.push(fn);
       if (!autofocusQueued) {
@@ -139,6 +139,8 @@ function register(node: Node): void {
     }
   }
   for (const c of node.children) register(c);
+  // After the subtree: the ref sees the group's children.
+  if (fresh && e!.focus!.focusRef) e!.focus!.focusRef(fresh);
 }
 
 function unregister(node: Node): void {
@@ -255,6 +257,11 @@ export function render(code: () => unknown, renderer: Renderer, focus?: FocusEng
 /** Renders Solid JSX into any node (a virtual list's item). Focus props register when the node is in the tree. */
 export function renderInto(code: () => unknown, node: Node): () => void {
   return solid.render(code as () => Child, node);
+}
+
+/** The focus engine given to {@link render}. */
+export function focusEngine(): FocusEngine | undefined {
+  return engine;
 }
 
 /** The focus node of a node, once registered. */

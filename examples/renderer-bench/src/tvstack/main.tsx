@@ -2,7 +2,9 @@
 // The home screen on @tv-stack/renderer, with @tv-stack/focus. ?virtual=0 makes every card (no
 // virtual rails); ?preload=<n> preloads the posters of n cards on each side of a virtual rail's
 // made ones (default 8, 0: none); ?stats shows the renderer's overlay; ?damage redraws only what
-// changed; ?sized loads each poster at the size it is drawn (`createImageUrlDecoder`, as from a resizing CDN).
+// changed; ?repeat handles keys with @tv-stack/focus/repeat (a held arrow waits for the frame of
+// its previous move); ?sized loads each poster at the size it is drawn
+// (`createImageUrlDecoder`, as from a resizing CDN).
 import { mounted } from "../bench";
 import { createRenderer } from "@tv-stack/renderer";
 import { createAnimator } from "@tv-stack/renderer/animation";
@@ -10,6 +12,7 @@ import { createStatsOverlay } from "@tv-stack/renderer/stats";
 import { createImageUrlDecoder } from "@tv-stack/renderer/image-url";
 import { render } from "@tv-stack/renderer/solid";
 import { createFocusEngine } from "@tv-stack/focus";
+import { createKeyRepeat } from "@tv-stack/focus/repeat";
 import { App } from "./App";
 import { COLORS, FONT, STAGE } from "../data";
 
@@ -31,9 +34,15 @@ const renderer = createRenderer({
 });
 const animator = createAnimator(renderer);
 const focus = createFocusEngine();
-addEventListener("keydown", (e) => {
-  if (focus.handleKey(e)) e.preventDefault();
-});
+if (params.has("repeat")) {
+  const keys = createKeyRepeat(focus);
+  renderer.onFrame(() => keys.drawn());
+  addEventListener("keydown", (e) => keys.keydown(e) && e.preventDefault());
+  addEventListener("keyup", (e) => keys.keyup(e) && e.preventDefault());
+} else
+  addEventListener("keydown", (e) => {
+    if (focus.handleKey(e)) e.preventDefault();
+  });
 
 const font = new FontFace(FONT, "url(./fonts/Roboto-Regular.woff)");
 font

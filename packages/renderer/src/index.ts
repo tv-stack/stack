@@ -14,7 +14,7 @@ export {
   DIRTY_VISUAL,
   Node,
 } from "./node";
-export type { Align, Border, Justify, NodeOwner, NodeProps, Shadow } from "./node";
+export type { Align, Border, Justify, Layout, NodeOwner, NodeProps, Shadow } from "./node";
 export { layoutChildren, runLayout } from "./layout";
 export { ShelfPacker, TextureCache } from "./atlas";
 export type { AtlasRect, Entry, Page, TextureBackend, TextureCacheOptions } from "./atlas";

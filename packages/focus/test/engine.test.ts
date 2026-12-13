@@ -314,6 +314,35 @@ describe("notifications", () => {
     ]);
   });
 
+  test("a focus callback that takes the old item out still tells the groups it left", () => {
+    const f = createFocusEngine();
+    const log: string[] = [];
+    const g1 = f.add({ group: { topology: "row" }, onWithinChange: (v) => log.push(`g1:within:${v}`) });
+    const a: FocusNode = f.add({ parent: g1, onFocusChange: (v) => v || f.remove(a) });
+    const g2 = f.add({ group: { topology: "row" } });
+    const c = f.add({ parent: g2 });
+    f.focus(a);
+    log.length = 0;
+    f.focus(c);
+    expect(log).toEqual(["g1:within:false"]);
+    expect(a.parent).toBe(null);
+  });
+
+  test("a move listener that removes itself does not make the next one miss the move", () => {
+    const f = createFocusEngine();
+    const { items } = rail(f, 0, 3);
+    f.focus(items[0]!);
+    const log: string[] = [];
+    const off = f.onMove(() => {
+      log.push("first");
+      off();
+    });
+    f.onMove(() => log.push("second"));
+    f.move("right");
+    f.move("right");
+    expect(log).toEqual(["first", "second", "second"]);
+  });
+
   test("the first arrow with nothing focused focuses the first item", () => {
     const f = createFocusEngine();
     const { items } = rail(f, 0, 2);

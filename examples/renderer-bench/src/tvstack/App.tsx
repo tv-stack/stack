@@ -4,9 +4,11 @@ import { Node, type Renderer } from "@tv-stack/renderer";
 import type { Animator } from "@tv-stack/renderer/animation";
 import { createVirtualList, type VirtualList } from "@tv-stack/renderer/virtual";
 import { registerFocus, renderInto, unregisterFocus } from "@tv-stack/renderer/solid";
+import { focusCallback } from "../bench";
 import {
   CARD,
   COLORS,
+  FOCUS_SCALE,
   FONT,
   HERO,
   NAV,
@@ -29,7 +31,7 @@ interface Ctx {
   scrollPage(rail: number): void;
 }
 
-function Card(props: { item: Item; index: number; ctx: Ctx; onFocus(index: number): void }) {
+function Card(props: { item: Item; index: number; rail: number; ctx: Ctx; onFocus(index: number): void }) {
   const [focused, setFocused] = createSignal(false);
   let node!: Node;
   return (
@@ -39,11 +41,11 @@ function Card(props: { item: Item; index: number; ctx: Ctx; onFocus(index: numbe
       h={CARD.height + CARD.text}
       focusable
       focusOrder={props.index}
-      onFocusChange={(f) => {
+      onFocusChange={focusCallback(`${props.rail}:${props.index}`, (f: boolean) => {
         setFocused(f);
-        props.ctx.animator.tween(node, { scale: f ? CARD.scale : 1 }, { duration: 150 });
+        if (FOCUS_SCALE) props.ctx.animator.tween(node, { scale: f ? CARD.scale : 1 }, { duration: 150 });
         if (f) props.onFocus(props.index);
-      }}
+      })}
     >
       <view
         w={CARD.width}
@@ -52,7 +54,7 @@ function Card(props: { item: Item; index: number; ctx: Ctx; onFocus(index: numbe
         color={COLORS.card}
         src={props.item.image}
         border={focused() ? { width: 4, color: COLORS.ring } : null}
-        shadow={focused() ? { color: "#000000cc", blur: 24, y: 8 } : null}
+        shadow={FOCUS_SCALE && focused() ? { color: "#000000cc", blur: 24, y: 8 } : null}
       />
       <text
         y={CARD.height + 8}
@@ -73,11 +75,16 @@ function Rail(props: { rail: RailData; index: number; ctx: Ctx; virtual: boolean
   let list: VirtualList | undefined;
   let content!: Node;
   const disposers = new Map<number, () => void>();
+  // The focused card: Left and Right stop at the ends of the rail (no spatial move to another rail).
+  let at = 0;
   const onFocus = (i: number) => {
+    at = i;
     if (list) list.scrollTo(i);
     else props.ctx.animator.tween(content, { x: -railOffset(i, count) }, { duration: 250 });
   };
-  const card = (item: Item, i: number) => <Card item={item} index={i} ctx={props.ctx} onFocus={onFocus} />;
+  const card = (item: Item, i: number) => (
+    <Card item={item} index={i} rail={props.index} ctx={props.ctx} onFocus={onFocus} />
+  );
   // Virtual: only the cards on the screen (and 2 on each side) exist.
   const viewport = (n: Node) => {
     if (!props.virtual) return;
@@ -116,7 +123,8 @@ function Rail(props: { rail: RailData; index: number; ctx: Ctx; virtual: boolean
       w={STAGE.width}
       h={RAIL_HEIGHT}
       focusGroup={{ topology: "row", memory: true }}
-      onWithinChange={(w) => w && props.ctx.scrollPage(props.index)}
+      onAction={(a) => (a === "left" && at === 0) || (a === "right" && at === count - 1)}
+      onWithinChange={focusCallback("", (w: boolean) => w && props.ctx.scrollPage(props.index))}
     >
       <text x={PAD} fontSize={32} fontFamily={FONT} color={COLORS.text}>
         {props.rail.title}
@@ -143,10 +151,10 @@ function Button(props: { label: string; primary?: boolean; autofocus?: boolean; 
       color={focused() ? "#ffffffff" : props.primary ? COLORS.accent : "#ffffff33"}
       focusable
       autofocus={props.autofocus}
-      onFocusChange={(f) => {
+      onFocusChange={focusCallback(`hero:${props.label}`, (f: boolean) => {
         setFocused(f);
         if (f) props.ctx.scrollPage(-1);
-      }}
+      })}
     >
       <text fontSize={28} fontFamily={FONT} color={focused() ? "#000000ff" : "#ffffffff"}>
         {props.label}

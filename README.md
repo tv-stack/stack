@@ -5,9 +5,10 @@ Chromium 68 and newer), in one pnpm workspace. Packages that work in any JavaScr
 (browsers, Node, Deno, Bun, workers) are published under the `@js-stack` scope, TV-specific ones
 under `@tv-stack`.
 
-Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/ and
-https://tv-stack.github.io/api/ (English), and https://tv-stack.github.io/vi/micro/,
-https://tv-stack.github.io/vi/hot-update/ and https://tv-stack.github.io/vi/api/ (Vietnamese).
+Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/,
+https://tv-stack.github.io/api/ and https://tv-stack.github.io/player/ (English), and
+https://tv-stack.github.io/vi/micro/, https://tv-stack.github.io/vi/hot-update/,
+https://tv-stack.github.io/vi/api/ and https://tv-stack.github.io/vi/player/ (Vietnamese).
 
 | Package                                                 | What it is                                                                                                                                                                                                                                                                          |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,7 +16,8 @@ https://tv-stack.github.io/vi/hot-update/ and https://tv-stack.github.io/vi/api/
 | [`@tv-stack/hot-update`](packages/hot-update/README.md) | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases.                                 |
 | [`@js-stack/api`](packages/api/README.md)               | A small HTTP client on `fetch` for any JavaScript project: one config object per request, timeouts, cancellation, one error type; opt-in auth with one shared token refresh (`./auth`) and Solid hooks on `@tanstack/solid-query` (`./solid`).                                      |
 | [`@tv-stack/renderer`](packages/renderer/README.md)     | A WebGL1 renderer for TV apps (step 0): a retained node tree drawn on demand by a small program per kind of quad, image and text atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay, images from a resizing server and Solid 2 JSX. |
-| [`@tv-stack/focus`](packages/focus/README.md)           | A focus engine in plain TypeScript: groups (row, column, grid, spatial), scopes, focus history, a spatial fallback and remote keys as typed actions; every move says which rule decided it.                                                                                         |
+| [`@tv-stack/focus`](packages/focus/README.md)           | A focus engine in plain TypeScript: groups (row, column, grid, spatial), scopes, focus history, a spatial fallback and remote keys as typed actions; every move says which rule decided it. Opt-in: held keys and long presses, focus memory across pages.                          |
+| [`@js-stack/player`](packages/player/README.md)         | A small video player API over the official YouTube and TikTok embed players: play, pause, seek, mute, volume, events; each provider an opt-in subpath loaded on first use, and no focus trap for TV remotes.                                                                        |
 
 ## Try the example
 

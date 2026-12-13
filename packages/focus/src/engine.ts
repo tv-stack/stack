@@ -397,26 +397,35 @@ export function createFocusEngine(): FocusEngine {
   }
 
   function notify(result: MoveResult): MoveResult {
-    for (const l of listeners.slice()) l(result);
+    // No copy of the list: a listener that removes itself is stepped back over.
+    for (let i = 0; i < listeners.length; i++) {
+      const l = listeners[i]!;
+      l(result);
+      if (listeners[i] !== l) i--;
+    }
     return result;
+  }
+
+  // Focus came into `n` and the groups above it that do not hold `prev`: their within callbacks,
+  // outermost first (a recursion up the path instead of an array).
+  function enterWithin(n: FocusNode | null, prev: FocusNode | undefined): void {
+    if (!n || contains(n, prev)) return;
+    enterWithin(n.parent, prev);
+    if (n.onWithinChange) n.onWithinChange(true, n);
   }
 
   function setFocus(item: FocusNode | undefined): void {
     const prev = focused;
     if (prev === item) return;
-    const oldPath: FocusNode[] = [];
-    for (let n = prev; n; n = n.parent || undefined) oldPath.push(n);
-    const newPath: FocusNode[] = [];
-    for (let n = item; n; n = n.parent || undefined) newPath.push(n);
     focused = item;
-    // The history of every group on the new path.
-    for (let k = 1; k < newPath.length; k++) newPath[k]!.last = newPath[k - 1];
+    // The history of every group on the new path. No arrays: a move allocates nothing here.
+    for (let n = item; n && n.parent; n = n.parent) n.parent.last = n;
+    // Its parent is kept first: a callback that takes `prev` out still leaves the groups above it.
+    const up = prev && prev.parent;
     if (prev && prev.onFocusChange) prev.onFocusChange(false, prev);
-    for (const n of oldPath) if (newPath.indexOf(n) < 0 && n.onWithinChange) n.onWithinChange(false, n);
-    for (let k = newPath.length - 1; k >= 0; k--) {
-      const n = newPath[k]!;
-      if (oldPath.indexOf(n) < 0 && n.onWithinChange) n.onWithinChange(true, n);
-    }
+    for (let n = prev; n; n = (n === prev ? up : n.parent) || undefined)
+      if (n.onWithinChange && !contains(n, item)) n.onWithinChange(false, n);
+    enterWithin(item || null, prev);
     if (item && item.onFocusChange) item.onFocusChange(true, item);
   }
 

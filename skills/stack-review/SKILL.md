@@ -66,6 +66,7 @@ Present the review in this order:
       and Vietnamese), or the PR says why none is needed.
 - [ ] `AGENTS.md` and the affected skills match the code; new commands were run.
 - [ ] `pnpm format:check` passes.
+- [ ] `pnpm lint` reports no errors; no rule disabled inline (turn a misfiring rule off in `.oxlintrc.json` with a reason).
 
 ### PR
 

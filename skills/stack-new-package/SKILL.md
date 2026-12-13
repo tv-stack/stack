@@ -11,7 +11,9 @@ Node-only subpath with its own folder (`src/node/`), and a CLI (`bin/`). `packag
 `@js-stack` package: no dependency, a framework-free root entry, and a framework integration as an
 opt-in subpath with optional peers. `packages/renderer` shows a nested subpath
 (`./solid/jsx-runtime` from `src/solid/jsx-runtime.ts`) and an optional workspace peer
-(`@tv-stack/focus`, imported only as a type).
+(`@tv-stack/focus`, imported only as a type). `packages/player` shows interchangeable parts
+(providers) as sibling subpaths that never import each other, one plain size app per part, and
+tests that need a DOM (`// @vitest-environment happy-dom`, `happy-dom` in its devDependencies).
 
 The scope: `@tv-stack/<name>` for a package made for TV apps; `@js-stack/<name>` for one that works
 in any JavaScript project (browsers, Node 18+, Deno, Bun, workers) and whose root entry imports no
@@ -77,4 +79,5 @@ pnpm test
 pnpm size
 pnpm legacy
 pnpm format:check
+pnpm lint
 ```
