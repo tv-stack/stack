@@ -40,8 +40,8 @@ export interface DeviceOptions {
  * commands.
  */
 export interface Platform {
-  /** Its name on the command line. */
-  readonly name: PlatformName;
+  /** Its name on the command line (`PlatformName` for the built-in ones). */
+  readonly name: PlatformName | (string & {});
   /** Its name in messages. */
   readonly title: string;
   /** Whether it packages the web build (`tvs build` runs `web.command` first) or a project of its own. */

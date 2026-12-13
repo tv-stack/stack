@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { delimiter, join } from "node:path";
-import type { PlatformName } from "../config";
 import { TvsError } from "./errors";
 import { CONFIG_FILES, findConfig } from "./load-config";
 import type { Device, Platform, PlatformContext } from "./platform";
@@ -115,7 +114,7 @@ export interface DoctorTool {
 /** What `tvs doctor` found for one platform. */
 export interface DoctorReport {
   /** The platform. */
-  platform: PlatformName;
+  platform: Platform["name"];
   /** Its title. */
   title: string;
   /** Why it cannot run on this machine, if so. */

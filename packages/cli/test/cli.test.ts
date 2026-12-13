@@ -368,7 +368,7 @@ describe("tvs", () => {
       cwd: dir,
       platforms: {
         fake: {
-          name: "tvos",
+          name: "fake",
           title: "Fake TV",
           usesWebBuild: true,
           tools: () => [],
