@@ -1,6 +1,6 @@
 ---
 name: stack-docs
-description: Change the docs website of the tv-stack packages (https://tv-stack.github.io/micro/, /hot-update/, /api/ and /player/, built in the tv-stack/tv-stack.github.io repository from Markdown in docs/en/<package> and docs/vi/<package>) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
+description: Change the docs website of the tv-stack packages (https://tv-stack.github.io/micro/, /hot-update/, /api/, /player/ and /nativescript/, built in the tv-stack/tv-stack.github.io repository from Markdown in docs/en/<package> and docs/vi/<package>) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
 ---
 
 # The docs website
@@ -8,14 +8,14 @@ description: Change the docs website of the tv-stack packages (https://tv-stack.
 Read `AGENTS.md` (Docs) first. The package READMEs (`packages/<name>/README.md`) are the short
 form of the docs and live here; the website is the long form and lives in another repository:
 
-| What                    | Where                                                                                                                                           |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| The site                | https://tv-stack.github.io/micro/, `/hot-update/`, `/api/`, `/player/` (Vietnamese: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`, `/vi/player/`) |
-| Its repository          | `tv-stack/tv-stack.github.io` (the org's homepage; Pages serves its `main` branch)                                                              |
-| English pages           | `docs/en/micro/*.md`, `docs/en/hot-update/*.md`, `docs/en/api/*.md`, `docs/en/player/*.md`                                                      |
-| Vietnamese pages        | `docs/vi/micro/*.md`, `docs/vi/hot-update/*.md`, `docs/vi/api/*.md`, `docs/vi/player/*.md`, the same files                                      |
-| Homepage card           | the `stack` entry of `data/stacks.json`: one button per package (`docs`)                                                                        |
-| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                                                                             |
+| What                    | Where                                                                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The site                | https://tv-stack.github.io/micro/, `/hot-update/`, `/api/`, `/player/`, `/nativescript/` (Vietnamese: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`, `/vi/player/`, `/vi/nativescript/`) |
+| Its repository          | `tv-stack/tv-stack.github.io` (the org's homepage; Pages serves its `main` branch)                                                                                                     |
+| English pages           | `docs/en/micro/*.md`, `docs/en/hot-update/*.md`, `docs/en/api/*.md`, `docs/en/player/*.md`, `docs/en/nativescript/*.md`                                                                |
+| Vietnamese pages        | `docs/vi/micro/*.md`, `docs/vi/hot-update/*.md`, `docs/vi/api/*.md`, `docs/vi/player/*.md`, `docs/vi/nativescript/*.md`, the same files                                                |
+| Homepage card           | the `stack` entry of `data/stacks.json`: one button per package (`docs`)                                                                                                               |
+| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                                                                                                                    |
 
 `docs/<lang>/<path>.md` is the page `/<path>` (English) or `/vi/<path>`; `index.md` is its
 folder's page. There is no `/stack/` section: each package is a folder at the root, and the
@@ -46,6 +46,11 @@ engines, other frameworks), `limits`. It is on the homepage's stack card like th
 player (`/player/`): one page, `index` (what it is, install, a YouTube and a TikTok example,
 remote keys, the capability table, old engines and limits), linking to the package README for
 the full reference.
+
+nativescript (`/nativescript/`): one page, `index`, the Apple TV guide (what it is, versions, the
+`nativescript/` project beside `src/`, the boot file and the webpack config, the Siri Remote and
+the Menu rule, background, the commands, what is tested and limits), linking to the package
+README for the full reference.
 
 ## Change the docs with the code
 

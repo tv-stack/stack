@@ -1,6 +1,6 @@
 ---
 name: stack-testing
-description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
+description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, @tv-stack/nativescript tests on a stand-in of the canvas polyfill's globals, a fake UIKit and mocked NativeScript modules, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
 ---
 
 # Testing
@@ -106,6 +106,24 @@ is a devDependency of `packages/player`). Nothing loads from the network:
   `source` the stub.
 
 Behaviour of the real embed players is checked by hand in a browser (see the `stack-player` skill).
+
+## Unit tests of @tv-stack/nativescript
+
+No NativeScript is installed in the repository, and none is needed:
+
+- `test/fake-host.ts`: the globals the canvas polyfill leaves (a window whose emitter copies each
+  event, a document that drops listeners, an empty `location`, an `XMLHttpRequest` that records
+  the URLs it opens, a `Worker`, frames run by `host.frame()`). Pass it as `host`.
+- `remote.test.ts`: a fake UIKit (`extend` makes a subclass with the methods given); a press is a
+  call of `pressesBeganWithEvent` with a fake press set, and the test reads the recognizer's
+  `state` (began, ended, failed: the press went to the system).
+- `app.test.ts`: `vi.mock` of `@nativescript/core`, `@nativescript/canvas` and
+  `@nativescript/canvas-polyfill`, and `vi.stubGlobal` of the fake host's globals.
+- `webpack.test.ts`: a fake webpack-chain config that records what `withTvStack` sets; the loader
+  runs on real sources with the real `@solidjs/compiler` and `typescript`.
+
+The real bundle is checked by `pnpm --dir examples/renderer-bench/nativescript bundle` (see the
+`stack-nativescript` skill); a simulator run needs Xcode.
 
 ## Unit tests of @tv-stack/focus and @tv-stack/renderer
 
