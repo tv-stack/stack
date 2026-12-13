@@ -1,0 +1,7 @@
+On the TV (Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36), median of 5 launches.
+
+| Focus                      | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
+| -------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
+| @tv-stack/focus            | TV  | 11.4 / 25.6 / 37.9                 | 12.4 / 21.3 / 23.5                 | 49 / 73               | 6                    | 0                     | 11 / 12 / 10.5 / 8.6          | yes                  | 1.1 / 1.6 / 15.2                        |
+| @tv-stack/focus + ./repeat | TV  | 13.2 / 20.1 / 28.9                 | 10.3 / 19.6 / 21                   | 49 / 73               | 3                    | 0                     | 8.9 / 12.4 / 6.8 / 18.5       | yes                  | 1.05 / 1.6 / 5.6                        |
+| @solidtv/solid             | TV  | 9.1 / 22 / 29.1                    | 11.3 / 22.4 / 33.8                 | 49 / 73               | 23                   | 0                     | 16.1 / 11.3 / 13.4 / 17.1     | yes                  | 2.3 / 3.8 / 14                          |

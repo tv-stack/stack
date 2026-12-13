@@ -479,7 +479,35 @@ Up 7 to the hero. Ours runs twice: with `focus.handleKey` on each key-down, and 
   app's focus callbacks (`focusCallback` in `src/bench.ts` wraps them): the focus engine and the
   framework updates of the focus change.
 
-FOCUS_RESULTS
+On the TV (Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36), median of 5 launches.
+
+| Focus                      | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
+| -------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
+| @tv-stack/focus            | TV  | 11.4 / 25.6 / 37.9                 | 12.4 / 21.3 / 23.5                 | 49 / 73               | 6                    | 0                     | 11 / 12 / 10.5 / 8.6          | yes                  | 1.1 / 1.6 / 15.2                        |
+| @tv-stack/focus + ./repeat | TV  | 13.2 / 20.1 / 28.9                 | 10.3 / 19.6 / 21                   | 49 / 73               | 3                    | 0                     | 8.9 / 12.4 / 6.8 / 18.5       | yes                  | 1.05 / 1.6 / 5.6                        |
+| @solidtv/solid             | TV  | 9.1 / 22 / 29.1                    | 11.3 / 22.4 / 33.8                 | 49 / 73               | 23                   | 0                     | 16.1 / 11.3 / 13.4 / 17.1     | yes                  | 2.3 / 3.8 / 14                          |
+
+Headless Chrome 158.0.8127.109, darwin arm64, median of 5 runs.
+
+| Focus                      | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
+| -------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
+| @tv-stack/focus            | 1x  | 13.3 / 17.9 / 21.7                 | 13.5 / 18.4 / 21.6                 | 49 / 73               | 0                    | 0                     | 11.8 / 14.1 / 17.8 / 10.4     | yes                  | 0.29 / 0.6 / 2.9                        |
+| @tv-stack/focus + ./repeat | 1x  | 13 / 18.3 / 20.6                   | 12.7 / 18.7 / 21.7                 | 49 / 73               | 0                    | 0                     | 12.4 / 10.2 / 8.2 / 15.2      | yes                  | 0.36 / 0.6 / 3.3                        |
+| @solidtv/solid             | 1x  | 11.9 / 20.6 / 22.3                 | 12.9 / 19.5 / 21.4                 | 49 / 73               | 0                    | 0                     | 13.7 / 16.4 / 13.7 / 11.3     | yes                  | 0.71 / 1.4 / 4.3                        |
+| @tv-stack/focus            | 6x  | 12.1 / 17.2 / 18                   | 8.2 / 12.8 / 14.7                  | 49 / 73               | 0                    | 0                     | 8.7 / 8.9 / 9.1 / 5.8         | yes                  | 0.22 / 0.8 / 3                          |
+| @tv-stack/focus + ./repeat | 6x  | 11.7 / 16.3 / 17.6                 | 7.1 / 13.7 / 14.1                  | 49 / 73               | 0                    | 0                     | 7.6 / 6.6 / 9.7 / 8.3         | yes                  | 0.19 / 0.8 / 4.3                        |
+| @solidtv/solid             | 6x  | 11.6 / 17.4 / 19.6                 | 6.1 / 17.5 / 19.6                  | 49 / 73               | 0                    | 0                     | 4.2 / 9.2 / 9.6 / 8.6         | yes                  | 0.45 / 1.5 / 6.4                        |
+
+- On the Tizen 5.5 TV, a focus change is on the next frame for all three: taps at a p50 of 9 to 13
+  ms and a p95 of 20 to 26 ms to the draw call (the frame is shown at the vsync after it). The
+  differences between them are under a frame and move by a few ms from one session to the next.
+- Held keys at 20 a second: every page keeps up (no move made before the previous one was drawn,
+  every burst ends on the right item). Ours drops 6 frames while keys are held (3 with `./repeat`)
+  against 23; on taps 13 (12) against 35.
+- JS per move on the TV: 1.1 ms for ours (engine, Solid updates and the binding) against 2.3 ms.
+  With `./repeat` the worst move takes 5.6 ms instead of 15.2 ms and the worst held-key latency
+  21 ms instead of 23.5: repeats that would come before the frame are not run.
+- Latency is measured to the draw call; the GPU and the display add the same to every page.
 
 ### Run it
 
