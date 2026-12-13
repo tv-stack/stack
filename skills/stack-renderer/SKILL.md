@@ -258,7 +258,7 @@ pnpm build
 pnpm --filter example-renderer-bench backends -- --out /tmp/backends            # pixel diff vs WebGL1
 pnpm --filter example-renderer-bench backends -- --out /tmp/backends --flip     # WebGPU drawn upside down
 pnpm --filter example-renderer-bench bench -- --apps tvstack,tvstack-webgl2,tvstack-webgpu --out backends
-pnpm --filter example-renderer-bench tizen -- <TV_IP> --backends webgl,webgl2,auto --runs 3
+pnpm --filter example-renderer-bench tizen -- <TV_IP> --backends webgl,webgl2 --runs 5
 ```
 
 `scripts/backends.mjs` captures each backend (`tvstack.html?backend=`) at the capture states

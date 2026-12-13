@@ -353,15 +353,63 @@ WebGPU device is asked for again; where there is none, the backend draws with it
 classes and style (a canvas that had WebGPU cannot have WebGL): `renderer.canvas` and
 `stats.backend` follow, and every texture is made again as after a context loss.
 
-**Same picture.** `pnpm --filter example-renderer-bench backends` captures the benchmark's home
+**Same picture.** `pnpm --filter example-renderer-bench backends -- --out <dir>` captures the benchmark's home
 screen drawn by each backend at 3 focus states, with and without virtual rails, and compares them
 with WebGL1 pixel by pixel:
 
-<!-- backends-diff -->
+| State (default and `?virtual=0`)  | WebGL2 vs WebGL1 | WebGPU vs WebGL1                   | WebGPU drawn upside down (`--flip`) |
+| --------------------------------- | ---------------- | ---------------------------------- | ----------------------------------- |
+| hero ("Play" focused)             | 0 pixels         | 784 of 2,073,600, max difference 1 | 0 pixels                            |
+| rail (third card focused, scaled) | 0 pixels         | 47, max difference 1               | 0 pixels                            |
+| down (fourth rail, page scrolled) | 0 pixels         | 46, max difference 1               | 0 pixels                            |
 
-**Cost.** `pnpm size`, gzipped, on top of the plain renderer: <!-- backends-size -->
+WebGL2 draws the same picture to the pixel, text and images included. WebGPU's differing pixels
+are all on the gradient fills (the hero's scrims and the nav bar's shade), one step in one
+channel: WebGL in Chrome draws the canvas bottom row first and flips it (ANGLE), WebGPU top row
+first, so a gradient's interpolated color can land on the other side of half a step where the
+blended value is that close. With `--flip` (the WGSL and scissor rects rewritten by the capture
+script to draw upside down, the captures turned back) WebGPU gives 0 differing pixels in every
+state, so nothing else differs: text and images sample exactly as with WebGL1.
 
-<!-- backends-results -->
+**Cost.** `pnpm size`, gzipped, on top of the plain renderer: `./webgl2` +2.6 KB, `./webgpu`
++3.5 KB, `./gpu` (both) +5.4 KB. The seam in the core (the `backend` option, `Backend.watch`,
+`stats.backend`, the `canvas` getter) adds 85 bytes gzipped (172 minified) to an app that
+imports none of them.
+
+**Measured.** Desktop: headless Chrome 158 on an Apple M2 (WebGPU and WebGL2 available), CPU
+throttled, median of 5 runs, the backends taking turns within each run (`results/backends.md`).
+The GPU is not throttled; `rAF work` is the renderer's JavaScript and API calls per frame.
+
+| Backend | CPU | fps  | dropped | frame p50 / p95 (ms) | rAF work avg / p95 (ms) | draw calls / frame (max) | main thread busy at 4x |
+| ------- | --- | ---- | ------- | -------------------- | ----------------------- | ------------------------ | ---------------------- |
+| WebGL1  | 1x  | 60.0 | 0       | 16.7 / 16.7          | 0.33 / 0.80             | 25.8 (30)                |                        |
+| WebGL2  | 1x  | 60.0 | 0       | 16.7 / 16.7          | 0.33 / 0.80             | 25.8 (30)                |                        |
+| WebGPU  | 1x  | 60.0 | 0       | 16.7 / 16.7          | 0.38 / 0.90             | 25.8 (30)                |                        |
+| WebGL1  | 4x  | 60.0 | 0       | 16.7 / 16.7          | 0.13 / 0.70             | 25.8 (30)                | 280 ms                 |
+| WebGL2  | 4x  | 60.0 | 0       | 16.7 / 16.7          | 0.13 / 0.70             | 25.8 (30)                | 293 ms                 |
+| WebGPU  | 4x  | 60.0 | 0       | 16.7 / 16.7          | 0.16 / 0.80             | 25.8 (30)                | 335 ms                 |
+| WebGL1  | 6x  | 60.0 | 0       | 16.7 / 16.7          | 0.17 / 0.90             | 25.8 (30)                |                        |
+| WebGL2  | 6x  | 60.0 | 0       | 16.7 / 16.8          | 0.16 / 0.80             | 25.8 (30)                |                        |
+| WebGPU  | 6x  | 60.0 | 0       | 16.7 / 16.7          | 0.22 / 1.20             | 25.8 (30)                |                        |
+
+Samsung Tizen 5.5 TV (Chromium 69): it has WebGL and WebGL2, no WebGPU (`navigator.gpu` is
+missing), so `./gpu` picks WebGL2 there. Median of 5 launches each
+(`results/tv-tvstack-webgl.json`, `results/tv-tvstack-webgl2.json`; `auto`, one launch, drew
+with WebGL2: `results/tv-tvstack-auto.json`):
+
+| Backend | fps  | dropped | frame p50 / p95 (ms) | rAF work avg / p95 (ms) | draw calls / frame |
+| ------- | ---- | ------- | -------------------- | ----------------------- | ------------------ |
+| WebGL1  | 54.7 | 20      | 18.4 / 23.5          | 1.61 / 5.4              | 25.7               |
+| WebGL2  | 54.8 | 23      | 18.4 / 23.5          | 1.64 / 5.3              | 25.7               |
+
+What it says: on this scene the renderer already makes few calls (about 26 draws, uniforms only
+when a layer moves, only changed quads uploaded), so the newer APIs do not cut the frame's CPU
+time. WebGL2 matches WebGL1 on both machines (the same within the noise of the runs), with fewer
+bytes per changed quad. WebGPU costs a little more JavaScript per frame in Chrome (a command
+encoder, a pass and a submit each frame, even with the draws replayed from bundles; 1.00 ms
+against 0.64 at 6x before the bundles). The TV's dropped frames are its presentation limit
+(about 50 fps for a canvas that changes every frame, see [On a TV](#on-a-tv)), the same on both
+backends. WebGL1 stays the default.
 
 ### `@tv-stack/renderer/solid`
 
