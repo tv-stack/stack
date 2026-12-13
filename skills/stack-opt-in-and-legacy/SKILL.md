@@ -32,6 +32,8 @@ and gzips it.
   nothing of the player. `plain-hot-update` is the host with
   `createHotUpdate`; `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine
   with a rail.
+- **Every app**: holds no module of `@tv-stack/cli` (`cli/dist/`): it is a devDependency whose
+  config and binary run in Node. It has no size app.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
   (`// vs: plain-remote`), else `plain-host`.
 - **Every app** has a budget: it must not grow more than 1% (at least 8 bytes) past its size in

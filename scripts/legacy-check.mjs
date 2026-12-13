@@ -22,7 +22,7 @@ import { simple } from "acorn-walk";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // Modules that run in Node only (the Vite preset, the hot-update CLI and release tooling, the
-// Apple TV host's webpack helper and loader).
+// Apple TV host's webpack helper and loader, the tvs CLI).
 const NODE_ONLY = /\/packages\/[^/]+\/dist\/(vite\.js|node\.js|node\/|webpack\.js|webpack-loader\.js)/;
 // Built-ins newer than Chromium 68, with the version that added them.
 const APIS = [

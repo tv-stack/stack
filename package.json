@@ -24,6 +24,7 @@
     "@js-stack/player": "workspace:*",
     "@solidjs/compiler": "^2.0.4",
     "@solidjs/web": "^2.0.5",
+    "@tv-stack/cli": "workspace:*",
     "@tv-stack/focus": "workspace:*",
     "@tv-stack/hot-update": "workspace:*",
     "@tv-stack/nativescript": "workspace:*",

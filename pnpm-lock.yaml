@@ -23,6 +23,9 @@ importers:
       '@solidjs/web':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
+      '@tv-stack/cli':
+        specifier: workspace:*
+        version: link:packages/cli
       '@tv-stack/focus':
         specifier: workspace:*
         version: link:packages/focus
@@ -158,6 +161,12 @@ importers:
       solid-js:
         specifier: ^2.0.5
         version: 2.0.5
+
+  packages/cli:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
 
   packages/focus:
     devDependencies:

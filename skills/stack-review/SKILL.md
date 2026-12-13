@@ -58,6 +58,14 @@ Present the review in this order:
       good or the built-in version.
 - [ ] No private key or `.keys/` folder in the diff.
 
+### The tvs CLI (see `stack-cli`)
+
+- [ ] SDK tools run only through the `ToolRunner`; a new tool is a `ToolSpec` with a hint, and
+      appears in `tvs doctor`.
+- [ ] No password or key is asked for, read or written; signing stays in the SDK's profile.
+- [ ] A command's tool calls are asserted with the fake runner; what was run on a real TV is in
+      the PR body.
+
 ### Tests (see `stack-testing`)
 
 - [ ] Each new behavior has a test that names it; errors assert `code` and the message.

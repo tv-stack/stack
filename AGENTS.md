@@ -22,6 +22,7 @@ from an agent). `@js-stack/micro` is for any JS app; its TV defaults are opt-in
 | `@tv-stack/focus`        | `packages/focus`        | A focus engine in plain TypeScript, no DOM. Root: `createFocusEngine` (`src/engine.ts`: groups with row/column/grid/spatial topology, scopes, focus history, the spatial fallback, the rule of each move) and remote keys to typed actions (`src/keys.ts`). Opt-in subpaths: `./repeat` (`createKeyRepeat`: held arrows wait for the frame of the previous move, `interval`, acceleration, long presses) and `./memory` (`createFocusMemory`: focus restored when a page is made again). Docs: `packages/focus/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `@js-stack/player`       | `packages/player`       | A video player over the official YouTube and TikTok embed players, for any web page. Root: `createPlayer` and `resolveSource` (`src/player.ts`: options, command queue until ready, state and time, events, `toggle`/`seekBy` for remote keys, focus given back from the iframe), `PlayerError`/`isPlayerError` (`src/errors.ts`), types incl. `PlayerProvider`, the interface a provider implements (`src/types.ts`). Opt-in subpaths, one per provider: `./youtube` (`youtube`, `loadYouTubeApi`: the IFrame Player API loaded on first use) and `./tiktok` (`tiktok`: the `tiktok.com/player/v1` iframe and its postMessage API). Docs: `packages/player/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `@tv-stack/nativescript` | `packages/nativescript` | The host that runs a `@tv-stack/renderer` app on Apple TV (tvOS) through NativeScript, from the same `src/` as its web build (experimental: NativeScript's tvOS support is on the `tvos` dist-tags). Root (imports nothing of NativeScript; every native object is passed in): `installShims` (`src/shims.ts`: `document`/`window` events that work and bubble, a `file:` `location` and `history`, `XMLHttpRequest` for the app's files by relative URL, workers from `blob:` refused), the events (`src/events.ts`), `bindCanvas` (`src/canvas.ts`: the app's first canvas is the `Canvas` view), `createKeyBridge` (`src/keys.ts`: buttons to `keydown`/`keyup`, held arrows repeating), `bindRemote` (`src/remote.ts`: a UIKit gesture recognizer per Siri Remote button, an unhandled Menu to the system), `createFrameGate` and `bindLifecycle` (`src/lifecycle.ts`: no frame in the background, `visibilitychange`). Opt-in subpaths: `./app` (`runTvApp`, the boot of a `nativescript/` project; imports `@nativescript/core`, `@nativescript/canvas` and the polyfill, optional peers, declared for this repo's type check in `src/nativescript.d.ts`), `./webpack` (`withTvStack`, Node only: the `@nativescript/webpack` config compiling `src/` as the web Vite build does) and `./webpack-loader` (the Solid JSX loader it adds, Node only). Docs: `packages/nativescript/README.md`.                   |
+| `@tv-stack/cli`          | `packages/cli`          | `tvs`, the CLI to build, package, install and run tv-stack apps on TVs; a devDependency, nothing of it ships in an app. Root: `defineConfig` and the config types (`src/config.ts`, for `tvs.config.ts`; no Node import). Opt-in subpath: `./node` (Node only: `main` and the commands in `src/node/cli.ts`, `src/node/commands.ts` (web build, init, doctor), config loading (`src/node/load-config.ts`), the `Platform` interface (`src/node/platform.ts`), one module per platform (`src/node/tizen.ts`: config.xml, signing with a certificate profile, sdb; `src/node/webos.ts`: appinfo.json, `ares-*`; `src/node/tvos.ts`: experimental, the NativeScript CLI), the built-in `.ipk` packer (`src/node/ipk.ts`), the `ToolRunner` every SDK call goes through (`src/node/runner.ts`), errors (`src/node/errors.ts`)). Bin: `bin/tvs.js`. Docs: `packages/cli/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 Other folders:
 
@@ -178,6 +179,10 @@ pnpm --dir examples/renderer-bench/nativescript bundle
 
 # Publish the example's hello releases again (after `pnpm build`)
 pnpm --filter example-host release
+
+# The tvs CLI of @tv-stack/cli (after `pnpm build`): init, build, install, run, devices, doctor
+node packages/cli/bin/tvs.js --help
+node packages/cli/bin/tvs.js doctor
 ```
 
 Example:
@@ -238,7 +243,8 @@ does not cover it.
 - Node-only code (Vite plugins, release tooling) is its own subpath (`@js-stack/micro/vite`,
   `@tv-stack/hot-update/node` with its modules in `src/node/`); it may import `node:*`, `vite`,
   `@module-federation/vite` (peers) and `acorn`. Browser code must not. A CLI is a small file in
-  the package's `bin/` that imports the built Node subpath (`packages/hot-update/bin/hot-update.js`).
+  the package's `bin/` that imports the built Node subpath (`packages/hot-update/bin/hot-update.js`,
+  `packages/cli/bin/tvs.js`).
 - Dependencies a package uses at runtime are `dependencies` or `peerDependencies` (optional peers
   for opt-in subpaths: `peerDependenciesMeta`), so `packageConfig` keeps them external. A missing
   one gets bundled into `dist` (the build then shows `node_modules/...` files in `dist`).
@@ -289,6 +295,23 @@ does not cover it.
 - In a Vite config with Solid JSX: compile it with `solidJsx` (or your Solid plugin) and set
   `oxc: { jsx: "preserve" }`.
 
+### The tvs CLI
+
+- `@tv-stack/cli` is a devDependency of an app: its root entry holds only `defineConfig` and types,
+  everything else is `./node`. The size check fails when any app bundle holds a module of
+  `cli/dist/`.
+- Every SDK tool runs through the `ToolRunner` of `src/node/runner.ts` (`runTool`, `requireTool`),
+  so tests pass a fake runner and no SDK is needed. A tool is a `ToolSpec` with its environment
+  variable, the places to look and a hint; a missing one is `TOOL_MISSING` with that hint, a
+  failing one `TOOL_FAILED` with the end of its output.
+- Each target is a `Platform` object in `PLATFORMS` (`src/node/cli.ts`); the commands call only
+  that interface. A new target is a new module and one entry there, with its tools for `doctor`.
+- `tvs` never asks for, reads or stores a signing password: Tizen signs with a Tizen Studio
+  certificate profile (`--profile`, `tizen.profile`, `TVS_TIZEN_PROFILE`, or the CLI's active
+  one); webOS packages are not signed.
+- Apple TV is experimental: `tvos.ts` wraps the NativeScript CLI (`ns build tvos`, `ns run tvos`),
+  whose tvOS support ships on the `tvos` npm tag only. Say so wherever it is documented.
+
 ### Hot updates
 
 - Every file of a release runs from verified bytes: ES module chunks pass no federation hook, so
@@ -309,6 +332,8 @@ folders, read them through the `read` option, and keep versions in `fake-indexed
 (`packages/hot-update/test/fixtures.ts`). `@js-stack/api` tests send requests through a fake
 `fetch` (`packages/api/test/fake-fetch.ts`), run the Solid hooks on a real `QueryClient`, and run
 the core and auth on Node's own `fetch` against a local HTTP server (`test/node.test.ts`).
+`@tv-stack/cli` tests run every command with a fake `ToolRunner` (`packages/cli/test/fixtures.ts`:
+it records the calls and writes the files a tool would) on temp app folders: no SDK is needed.
 `@js-stack/player` tests run on happy-dom (`// @vitest-environment happy-dom` at the top of each
 file; `happy-dom` is a devDependency of the package) with fakes in place of `window.YT` and of the
 TikTok iframe's window: no network. `@tv-stack/nativescript` tests run on a stand-in of the canvas
@@ -325,8 +350,8 @@ for the loader. See the `stack-testing` skill.
 - The docs website is the long form of the READMEs, one page per topic, in English and
   Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/,
   https://tv-stack.github.io/hot-update/, https://tv-stack.github.io/api/ and
-  https://tv-stack.github.io/player/ (Vietnamese under `/vi/`: `/vi/micro/`, `/vi/hot-update/`,
-  `/vi/api/`, `/vi/player/`).
+  https://tv-stack.github.io/player/ and https://tv-stack.github.io/cli/ (Vietnamese under `/vi/`:
+  `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`, `/vi/player/`, `/vi/cli/`).
   It is **not built in this repository**: its pages are Markdown in the
   `tv-stack/tv-stack.github.io` repository (`docs/en/<name>/` and `docs/vi/<name>/`), built by that
   repository's `node src/build.mjs` and served by its Pages. Each README links to its package's
@@ -375,6 +400,7 @@ Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
 - **stack-docs** (`skills/stack-docs/SKILL.md`): change the docs website pages of the packages (in `tv-stack/tv-stack.github.io`) to match the code, in English and Vietnamese, and check them.
 - **stack-nativescript** (`skills/stack-nativescript/SKILL.md`): work on `@tv-stack/nativescript`: the shims over the canvas polyfill, the canvas binding, the Siri Remote and the Menu rule, the frame gate and lifecycle, `runTvApp`, the webpack helper and loader, the example's NativeScript project, and what can be checked without Xcode.
 - **stack-renderer** (`skills/stack-renderer/SKILL.md`): work on `@tv-stack/renderer` and `@tv-stack/focus`: the node tree and dirty flags, the frame loop, quads and the shader, atlases, text, layout, animation, virtual lists, the Solid binding, the focus engine, and the benchmark.
+- **stack-cli** (`skills/stack-cli/SKILL.md`): work on `@tv-stack/cli` (`tvs`): the config, commands, the platform layer and a new platform, SDK tools through the runner, Tizen signing, the `.ipk` packer, Apple TV through NativeScript, and checking on a real TV.
 - **stack-review** (`skills/stack-review/SKILL.md`): review a PR against these rules.
 
 When a task matches one of them, read its `SKILL.md` first.

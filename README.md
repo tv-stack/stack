@@ -6,10 +6,11 @@ Chromium 68 and newer), in one pnpm workspace. Packages that work in any JavaScr
 under `@tv-stack`.
 
 Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/,
-https://tv-stack.github.io/api/, https://tv-stack.github.io/player/ and
-https://tv-stack.github.io/nativescript/ (English), and https://tv-stack.github.io/vi/micro/,
+https://tv-stack.github.io/api/, https://tv-stack.github.io/player/,
+https://tv-stack.github.io/nativescript/ and https://tv-stack.github.io/cli/ (English), and https://tv-stack.github.io/vi/micro/,
 https://tv-stack.github.io/vi/hot-update/, https://tv-stack.github.io/vi/api/,
-https://tv-stack.github.io/vi/player/ and https://tv-stack.github.io/vi/nativescript/ (Vietnamese).
+https://tv-stack.github.io/vi/player/, https://tv-stack.github.io/vi/nativescript/ and
+https://tv-stack.github.io/vi/cli/ (Vietnamese).
 
 | Package                                                     | What it is                                                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,6 +21,7 @@ https://tv-stack.github.io/vi/player/ and https://tv-stack.github.io/vi/nativesc
 | [`@tv-stack/focus`](packages/focus/README.md)               | A focus engine in plain TypeScript: groups (row, column, grid, spatial), scopes, focus history, a spatial fallback and remote keys as typed actions; every move says which rule decided it. Opt-in: held keys and long presses, focus memory across pages.                          |
 | [`@js-stack/player`](packages/player/README.md)             | A small video player API over the official YouTube and TikTok embed players: play, pause, seek, mute, volume, events; each provider an opt-in subpath loaded on first use, and no focus trap for TV remotes.                                                                        |
 | [`@tv-stack/nativescript`](packages/nativescript/README.md) | Runs a `@tv-stack/renderer` app on Apple TV (tvOS) through NativeScript from the same `src/` as its web build: browser shims over the canvas polyfill, the Siri Remote as key events, no frames in the background, and a webpack helper (experimental).                             |
+| [`@tv-stack/cli`](packages/cli/README.md)                   | `tvs`, one CLI to build, package, install and run tv-stack apps on Samsung Tizen (signed `.wgt`) and LG webOS (`.ipk`), with devices and a doctor for the SDK tools; Apple TV through NativeScript (experimental). A devDependency: nothing ships in the app.                       |
 
 ## Try the example
 

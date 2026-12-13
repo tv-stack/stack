@@ -68,6 +68,23 @@ What each change needs: launch choice and rollback in `select.test.ts` (pure) an
 `hot-update.test.ts`; manifest rules in `manifest.test.ts`; crypto in `crypto.test.ts` (against
 Node's signatures); link kinds, the CLI and `buildRelease` in `release.test.ts`.
 
+## Unit tests of @tv-stack/cli
+
+`packages/cli/test/fixtures.ts`: `fakeRunner(tools, respond)` is a `ToolRunner` with the tools
+"on the PATH" given by name and path (`ALL_TOOLS`); it records every call (`calls`) and answers
+with `respond(call)`, which may write the files the real tool would (the `.wgt` of
+`tizen package`). `makeApp(config)` is a temp folder with a built `dist/` and the config as
+`tvs.config.mjs`. Run commands with `main(argv, { runner, cwd, env, home, os, log, error })` and
+assert the exact command lines and the files written.
+
+- `config.test.ts`: loading (`.mjs`, `.ts` importing `defineConfig`, `--config`), the checks of
+  `resolveConfig`, `initConfig`.
+- `generate.test.ts`: `config.xml`, `appinfo.json`, `tar`/`ar`/`packIpk` read back with a small
+  reader in the test, and the device list readers.
+- `cli.test.ts`: every command and platform, missing tools, failing tools, device choice, `doctor`.
+
+What a real SDK and TV do is checked by hand (see the `stack-cli` skill).
+
 ## Unit tests of @js-stack/api
 
 `packages/api/test/fake-fetch.ts`: `fakeFetch(route)` returns `{ fetch, requests }`. `route(req)`
