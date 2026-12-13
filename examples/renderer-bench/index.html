@@ -54,7 +54,13 @@
         var tail = (report ? "&report=" + encodeURIComponent(report) : "") + (window.BENCH_WARM ? "&warm" : "");
         var home = "./index.html" + (report ? "?report=" + encodeURIComponent(report) : "");
         var solidRun = "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
-        var oursRun = "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
+        // --damage: ours redraws only what changed.
+        var oursRun =
+          "./tvstack.html?run&fps" +
+          tail +
+          (window.BENCH_DAMAGE ? "&damage" : "") +
+          "&next=" +
+          encodeURIComponent(home);
         var items = [
           [
             "Run both (ours, then @solidtv/renderer)",

@@ -16,7 +16,7 @@ import {
   type Batch,
   type Scissor,
 } from "./gl";
-import { createImageDecoder, type Decoded } from "./images";
+import { createImageDecoder, type Decoded, type ImageDecoder } from "./images";
 import { runLayout } from "./layout";
 import {
   DIRTY_ALPHA,
@@ -77,12 +77,11 @@ export interface RendererOptions {
    */
   damage?: boolean;
   /**
-   * The URL to load an image from, given its `src` and the size it is decoded at (canvas pixels):
-   * an app whose CDN resizes can ask it for that size, so the TV downloads and decodes no more
-   * pixels than it draws. Called for the node's size and for the bigger size of a node drawn
-   * scaled up (a focused card); with `resizeImages: false`, `w` and `h` are 0. Default: `src` as it is.
+   * Loads and decodes the images instead of the built-in decoder (then `imageWorker` is not
+   * read): `createImageUrlDecoder` from `@tv-stack/renderer/image-url` loads each image at the
+   * size it is decoded at from a resizing server.
    */
-  imageUrl?: (src: string, w: number, h: number) => string;
+  imageDecoder?: ImageDecoder;
   /** Tries a WebGL2 context first (32-bit indices without an extension). Default `false`. */
   webgl2?: boolean;
   /** Extra context attributes. */
@@ -263,8 +262,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
-  const imageUrl = options.imageUrl;
-  const decoder = createImageDecoder(options.imageWorker !== false);
+  const decoder = options.imageDecoder || createImageDecoder(options.imageWorker !== false);
   const preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
   const clearRgba = toRgba(options.clearColor === undefined ? 0x000000ff : options.clearColor);
   const clear: [number, number, number, number] = [
@@ -646,7 +644,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     pending.set(key, p);
     if (preload) preloading++;
     else nodeDecodes++;
-    decoder.decode(imageUrl ? imageUrl(url, w, h) : url, w, h).then(
+    decoder.decode(url, w, h).then(
       (d) => {
         if (preload) preloading--;
         else nodeDecodes--;

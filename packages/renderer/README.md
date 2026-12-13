@@ -71,24 +71,24 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 
 ### `createRenderer(options)`
 
-| Option              | Default         | What it does                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `canvas`            | a new canvas    | The canvas to draw on.                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `target`            | `document.body` | Where a new canvas goes.                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `width`, `height`   | 1920, 1080      | The stage: the coordinate space of the nodes.                                                                                                                                                                                                                                                                                                                                                                             |
-| `ratio`             | 1               | Canvas pixels per stage pixel (0.6667 draws a 1920 stage on a 1280x720 canvas).                                                                                                                                                                                                                                                                                                                                           |
-| `clearColor`        | opaque black    | Background.                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `imageBudget`       | 96 MB           | Bytes of image textures to keep before evicting the least recently drawn.                                                                                                                                                                                                                                                                                                                                                 |
-| `textBudget`        | 16 MB           | Bytes of text textures (one byte per texel).                                                                                                                                                                                                                                                                                                                                                                              |
-| `atlasSize`         | 2048            | Size of an atlas page (lowered to the GPU's limit).                                                                                                                                                                                                                                                                                                                                                                       |
-| `uploadBudget`      | 4               | Milliseconds per frame for texture uploads and text rasterising; at least one upload per frame.                                                                                                                                                                                                                                                                                                                           |
-| `preloadMargin`     | 540             | Images this far outside the screen (stage pixels) are loaded ahead.                                                                                                                                                                                                                                                                                                                                                       |
-| `resizeImages`      | `true`          | Decodes images at their drawn size, so an atlas holds no more pixels than the screen shows. `false` keeps the file's size and lets the GPU scale it.                                                                                                                                                                                                                                                                      |
-| `imageWorker`       | `true`          | Loads, decodes and resizes images in a Web Worker (from a `blob:` URL). Falls back to the main thread where a worker cannot start (a CSP without `worker-src blob:`) or lacks `createImageBitmap`. Resizing on the main thread stalls frames in Chrome (10 dropped frames per run at 6x in the benchmark): without the worker, think about `resizeImages: false`.                                                         |
-| `imageUrl`          | `src` as it is  | `(src, w, h) => url`: the URL to load an image from at the size it is decoded at (canvas pixels), for a CDN that resizes: the TV then downloads and decodes no more pixels than it draws. Called for a node's size and for the bigger size of a node drawn scaled up (a focused card); with `resizeImages: false`, `w` and `h` are 0. The picture is the server's resize: use it with a resize as sharp as the browser's. |
-| `damage`            | `false`         | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                                                                                                                                                                                                                                                                                      |
-| `webgl2`            | `false`         | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                                                                                                                                                                                                                                                                                       |
-| `contextAttributes` |                 | Extra context attributes.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Option              | Default         | What it does                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canvas`            | a new canvas    | The canvas to draw on.                                                                                                                                                                                                                                                                                                                                            |
+| `target`            | `document.body` | Where a new canvas goes.                                                                                                                                                                                                                                                                                                                                          |
+| `width`, `height`   | 1920, 1080      | The stage: the coordinate space of the nodes.                                                                                                                                                                                                                                                                                                                     |
+| `ratio`             | 1               | Canvas pixels per stage pixel (0.6667 draws a 1920 stage on a 1280x720 canvas).                                                                                                                                                                                                                                                                                   |
+| `clearColor`        | opaque black    | Background.                                                                                                                                                                                                                                                                                                                                                       |
+| `imageBudget`       | 96 MB           | Bytes of image textures to keep before evicting the least recently drawn.                                                                                                                                                                                                                                                                                         |
+| `textBudget`        | 16 MB           | Bytes of text textures (one byte per texel).                                                                                                                                                                                                                                                                                                                      |
+| `atlasSize`         | 2048            | Size of an atlas page (lowered to the GPU's limit).                                                                                                                                                                                                                                                                                                               |
+| `uploadBudget`      | 4               | Milliseconds per frame for texture uploads and text rasterising; at least one upload per frame.                                                                                                                                                                                                                                                                   |
+| `preloadMargin`     | 540             | Images this far outside the screen (stage pixels) are loaded ahead.                                                                                                                                                                                                                                                                                               |
+| `resizeImages`      | `true`          | Decodes images at their drawn size, so an atlas holds no more pixels than the screen shows. `false` keeps the file's size and lets the GPU scale it.                                                                                                                                                                                                              |
+| `imageWorker`       | `true`          | Loads, decodes and resizes images in a Web Worker (from a `blob:` URL). Falls back to the main thread where a worker cannot start (a CSP without `worker-src blob:`) or lacks `createImageBitmap`. Resizing on the main thread stalls frames in Chrome (10 dropped frames per run at 6x in the benchmark): without the worker, think about `resizeImages: false`. |
+| `imageDecoder`      | built in        | Loads and decodes the images instead of the built-in decoder (then `imageWorker` is not read). See `@tv-stack/renderer/image-url`.                                                                                                                                                                                                                                |
+| `damage`            | `false`         | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                                                                                                                                                                                                                              |
+| `webgl2`            | `false`         | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                                                                                                                                                                                                                               |
+| `contextAttributes` |                 | Extra context attributes.                                                                                                                                                                                                                                                                                                                                         |
 
 The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `createNode(props)`,
 `requestFrame()`, `addTicker(tick)` (runs before each frame while it returns `true`),
@@ -214,6 +214,24 @@ of drawn frames, the worst gap between frames, the work per frame (ms), draw cal
 texture MB. Frames are drawn only when something changes, so an idle screen shows no fps: read it
 while moving.
 
+### `@tv-stack/renderer/image-url`
+
+```ts
+import { createImageUrlDecoder } from "@tv-stack/renderer/image-url";
+
+const renderer = createRenderer({
+  imageDecoder: createImageUrlDecoder((src, w, h) => `${src}?width=${w}&height=${h}`),
+});
+```
+
+`createImageUrlDecoder(imageUrl, worker = true)` is the built-in decoder loading each image from
+`imageUrl(src, w, h)`, where `w` x `h` is the size it is decoded at in canvas pixels: the node's
+size, or the bigger size of a node drawn scaled up (a focused card); 0 with `resizeImages: false`.
+For a server that resizes: the TV then downloads and decodes no more pixels than it draws, and the
+textures are the same size as without it. The picture is the server's resize, not the browser's:
+use it with a resize as sharp as the browser's. `worker` is what `imageWorker` would be. It adds
+34 bytes gzip to an app that imports it, and nothing to one that does not.
+
 ### `@tv-stack/renderer/solid`
 
 A Solid 2 universal renderer with `view` and `text` elements whose props are the node
@@ -328,9 +346,9 @@ the 6 captures). Headless Chrome on an Apple M2, median of 5 runs, the build bef
 - **Text pages are a quarter page tall** (2048x512, one byte per texel): the bench's 36 lines
   fill 316 rows, so its one text page is 1 MB instead of 4. More text gets more pages. 25 bytes
   gzip.
-- **`imageUrl`** (opt-in, off by default) loads each image at the size it is decoded at from a
-  resizing server; the default is unchanged. 12 bytes gzip in the default build (the option's
-  call). The page's `?sized` asks for posters that `scripts/images.mjs` resized by area average:
+- **`@tv-stack/renderer/image-url`** (opt-in subpath) loads each image at the size it is decoded
+  at from a resizing server; the default is unchanged. The `imageDecoder` option it plugs into
+  costs 8 bytes gzip in the default build; the subpath adds 34 bytes to an app that imports it. The page's `?sized` asks for posters that `scripts/images.mjs` resized by area average:
   pixels differ inside the posters (up to 34 levels), because the picture is then the server's
   resize, not the browser's; that area average is softer than Chrome's (variance of the
   Laplacian 132-178 against 139-192 on the cards, 112 against 158 on the focused one). Use it
@@ -350,26 +368,32 @@ the 6 captures). Headless Chrome on an Apple M2, median of 5 runs, the build bef
 
 ### On a TV
 
-Measured before the changes of Same picture, less work: the TV was off the network when they
-were made, so they have no TV numbers yet (draw calls should halve there as on the desktop).
-
 Samsung UA43TU8000 (2020), Tizen 5.5, Chromium 69, GPU Mali (`Mali-TDVX`), 1920x1080, the packaged
-app, median of 5 launches, the two renderers taking turns at going first. The key script run
-once after the page loads (`--runs 5`, `results/tv-<app>.json`):
+app, median of 5 launches, the two renderers taking turns at going first; main (before Same
+picture, less work) and this build measured in the same session (`--runs 5`, `results/tv-<app>.json`):
 
-| Renderer           | fps avg | fps 1% low | dropped | frame p50 / p95 / max (ms) | rAF work avg / p95 (ms) | draw calls (max) | textures (MB) | first frame (ms) |
-| ------------------ | ------- | ---------- | ------- | -------------------------- | ----------------------- | ---------------- | ------------- | ---------------- |
-| @tv-stack/renderer | 54.6    | 29.3       | 26      | 18.2 / 23.8 / 52.3         | 1.78 / 5.9              | 25.8 (30)        | 56.8          | 451              |
-| @solidtv/renderer  | 53.1    | 23.7       | 48      | 18.4 / 27.3 / 54.6         | 1.62 / 5.5              | 42.3 (66)        | 58.3          | 991              |
+| Renderer, key script after load        | fps avg   | fps 1% low | dropped | frame p50 / p95 / max (ms) | rAF work avg / p95 (ms) | draw calls (max) | textures (MB) | uploads (MB) | first frame (ms) |
+| -------------------------------------- | --------- | ---------- | ------- | -------------------------- | ----------------------- | ---------------- | ------------- | ------------ | ---------------- |
+| @tv-stack/renderer, main               | 54.6      | 35.7       | 16      | 18.6 / 23.6 / 49.1         | 1.67 / 5.5              | 25.8 (30)        | 56.8          | 11.1         | 434              |
+| @tv-stack/renderer                     | 54.9      | 28.4       | 19      | 18.7 / 23.3 / 47.0         | 1.65 / 5.3              | 13.2 (15)        | 53.8          | 11.2         | 415              |
+| @tv-stack/renderer, `damage`           | 54.5      | 29.6       | 22      | 18.6 / 23.6 / 46.9         | 1.64 / 5.8              | 13.2 (15)        | 53.8          | 11.2         | 430              |
+| @solidtv/renderer (3 sessions, ranges) | 53.1-53.3 | 23.3-23.7  | 41-47   | 18.3-18.6 / 26.1-26.6      | 1.53-1.57 / 5.0-5.1     | 42.3 (66)        | 58.3          | 55.1-55.2    | 721-859          |
 
 And run a second time in the same page, without a reload (`--runs 5 --warm`,
-`results/tv-<app>-warm.json`; the first pass of those launches gave ours 54.4 fps, 20 dropped,
-p50 18.4, p95 23.3 against 53.3, 44, 18.6, 26.6):
+`results/tv-<app>-warm.json`; the first pass of those launches gave ours 54.8 fps, 17 dropped, p50
+18.8, p95 23.0, against main's 54.9, 27, 18.5, 23.5):
 
-| Renderer, second pass | fps avg | fps 1% low | dropped | frame p50 / p95 / max (ms) | rAF work avg / p95 (ms) | draw calls (max) | uploads (MB) |
-| --------------------- | ------- | ---------- | ------- | -------------------------- | ----------------------- | ---------------- | ------------ |
-| @tv-stack/renderer    | 55.6    | 36.7       | 14      | 17.0 / 23.0 / 38.7         | 0.98 / 3.1              | 28.4 (31)        | 7.3          |
-| @solidtv/renderer     | 56.3    | 27.9       | 17      | 16.9 / 21.6 / 72.8         | 0.34 / 1.3              | 48.3 (66)        | 7.1          |
+| Renderer, second pass    | fps avg   | fps 1% low | dropped | frame p50 / p95 / max (ms)   | rAF work avg / p95 (ms) | draw calls (max) | uploads (MB) |
+| ------------------------ | --------- | ---------- | ------- | ---------------------------- | ----------------------- | ---------------- | ------------ |
+| @tv-stack/renderer, main | 56.0      | 38.4       | 10      | 17.0 / 22.6 / 38.7           | 0.91 / 2.8              | 28.4 (31)        | 7.3          |
+| @tv-stack/renderer       | 55.9      | 36.4       | 14      | 17.0 / 22.7 / 38.5           | 0.88 / 2.6              | 13.2 (17)        | 7.3          |
+| @solidtv/renderer        | 56.5-56.6 | 27.2-28.1  | 14-18   | 16.9 / 21.4-21.6 / 51.1-51.3 | 0.31-0.32 / 1.2-1.3     | 48.3-48.4 (66)   | 7.1          |
+
+Half the draw calls and 3 MB less texture leave the TV's frame times where they were (the
+differences are within the launch-to-launch spread described below): on this TV the frame cost is
+the GPU's fill and the presenting of each frame, not the draw calls. `damage` (a preserved drawing
+buffer, redrawing only what changed) gains nothing there either (54.5 fps and 22 dropped against
+54.9 and 19, p95 the same), so it stays off by default on Mali.
 
 The frame p50 sits between the two groups of frame times (frames with nothing new, 16.7 ms, and
 drawn frames, about 20 ms), so it moves by a few tenths of a millisecond from launch to launch for
@@ -492,6 +516,7 @@ it with `sdb`, starts it and collects the results:
 
    `--warm` runs the key script twice in each page without a reload and writes the second pass to
    `results/tv-<app>-warm.json` (the first goes to `results/tv-<app>.json` as without it).
+   `--damage` runs our page with `damage` on.
 
    Options: `--profile <name>`, `--profiles <profiles.xml>` (where that profile is listed; by
    default the Tizen CLI's file, else the VS Code Tizen extension's), `--host <this computer's

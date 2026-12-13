@@ -20,7 +20,7 @@
     "gzip": 126
   },
   "plain-renderer": {
-    "min": 42366,
-    "gzip": 16004
+    "min": 42349,
+    "gzip": 16000
   }
 }

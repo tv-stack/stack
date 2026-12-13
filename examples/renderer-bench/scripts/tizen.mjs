@@ -9,6 +9,7 @@
 // --runs <n> (start the app n times; each launch runs both renderers, which one first in turn, and
 // results/tv-<app>.json gets the median of each number and every run; default 1), --warm (each
 // page runs the key script twice without a reload; the second pass goes to results/tv-<app>-warm.json),
+// --damage (our page redraws only what changed: the renderer's `damage` option),
 // --profile <name> (the Tizen Studio security profile; default: the active one in
 // ~/tizen-studio-data/profile/profiles.xml), --profiles <profiles.xml> (where the profile is
 // listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
@@ -98,7 +99,7 @@ for (const page of ["index", "tvstack", "solidtv"])
 // The launcher starts "Run both" by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\n`,
 );
 writeFileSync(
   out + "icon.png",

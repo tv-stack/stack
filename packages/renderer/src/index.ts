@@ -1,6 +1,7 @@
 // @tv-stack/renderer: a retained scene of nodes drawn with WebGL on demand, for TV apps. Optional
 // parts are subpaths: `@tv-stack/renderer/animation` (tweens, springs), `/virtual` (virtual lists
-// and rails), `/stats` (an fps overlay) and `/solid` (Solid 2 JSX).
+// and rails), `/stats` (an fps overlay), `/image-url` (images from a resizing server) and `/solid`
+// (Solid 2 JSX).
 export { createRenderer } from "./renderer";
 export type { Renderer, RendererOptions, RendererStats } from "./renderer";
 export {
@@ -19,5 +20,6 @@ export { ShelfPacker, TextureCache } from "./atlas";
 export type { AtlasRect, Entry, Page, TextureBackend, TextureCacheOptions } from "./atlas";
 export { layoutText, cssFont } from "./text";
 export type { MeasureFn, TextLayout, TextLine, TextStyle } from "./text";
+export type { Decoded, ImageDecoder } from "./images";
 export { toRgba } from "./color";
 export type { Color } from "./color";
