@@ -118,8 +118,10 @@ otherwise; generated images unless it says otherwise; 0 keys off the script in e
 | warm              | solidtv  | 55.6 | 177     | 18.5 / 25.4          | 10         | 46.8          | 22.0         | 739              | 10.9 / 18.6                 | 0.4 / 1.3               | 418   |
 | every row made    | ours     | 55.6 | 130     | 17.8 / 23.7          | 18         | 101.8         | 65.5         | 848              | 13.0 / 20.1                 | 3.3 / 8.1               | 1790  |
 | every row made    | solidtv  | 55.8 | 163     | 18.3 / 25.8          | 10         | 46.0          | 53.5         | 1658             | 10.1 / 18.1                 | 0.6 / 1.7               | 2510  |
-| real-local images | ours     | 55.1 | 211     | 17.2 / 24.9          | 18         | 97.1          | 239.1        | 478              | 12.9 / 30.9                 | 1.8 / 6.1               | 274   |
-| real-local images | solidtv  | 55.8 | 207     | 18.2 / 31.7          | 10         | 60.1          | 63.8         | 747              | 11.5 / 24.4                 | 0.6 / 1.7               | 418   |
+| real-local images | ours     | 54.4 | 264     | 17.3 / 25.5          | 18         | 97.1          | 245.2        | 427              | 12.9 / 31.5                 | 1.9 / 6.0               | 274   |
+| real-local images | solidtv  | 55.6 | 216     | 18.1 / 33.6          | 10         | 60.1          | 63.7         | 1633             | 11.7 / 25.0                 | 0.6 / 1.7               | 418   |
+| real images (CDN) | ours     | 55.3 | 233     | 17.1 / 25.4          | 18         | 97.1          | 236.6        | 488              | 13.0 / 33.0                 | 1.8 / 6.3               | 274   |
+| real images (CDN) | solidtv  | 55.7 | 224     | 18.0 / 34.1          | 10         | 60.1          | 63.6         | 751              | 11.5 / 24.0                 | 0.6 / 1.7               | 418   |
 
 Warm is the second pass of the key script in the same page (`--warm`). A cold launch is the first
 pass of the warm runs: each launch starts the app afresh.
@@ -156,12 +158,14 @@ the first screen; "decode" is `createImageBitmap` of one of those files at its d
 | --------------- | -------- | ---------------- | -------------------- | -------------------- | ------------------- | ------------- | ------------ | ---- | ------- | ------------------------------------ | ---------------------------------- |
 | generated PNG   | ours     | 454              | 972                  | 209 / 282            | 37.9                | 97.1          | 180.0        | 55.8 | 154     | 52, 25.5                             | 42, 27.3                           |
 | generated PNG   | solidtv  | 739              | 960                  | 118 / 141            | 36.3                | 46.8          | 54.2         | 55.6 | 204     | 45, 28.9                             | 51, 35.9                           |
-| real-local JPEG | ours     | 478              | 944                  | 22 / 170             | 50.1                | 97.1          | 239.1        | 55.1 | 211     | 75, 27.9                             | 74, 30.8                           |
-| real-local JPEG | solidtv  | 747              | 992                  | 178 / 203            | 44.4                | 60.1          | 63.8         | 55.8 | 207     | 47, 33.8                             | 47, 36.0                           |
+| real-local JPEG | ours     | 427              | 890                  | 29 / 184             | 50.8                | 97.1          | 245.2        | 54.4 | 264     | 72, 26.9                             | 103, 34.9                          |
+| real-local JPEG | solidtv  | 1633             | 1868                 | 193 / 212            | 44.8                | 60.1          | 63.7         | 55.6 | 216     | 62, 35.6                             | 50, 36.1                           |
+| real JPEG (CDN) | ours     | 488              | 991                  | 21 / 191             | 50.2                | 97.1          | 236.6        | 55.3 | 233     | 84, 26.6                             | 61, 28.6                           |
+| real JPEG (CDN) | solidtv  | 751              | 1571                 | 180 / 199            | 44.2                | 60.1          | 63.6         | 55.7 | 224     | 56, 35.6                             | 58, 36.2                           |
 
-The TV's real-local row is the median of 4 launches for ours and 3 for solidtv (a page stalled on
-the fifth launch, and the TV then went off); the TV run with the CDN is not in yet for the same
-reason.
+With JPEGs, solidtv's first frame differs from launch to launch in two groups that alternate with
+the order the two pages run in: real-local 776 to 827 ms or 1633 to 2200 ms, CDN 699 to 751 ms or
+1749 to 1812 ms (ours 402 to 603 ms and 449 to 535 ms). The table shows the medians.
 
 Desktop at 1x and 4x CPU:
 
@@ -227,7 +231,11 @@ Every row made:
   while solidtv stays at 0.6 with 2510. It does not drop frames yet (ours drops fewer: 154 against
   204), but it is the part that grows with the screen.
 - **Texture memory.** 97 MB against 47 MB for the same images, from the atlas pages above.
+- **More dropped frames with JPEGs.** With movie images ours drops 264 frames against 216
+  (real-local) and 233 against 224 (CDN), most of them while scrolling: 72 + 103 against 62 + 50
+  down and up with real-local. It uploads 245 MB against 64 MB in the run, the re-uploads above. Its frame p95 stays lower
+  (25.5 ms against 33.6).
 
-Where it is ahead: first frame (454 ms against 739 on the TV; 848 against 1658 with every row made),
-fewer dropped frames and a lower frame p95 in every part of the script but the menu (24.0 ms against 29.3 overall), and
+Where it is ahead: first frame (454 ms against 739 on the TV; 848 against 1658 with every row made;
+427 against 1633 with real-local JPEGs), fewer dropped frames with the generated images and a lower frame p95 in every part of the script but the menu (24.0 ms against 29.3 overall), and
 fewer nodes for the same screen.
