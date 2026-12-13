@@ -5,6 +5,7 @@ import { focusCallback } from "../bench";
 import {
   CARD,
   COLORS,
+  FOCUS_SCALE,
   FONT,
   HERO,
   NAV,
@@ -36,8 +37,8 @@ function Card(props: { item: Item; label: string }) {
     <view
       width={CARD.width}
       height={CARD.height + CARD.text}
-      scale={focused() ? CARD.scale : 1}
-      transition={{ scale: { duration: 150, easing: "ease-out" } }}
+      scale={FOCUS_SCALE && focused() ? CARD.scale : 1}
+      transition={FOCUS_SCALE ? { scale: { duration: 150, easing: "ease-out" } } : undefined}
       onFocusChanged={focusCallback(props.label, (f: boolean) => setFocused(f))}
     >
       <view
@@ -46,7 +47,7 @@ function Card(props: { item: Item; label: string }) {
         borderRadius={12}
         color={C.card}
         border={focused() ? { width: 4, color: C.ring } : undefined}
-        shadow={focused() ? { color: 0x000000cc, blur: 24, spread: 0, x: 0, y: 8 } : undefined}
+        shadow={FOCUS_SCALE && focused() ? { color: 0x000000cc, blur: 24, spread: 0, x: 0, y: 8 } : undefined}
       >
         <view width={CARD.width} height={CARD.height} borderRadius={12} color={C.white} src={props.item.image} />
       </view>

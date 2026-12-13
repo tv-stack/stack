@@ -65,6 +65,25 @@ export interface Result {
   gl: string;
 }
 
+/** A key whose focus change is not drawn yet: when it was due, handled, and done (microtasks included). */
+interface Pending {
+  due: number;
+  start: number;
+  end: number;
+}
+
+/** Where a key's latency went (ms): they add up to the latency. */
+export interface Parts {
+  /** From when the key was due to its handler (a busy main thread). */
+  input: number;
+  /** The key's JS: handlers and the microtasks they queued (focus, app callbacks, Solid updates). */
+  js: number;
+  /** From the end of that JS to the start of the animation frame that draws (vsync, other tasks). */
+  wait: number;
+  /** From the start of that frame's callback to its first draw call (the renderer's work before drawing). */
+  frame: number;
+}
+
 interface Counters {
   draws: number;
   uploads: number;
@@ -82,9 +101,12 @@ interface Counters {
   /** The label of the item that got focus last. */
   lastFocus: string;
   /** Key presses whose new focus is not drawn yet: when they were pressed. */
-  undrawn: number[];
-  /** Key-to-frame latencies of the keys drawn so far. */
+  undrawn: Pending[];
+  /** Key-to-frame latencies of the keys drawn so far, and where their time went. */
   latencies: number[];
+  parts: Parts[];
+  /** When the requestAnimationFrame callback running now started. */
+  rafStart: number;
 }
 
 const c: Counters = {
@@ -102,6 +124,8 @@ const c: Counters = {
   lastFocus: "",
   undrawn: [],
   latencies: [],
+  parts: [],
+  rafStart: 0,
 };
 
 type Proto = Record<string, (...args: unknown[]) => unknown>;
@@ -123,7 +147,11 @@ function draw(gl: WebGLRenderingContext): void {
   // The first draw call after a focus change: the frame that shows it.
   if (c.undrawn.length) {
     const now = performance.now();
-    for (const t of c.undrawn) c.latencies.push(now - t);
+    for (const p of c.undrawn) {
+      c.latencies.push(now - p.due);
+      const raf = Math.max(c.rafStart, p.end);
+      c.parts.push({ input: p.start - p.due, js: p.end - p.start, wait: raf - p.end, frame: now - raf });
+    }
     c.undrawn.length = 0;
   }
   if (!c.firstDraw && c.mounted) c.firstDraw = performance.now();
@@ -194,6 +222,7 @@ const nativeRaf = window.requestAnimationFrame.bind(window);
 window.requestAnimationFrame = (cb: FrameRequestCallback) =>
   nativeRaf((t) => {
     const s = performance.now();
+    c.rafStart = s;
     try {
       cb(t);
     } finally {
@@ -319,18 +348,26 @@ export interface FocusStep {
 /** The key repeat interval of the held steps, in ms (a TV remote held down: about 20 a second). */
 export const REPEAT_MS = 50;
 
-/**
- * The focus run: taps 400 ms apart (down into the rails, along, down, back), then held keys at the
- * repeat rate: Right 30 times along the first rail (20 cards: 19 moves, then the end), Left 30
- * back, Down 6 through the rails (5 moves), Up 7 to the hero.
- */
-export const FOCUS_SCRIPT: FocusStep[] = [
+// One round of taps: down into the rails, along, down, back up and left, up to the hero.
+const TAPS: FocusStep[] = [
   { key: "ArrowDown", count: 1, every: 400, after: 0 },
   { key: "ArrowRight", count: 5, every: 400, after: 0 },
   { key: "ArrowDown", count: 2, every: 400, after: 0 },
   { key: "ArrowUp", count: 2, every: 400, after: 0 },
   { key: "ArrowLeft", count: 5, every: 400, after: 0 },
   { key: "ArrowUp", count: 1, every: 400, after: 400 },
+];
+
+/**
+ * The focus run: taps about 400 ms apart (4 rounds of 17: down into the rails, along, down, back),
+ * then held keys at the repeat rate: Right 30 times along the first rail (20 cards: 19 moves, then
+ * the end), Left 30 back, Down 6 through the rails (5 moves), Up 7 to the hero.
+ */
+export const FOCUS_SCRIPT: FocusStep[] = [
+  ...TAPS,
+  ...TAPS,
+  ...TAPS,
+  ...TAPS,
   { key: "ArrowDown", count: 1, every: 400, after: 400 },
   { key: "ArrowRight", count: 30, every: REPEAT_MS, held: true, expect: "0:19", after: 800 },
   { key: "ArrowLeft", count: 30, every: REPEAT_MS, held: true, expect: "0:0", after: 800 },
@@ -351,6 +388,8 @@ export interface FocusSection {
   dropped: number;
   /** Moves that shared a frame with the next one (focus went on before it was shown). */
   coalesced: number;
+  /** Where the latency went: the median and p95 of each part (each part on its own). */
+  parts: { p50: Parts; p95: Parts };
 }
 
 /** A held key: did focus keep up? */
@@ -401,13 +440,17 @@ export async function runFocus(name: string, script: FocusStep[] = FOCUS_SCRIPT)
   const keyMs: number[] = [];
   const sections = { tap: newSection(), hold: newSection() };
   const bursts: Burst[] = [];
+  let jitter = 0;
   for (const step of script) {
     const section = step.held ? sections.hold : sections.tap;
     const start = performance.now();
     const latencies0 = c.latencies.length;
+    const parts0 = c.parts.length;
     let moves = 0;
     for (let i = 0; i < step.count; i++) {
-      const due = start + i * step.every;
+      // Taps get 0 to 16 ms more each (7 ms steps, modulo 17): 400 ms is 24 frames at 60 Hz, so
+      // without it every tap of a step would land at the same point of the frame.
+      const due = start + i * step.every + (step.held ? 0 : (jitter += 7) % 17);
       const wait = due - performance.now();
       if (wait > 1) await sleep(wait);
       c.focusChanged = false;
@@ -423,7 +466,7 @@ export async function runFocus(name: string, script: FocusStep[] = FOCUS_SCRIPT)
       if (c.focusChanged) {
         // Several moves before a frame: all but the last were never shown.
         if (c.undrawn.length) section.coalesced++;
-        c.undrawn.push(due);
+        c.undrawn.push({ due, start: t0, end: t0 + ms });
         moves++;
         keyMs.push(ms);
         engineMs.push(ms - c.appMs);
@@ -435,6 +478,7 @@ export async function runFocus(name: string, script: FocusStep[] = FOCUS_SCRIPT)
     section.moves += moves;
     const lat = c.latencies.slice(latencies0);
     section.latencies.push(...lat);
+    section.parts.push(...c.parts.slice(parts0));
     const dropped = droppedIn(frames, start, end + 100);
     section.dropped += dropped;
     if (step.held)
@@ -464,7 +508,30 @@ export async function runFocus(name: string, script: FocusStep[] = FOCUS_SCRIPT)
   };
 }
 
-const newSection = () => ({ presses: 0, moves: 0, dropped: 0, coalesced: 0, latencies: [] as number[] });
+const newSection = () => ({
+  presses: 0,
+  moves: 0,
+  dropped: 0,
+  coalesced: 0,
+  latencies: [] as number[],
+  parts: [] as Parts[],
+});
+
+// The median and p95 of each part.
+function partsOf(list: Parts[]): { p50: Parts; p95: Parts } {
+  const at = (p: number) => {
+    const out = { input: 0, js: 0, wait: 0, frame: 0 };
+    for (const k of ["input", "js", "wait", "frame"] as const)
+      out[k] = round(
+        pct(
+          list.map((x) => x[k]).sort((a, b) => a - b),
+          p,
+        ),
+      );
+    return out;
+  };
+  return { p50: at(0.5), p95: at(0.95) };
+}
 
 function closeSection(s: ReturnType<typeof newSection>): FocusSection {
   const sorted = s.latencies.slice().sort((a, b) => a - b);
@@ -476,6 +543,7 @@ function closeSection(s: ReturnType<typeof newSection>): FocusSection {
     latencyMax: round(sorted[sorted.length - 1] || 0),
     dropped: s.dropped,
     coalesced: s.coalesced,
+    parts: partsOf(s.parts),
   };
 }
 

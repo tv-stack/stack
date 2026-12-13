@@ -21,7 +21,13 @@ export const HERO = {
     "A lighthouse keeper on a remote island finds a radio that picks up voices from the future. To save the mainland she has to decide which of them to believe, before the storm closes the only way back.",
 };
 export const NAV = ["Home", "Movies", "Series", "Kids", "Search"];
-export const CARD = { width: 240, height: 360, gap: 24, text: 36, scale: 1.08 };
+/**
+ * The focused card's look: a border and its title's color, and no scale (the default focus style).
+ * `?scale` brings back the earlier one, scaled 1.08 with a shadow (the renderer results in the
+ * README were measured with it).
+ */
+export const FOCUS_SCALE = typeof location !== "undefined" && /[?&]scale(&|=|$)/.test(location.search);
+export const CARD = { width: 240, height: 360, gap: 24, text: 36, scale: FOCUS_SCALE ? 1.08 : 1 };
 /** Left space of the rails. */
 export const PAD = 64;
 /** Height of one rail: its title, the cards, their titles, and the space under it. */

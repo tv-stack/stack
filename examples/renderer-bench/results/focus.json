@@ -5,22 +5,30 @@
     {
       "renderer": "@tv-stack/focus",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 13.3,
-        "latencyP95": 17.9,
-        "latencyMax": 21.7,
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 11.9,
+        "latencyP95": 19.8,
+        "latencyMax": 23.5,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 2, "js": 0.5, "wait": 8.6, "frame": 0.2 },
+          "p95": { "input": 4.7, "js": 1, "wait": 17.3, "frame": 0.4 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 13.5,
-        "latencyP95": 18.4,
-        "latencyMax": 21.6,
+        "latencyP50": 12.2,
+        "latencyP95": 20,
+        "latencyMax": 30.6,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0.9, "js": 0.3, "wait": 10.8, "frame": 0.2 },
+          "p95": { "input": 4, "js": 0.5, "wait": 16.7, "frame": 0.5 }
+        }
       },
       "bursts": [
         {
@@ -29,7 +37,7 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 11.8,
+          "lagMs": 16.2,
           "dropped": 0
         },
         {
@@ -38,25 +46,25 @@
           "moves": 19,
           "final": "0:0",
           "expect": "0:0",
-          "lagMs": 14.1,
+          "lagMs": 10.1,
           "dropped": 0
         },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 17.8, "dropped": 0 },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 8.9, "dropped": 0 },
         {
           "key": "ArrowUp",
           "presses": 7,
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 10.4,
+          "lagMs": 20.3,
           "dropped": 0
         }
       ],
-      "engineMsAvg": 0.29,
-      "engineMsP95": 0.6,
-      "engineMsMax": 2.9,
-      "keyMsAvg": 0.66,
-      "keyMsMax": 3.4,
+      "engineMsAvg": 0.24,
+      "engineMsP95": 0.5,
+      "engineMsMax": 2.2,
+      "keyMsAvg": 0.47,
+      "keyMsMax": 2.9,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
       "id": "tvstack-focus",
       "name": "@tv-stack/focus",
@@ -65,22 +73,30 @@
     {
       "renderer": "@tv-stack/focus + ./repeat",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 13,
-        "latencyP95": 18.3,
-        "latencyMax": 20.6,
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 12.3,
+        "latencyP95": 20.4,
+        "latencyMax": 23.5,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 2.2, "js": 0.5, "wait": 10, "frame": 0.2 },
+          "p95": { "input": 5.1, "js": 1.1, "wait": 17.2, "frame": 0.4 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 12.7,
-        "latencyP95": 18.7,
-        "latencyMax": 21.7,
+        "latencyP50": 13.2,
+        "latencyP95": 19.6,
+        "latencyMax": 33.8,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 1.2, "js": 0.2, "wait": 11.6, "frame": 0.1 },
+          "p95": { "input": 3.8, "js": 0.6, "wait": 18.1, "frame": 0.7 }
+        }
       },
       "bursts": [
         {
@@ -89,7 +105,7 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 12.4,
+          "lagMs": 6.1,
           "dropped": 0
         },
         {
@@ -98,25 +114,25 @@
           "moves": 19,
           "final": "0:0",
           "expect": "0:0",
-          "lagMs": 10.2,
+          "lagMs": 13.2,
           "dropped": 0
         },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 8.2, "dropped": 0 },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 8, "dropped": 0 },
         {
           "key": "ArrowUp",
           "presses": 7,
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 15.2,
+          "lagMs": 33.2,
           "dropped": 0
         }
       ],
-      "engineMsAvg": 0.36,
-      "engineMsP95": 0.6,
-      "engineMsMax": 3.3,
-      "keyMsAvg": 0.7,
-      "keyMsMax": 4,
+      "engineMsAvg": 0.21,
+      "engineMsP95": 0.5,
+      "engineMsMax": 2.9,
+      "keyMsAvg": 0.39,
+      "keyMsMax": 3.4,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
       "id": "tvstack-repeat-focus",
       "name": "@tv-stack/focus + ./repeat",
@@ -125,22 +141,30 @@
     {
       "renderer": "@solidtv/solid",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 11.9,
-        "latencyP95": 20.6,
-        "latencyMax": 22.3,
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 11.4,
+        "latencyP95": 19.9,
+        "latencyMax": 23,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 1.6, "js": 0.7, "wait": 8.1, "frame": 0.2 },
+          "p95": { "input": 4.4, "js": 1, "wait": 17.1, "frame": 0.3 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 12.9,
-        "latencyP95": 19.5,
-        "latencyMax": 21.4,
+        "latencyP50": 13.2,
+        "latencyP95": 17.5,
+        "latencyMax": 19.9,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 1.2, "js": 0.4, "wait": 11.2, "frame": 0.2 },
+          "p95": { "input": 4.2, "js": 0.7, "wait": 16.5, "frame": 0.3 }
+        }
       },
       "bursts": [
         {
@@ -149,34 +173,26 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 13.7,
+          "lagMs": 14.2,
           "dropped": 0
         },
-        {
-          "key": "ArrowLeft",
-          "presses": 30,
-          "moves": 19,
-          "final": "0:0",
-          "expect": "0:0",
-          "lagMs": 16.4,
-          "dropped": 0
-        },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 13.7, "dropped": 0 },
+        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 10, "dropped": 0 },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 17.3, "dropped": 0 },
         {
           "key": "ArrowUp",
           "presses": 7,
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 11.3,
+          "lagMs": 15.6,
           "dropped": 0
         }
       ],
-      "engineMsAvg": 0.71,
-      "engineMsP95": 1.4,
-      "engineMsMax": 4.3,
-      "keyMsAvg": 0.75,
-      "keyMsMax": 4.6,
+      "engineMsAvg": 0.5,
+      "engineMsP95": 0.9,
+      "engineMsMax": 1.5,
+      "keyMsAvg": 0.53,
+      "keyMsMax": 1.6,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
       "id": "solidtv-focus",
       "name": "@solidtv/solid",
@@ -185,22 +201,30 @@
     {
       "renderer": "@tv-stack/focus",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 12.1,
-        "latencyP95": 17.2,
-        "latencyMax": 18,
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 9.5,
+        "latencyP95": 17.7,
+        "latencyMax": 22.4,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0.3, "js": 0.2, "wait": 8.3, "frame": 0.1 },
+          "p95": { "input": 1.3, "js": 1.4, "wait": 16.4, "frame": 0.7 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 8.2,
-        "latencyP95": 12.8,
-        "latencyMax": 14.7,
+        "latencyP50": 10.7,
+        "latencyP95": 18.1,
+        "latencyMax": 25.7,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0.1, "js": 0.1, "wait": 10.3, "frame": 0.1 },
+          "p95": { "input": 1, "js": 0.8, "wait": 17.4, "frame": 0.4 }
+        }
       },
       "bursts": [
         {
@@ -209,26 +233,34 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 8.7,
+          "lagMs": 8.9,
           "dropped": 0
         },
-        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 8.9, "dropped": 0 },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 9.1, "dropped": 0 },
+        {
+          "key": "ArrowLeft",
+          "presses": 30,
+          "moves": 19,
+          "final": "0:0",
+          "expect": "0:0",
+          "lagMs": 10.4,
+          "dropped": 0
+        },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 10.8, "dropped": 0 },
         {
           "key": "ArrowUp",
           "presses": 7,
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 5.8,
+          "lagMs": 25.7,
           "dropped": 0
         }
       ],
-      "engineMsAvg": 0.22,
-      "engineMsP95": 0.8,
-      "engineMsMax": 3,
-      "keyMsAvg": 0.41,
-      "keyMsMax": 4.2,
+      "engineMsAvg": 0.15,
+      "engineMsP95": 0.6,
+      "engineMsMax": 2.7,
+      "keyMsAvg": 0.35,
+      "keyMsMax": 3.5,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
       "id": "tvstack-focus",
       "name": "@tv-stack/focus",
@@ -237,22 +269,30 @@
     {
       "renderer": "@tv-stack/focus + ./repeat",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 11.7,
-        "latencyP95": 16.3,
-        "latencyMax": 17.6,
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 9.7,
+        "latencyP95": 16.8,
+        "latencyMax": 20.6,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0.3, "js": 0.3, "wait": 8.2, "frame": 0.1 },
+          "p95": { "input": 1.4, "js": 1.1, "wait": 15.8, "frame": 0.7 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 7.1,
-        "latencyP95": 13.7,
-        "latencyMax": 14.1,
+        "latencyP50": 6.8,
+        "latencyP95": 15.3,
+        "latencyMax": 26.8,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0, "js": 0.2, "wait": 6.2, "frame": 0.1 },
+          "p95": { "input": 1.1, "js": 1.2, "wait": 15.4, "frame": 0.9 }
+        }
       },
       "bursts": [
         {
@@ -261,26 +301,26 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 7.6,
+          "lagMs": 6.4,
           "dropped": 0
         },
-        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 6.6, "dropped": 0 },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 9.7, "dropped": 0 },
+        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 6.8, "dropped": 0 },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 14.5, "dropped": 0 },
         {
           "key": "ArrowUp",
           "presses": 7,
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 8.3,
+          "lagMs": 23.4,
           "dropped": 0
         }
       ],
-      "engineMsAvg": 0.19,
+      "engineMsAvg": 0.2,
       "engineMsP95": 0.8,
-      "engineMsMax": 4.3,
-      "keyMsAvg": 0.42,
-      "keyMsMax": 4.6,
+      "engineMsMax": 3,
+      "keyMsAvg": 0.43,
+      "keyMsMax": 3.6,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
       "id": "tvstack-repeat-focus",
       "name": "@tv-stack/focus + ./repeat",
@@ -289,22 +329,30 @@
     {
       "renderer": "@solidtv/solid",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 11.6,
-        "latencyP95": 17.4,
-        "latencyMax": 19.6,
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 9.3,
+        "latencyP95": 18.4,
+        "latencyMax": 21.2,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0.3, "js": 0.3, "wait": 8.7, "frame": 0 },
+          "p95": { "input": 1.4, "js": 1.3, "wait": 16.6, "frame": 0.5 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 6.1,
-        "latencyP95": 17.5,
-        "latencyMax": 19.6,
+        "latencyP50": 14.4,
+        "latencyP95": 17.3,
+        "latencyMax": 18.2,
         "dropped": 0,
-        "coalesced": 0
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0.1, "js": 0.1, "wait": 13.8, "frame": 0 },
+          "p95": { "input": 1, "js": 0.9, "wait": 16.9, "frame": 0.2 }
+        }
       },
       "bursts": [
         {
@@ -313,26 +361,26 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 4.2,
+          "lagMs": 10.1,
           "dropped": 0
         },
-        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 9.2, "dropped": 0 },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 9.6, "dropped": 0 },
+        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 6.8, "dropped": 0 },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 7.4, "dropped": 0 },
         {
           "key": "ArrowUp",
           "presses": 7,
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 8.6,
+          "lagMs": 12.8,
           "dropped": 0
         }
       ],
-      "engineMsAvg": 0.45,
-      "engineMsP95": 1.5,
-      "engineMsMax": 6.4,
-      "keyMsAvg": 0.48,
-      "keyMsMax": 6.7,
+      "engineMsAvg": 0.4,
+      "engineMsP95": 1.3,
+      "engineMsMax": 4.6,
+      "keyMsAvg": 0.44,
+      "keyMsMax": 5.3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
       "id": "solidtv-focus",
       "name": "@solidtv/solid",

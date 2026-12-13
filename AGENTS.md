@@ -47,9 +47,11 @@ Other folders:
   to `results/tv-<app>-warm.json`; with `--focus` the pages run the focus script instead, ours also
   with `?repeat`, into `results/tv-<app>-focus.json`; canvas captures of both on the TV are
   `results/tv-*.png`). `scripts/focus.mjs` runs the focus script (`runFocus` in `src/bench.ts`:
-  key-to-frame latency of taps and held keys, focus JS per move) in headless Chrome and writes
+  key-to-frame latency of taps and held keys, each tap split into parts (key to handler, JS, wait
+  for the frame, frame to draw call), focus JS per move) in headless Chrome and writes
   `results/focus.{json,md}`; with `--tv` it writes the table of the TV's focus results to
-  `results/focus-tv.md`. Built by `pnpm build`, not run in CI.
+  `results/focus-tv.md`. Both pages focus a card with a border and no scale; `?scale` brings back
+  the scaled card the key-script results were measured with. Built by `pnpm build`, not run in CI.
 - `scripts/size-check.mjs`, `scripts/size/*.ts`, `scripts/size-baseline.json`: the bundle-size check.
 - `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
 - `scripts/example-check.mjs`: runs the built example in headless Chrome.

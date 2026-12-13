@@ -184,6 +184,8 @@ interface DrawState {
   wantH: number;
   /** The `pass` of the node's last write. */
   writtenPass: number;
+  /** Its first write waited a frame (a new node of a layer, off the screen). */
+  waited: boolean;
 }
 
 interface Pending {
@@ -209,6 +211,8 @@ interface Preload {
 
 /** Milliseconds without animation before a preload is uploaded. */
 const PRELOAD_QUIET = 200;
+// How long nothing must have animated for a frame to count as the first after a rest.
+const REST_MS = 50;
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 const raf: (cb: (t: number) => void) => unknown =
@@ -565,7 +569,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let frame = 0;
   let budgetEnd = 0;
   let written = 0;
-  const deferredText = new Set<Node>();
+  // Nodes written in the next frame (text over the upload budget, new nodes off the screen).
+  const writeLater = new Set<Node>();
 
   function state(node: Node): DrawState {
     let st = node.draw as DrawState | undefined;
@@ -589,6 +594,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         wantW: 0,
         wantH: 0,
         writtenPass: 0,
+        waited: false,
       };
       node.draw = st;
     }
@@ -654,6 +660,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const preloadQueue = new Map<string, Preload>();
   const readyPreloads: Pending[] = [];
   let lastAnimated = 0;
+  // The frame comes after REST_MS with nothing animated (a key press after a pause).
+  let fromRest = false;
   let preloading = 0;
   let nodeDecodes = 0;
 
@@ -764,7 +772,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     let e = texts.get(key) || null;
     if (e) return e;
     if (frame > 1 && now() > budgetEnd) {
-      deferredText.add(node);
+      writeLater.add(node);
       return null;
     }
     const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, ratio);
@@ -811,6 +819,27 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           (sh.spread || 0) +
           Math.max(Math.abs(sh.x || 0), Math.abs(sh.y || 0))) *
         s;
+    // A new node of a layer, off the screen (an item a virtual list makes ahead of a scroll), in
+    // the first frame after a rest: its first write waits for the next frame, which is drawn
+    // before the layer can bring it in. The frame of a key press then shows the focus without
+    // that node's text and a new draw order. While things move (a held key) it is written at once:
+    // the next frame is the next move's, and waiting would only stack the work there.
+    if (
+      L > 0 &&
+      fromRest &&
+      frame > 1 &&
+      !st.waited &&
+      st.shadow < 0 &&
+      st.fill < 0 &&
+      st.image < 0 &&
+      !st.text.length &&
+      !(ax + w + ext > 0 && ax - ext < canvas.width && ay + h + ext > 0 && ay - ext < canvas.height)
+    ) {
+      st.waited = true;
+      writeLater.add(node);
+      written--;
+      return;
+    }
     const inView =
       ax + w + ext > clip.x && ax - ext < clip.x + clip.w && ay + h + ext > clip.y && ay - ext < clip.y + clip.h;
     const drawn = L > 0 || inView;
@@ -1185,7 +1214,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const s of st.text) release(s);
     unuse(imageUsers, st.imageKey, node);
     for (const k of st.textKeys) unuse(textUsers, k, node);
-    deferredText.delete(node);
+    writeLater.delete(node);
     needy.delete(node);
     if (node.layerIndex > 0) releaseLayer(node);
     node.draw = undefined;
@@ -1539,10 +1568,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     pass++;
     // A preload is uploaded once nothing has animated for PRELOAD_QUIET ms (an upload can stall
     // the GPU for a while on a TV); such a frame draws nothing.
+    fromRest = t0 - lastAnimated >= REST_MS;
     if (again) lastAnimated = t0;
     const quiet = t0 - lastAnimated >= PRELOAD_QUIET;
     const preloadNow = readyPreloads.length > 0 && quiet;
-    const idle = !root.flags && !displayDirty && !ready.length && !deferredText.size && !preloadNow;
+    const idle = !root.flags && !displayDirty && !ready.length && !writeLater.size && !preloadNow;
     if (idle) {
       stats.idle++;
       if (again || settling.size || readyPreloads.length) requestFrame();
@@ -1557,9 +1587,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const t1 = now();
     runLayout(root);
     const t2 = now();
-    if (deferredText.size) {
-      deferredText.forEach((n) => n.mark(DIRTY_VISUAL));
-      deferredText.clear();
+    if (writeLater.size) {
+      writeLater.forEach((n) => n.mark(DIRTY_VISUAL));
+      writeLater.clear();
     }
     layersMoved = false;
     update(root, null, false, null, first);
@@ -1609,8 +1639,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.written = written;
     stats.imageWorker = decoder.worker;
     for (const l of listeners) l(stats);
-    if (again || ready.length || readyPreloads.length || deferredText.size || root.flags || settling.size)
-      requestFrame();
+    if (again || ready.length || readyPreloads.length || writeLater.size || root.flags || settling.size) requestFrame();
   }
 
   function clampToScreen(d: Scissor): Scissor {

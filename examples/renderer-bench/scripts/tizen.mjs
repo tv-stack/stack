@@ -201,7 +201,10 @@ const line = (r, label) =>
 const focusLine = (r, label) =>
   `${r.renderer}${r.app.includes("repeat") ? " with @tv-stack/focus/repeat" : ""} focus on the TV${label}: taps p50/p95/max ` +
   `${r.tap.latencyP50}/${r.tap.latencyP95}/${r.tap.latencyMax} ms, held ${r.hold.latencyP50}/${r.hold.latencyP95}/${r.hold.latencyMax} ms, ` +
-  `dropped ${r.tap.dropped}+${r.hold.dropped}, engine ${r.engineMsAvg} ms (max ${r.engineMsMax}), ends ${r.bursts.map((b) => b.final).join(" ")}`;
+  `dropped ${r.tap.dropped}+${r.hold.dropped}, engine ${r.engineMsAvg} ms (max ${r.engineMsMax}), ends ${r.bursts.map((b) => b.final).join(" ")}` +
+  (r.tap.parts
+    ? `, tap parts p50 input/js/wait/frame ${["input", "js", "wait", "frame"].map((k) => r.tap.parts.p50[k]).join("/")}`
+    : "");
 const launch = () => run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
 const server = createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");

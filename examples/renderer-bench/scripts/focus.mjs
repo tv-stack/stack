@@ -47,6 +47,16 @@ function table(rows, title) {
     const ok = r.bursts.every((b) => b.final === b.expect) ? "yes" : r.bursts.map((b) => b.final).join(" ");
     md += `| ${r.name} | ${r.throttle} | ${r.tap.latencyP50} / ${r.tap.latencyP95} / ${r.tap.latencyMax} | ${r.hold.latencyP50} / ${r.hold.latencyP95} / ${r.hold.latencyMax} | ${r.hold.moves} / ${r.hold.presses} | ${r.hold.dropped} | ${r.hold.coalesced} | ${lag} | ${ok} | ${r.engineMsAvg} / ${r.engineMsP95} / ${r.engineMsMax} |\n`;
   }
+  md += `\nWhere a tap's latency goes, p50 / p95 of each part (ms; the parts add up to each key's latency).\n\n`;
+  md +=
+    "| Focus | CPU | key due to handler | key JS (focus, app, Solid) | to the frame's start | frame start to draw call |\n";
+  md += "| --- | --- | --- | --- | --- | --- |\n";
+  for (const r of rows) {
+    const p = r.tap.parts;
+    if (!p) continue;
+    const cell = (k) => `${p.p50[k]} / ${p.p95[k]}`;
+    md += `| ${r.name} | ${r.throttle} | ${cell("input")} | ${cell("js")} | ${cell("wait")} | ${cell("frame")} |\n`;
+  }
   return md;
 }
 

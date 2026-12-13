@@ -8,6 +8,7 @@ import { focusCallback } from "../bench";
 import {
   CARD,
   COLORS,
+  FOCUS_SCALE,
   FONT,
   HERO,
   NAV,
@@ -42,7 +43,7 @@ function Card(props: { item: Item; index: number; rail: number; ctx: Ctx; onFocu
       focusOrder={props.index}
       onFocusChange={focusCallback(`${props.rail}:${props.index}`, (f: boolean) => {
         setFocused(f);
-        props.ctx.animator.tween(node, { scale: f ? CARD.scale : 1 }, { duration: 150 });
+        if (FOCUS_SCALE) props.ctx.animator.tween(node, { scale: f ? CARD.scale : 1 }, { duration: 150 });
         if (f) props.onFocus(props.index);
       })}
     >
@@ -53,7 +54,7 @@ function Card(props: { item: Item; index: number; rail: number; ctx: Ctx; onFocu
         color={COLORS.card}
         src={props.item.image}
         border={focused() ? { width: 4, color: COLORS.ring } : null}
-        shadow={focused() ? { color: "#000000cc", blur: 24, y: 8 } : null}
+        shadow={FOCUS_SCALE && focused() ? { color: "#000000cc", blur: 24, y: 8 } : null}
       />
       <text
         y={CARD.height + 8}

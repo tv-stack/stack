@@ -2,42 +2,50 @@
   "app": "tvstack-focus",
   "renderer": "@tv-stack/renderer",
   "tap": {
-    "presses": 17,
-    "moves": 17,
-    "latencyP50": 11.4,
-    "latencyP95": 25.6,
-    "latencyMax": 37.9,
-    "dropped": 13,
-    "coalesced": 0
+    "presses": 65,
+    "moves": 65,
+    "latencyP50": 10.9,
+    "latencyP95": 17.6,
+    "latencyMax": 21.5,
+    "dropped": 25,
+    "coalesced": 0,
+    "parts": {
+      "p50": { "input": 0, "js": 1.6, "wait": 7.5, "frame": 0.8 },
+      "p95": { "input": 1.1, "js": 3.7, "wait": 14.4, "frame": 2.6 }
+    }
   },
   "hold": {
     "presses": 73,
     "moves": 49,
-    "latencyP50": 12.4,
-    "latencyP95": 21.3,
-    "latencyMax": 23.5,
-    "dropped": 6,
-    "coalesced": 0
+    "latencyP50": 14.1,
+    "latencyP95": 21.6,
+    "latencyMax": 39.5,
+    "dropped": 5,
+    "coalesced": 0,
+    "parts": {
+      "p50": { "input": 0, "js": 1.5, "wait": 9.1, "frame": 1.5 },
+      "p95": { "input": 2.3, "js": 2.8, "wait": 15.5, "frame": 3.5 }
+    }
   },
   "bursts": [
-    { "key": "ArrowRight", "presses": 30, "moves": 19, "final": "0:19", "expect": "0:19", "lagMs": 11, "dropped": 2 },
-    { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 12, "dropped": 2 },
-    { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 10.5, "dropped": 1 },
+    { "key": "ArrowRight", "presses": 30, "moves": 19, "final": "0:19", "expect": "0:19", "lagMs": 10.3, "dropped": 0 },
+    { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 17.8, "dropped": 1 },
+    { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 5.6, "dropped": 1 },
     {
       "key": "ArrowUp",
       "presses": 7,
       "moves": 6,
       "final": "hero:Play",
       "expect": "hero:Play",
-      "lagMs": 8.6,
-      "dropped": 0
+      "lagMs": 20.8,
+      "dropped": 2
     }
   ],
-  "engineMsAvg": 1.1,
-  "engineMsP95": 1.6,
-  "engineMsMax": 15.2,
-  "keyMsAvg": 2.32,
-  "keyMsMax": 17.4,
+  "engineMsAvg": 0.97,
+  "engineMsP95": 1.5,
+  "engineMsMax": 11.2,
+  "keyMsAvg": 1.93,
+  "keyMsMax": 13.4,
   "gl": "Mali-TDVX",
   "imageWorker": true,
   "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
@@ -47,22 +55,30 @@
       "app": "tvstack-focus",
       "renderer": "@tv-stack/renderer",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 14.2,
-        "latencyP95": 28.4,
-        "latencyMax": 57.9,
-        "dropped": 17,
-        "coalesced": 0
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 9.9,
+        "latencyP95": 17.6,
+        "latencyMax": 21.5,
+        "dropped": 27,
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0, "js": 1.6, "wait": 4.7, "frame": 0.8 },
+          "p95": { "input": 1.2, "js": 3.7, "wait": 15.5, "frame": 2.7 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 11.4,
-        "latencyP95": 17.5,
-        "latencyMax": 20.8,
-        "dropped": 3,
-        "coalesced": 0
+        "latencyP50": 12.1,
+        "latencyP95": 21.6,
+        "latencyMax": 40.2,
+        "dropped": 10,
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0, "js": 1.5, "wait": 9.1, "frame": 1.3 },
+          "p95": { "input": 2.3, "js": 2.8, "wait": 15.5, "frame": 3.5 }
+        }
       },
       "bursts": [
         {
@@ -71,10 +87,87 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 3,
+          "lagMs": 10.5,
+          "dropped": 5
+        },
+        {
+          "key": "ArrowLeft",
+          "presses": 30,
+          "moves": 19,
+          "final": "0:0",
+          "expect": "0:0",
+          "lagMs": 40.2,
+          "dropped": 3
+        },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 9.3, "dropped": 2 },
+        {
+          "key": "ArrowUp",
+          "presses": 7,
+          "moves": 6,
+          "final": "hero:Play",
+          "expect": "hero:Play",
+          "lagMs": 4.8,
+          "dropped": 0
+        }
+      ],
+      "engineMsAvg": 0.9,
+      "engineMsP95": 1.3,
+      "engineMsMax": 8.6,
+      "keyMsAvg": 1.87,
+      "keyMsMax": 10.6,
+      "gl": "Mali-TDVX",
+      "imageWorker": true,
+      "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
+      "screen": [1920, 1080]
+    },
+    {
+      "app": "tvstack-focus",
+      "renderer": "@tv-stack/renderer",
+      "tap": {
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 11.2,
+        "latencyP95": 17.6,
+        "latencyMax": 20.4,
+        "dropped": 25,
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0, "js": 1.6, "wait": 7.5, "frame": 0.8 },
+          "p95": { "input": 1.1, "js": 4.1, "wait": 14.4, "frame": 2.4 }
+        }
+      },
+      "hold": {
+        "presses": 73,
+        "moves": 49,
+        "latencyP50": 14.6,
+        "latencyP95": 22.7,
+        "latencyMax": 33.3,
+        "dropped": 5,
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0.1, "js": 1.6, "wait": 9, "frame": 1.5 },
+          "p95": { "input": 3.8, "js": 4.8, "wait": 16, "frame": 3.7 }
+        }
+      },
+      "bursts": [
+        {
+          "key": "ArrowRight",
+          "presses": 30,
+          "moves": 19,
+          "final": "0:19",
+          "expect": "0:19",
+          "lagMs": 10.3,
+          "dropped": 0
+        },
+        {
+          "key": "ArrowLeft",
+          "presses": 30,
+          "moves": 19,
+          "final": "0:0",
+          "expect": "0:0",
+          "lagMs": 17.8,
           "dropped": 1
         },
-        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 12, "dropped": 1 },
         { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 5.6, "dropped": 1 },
         {
           "key": "ArrowUp",
@@ -82,76 +175,15 @@
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 18.2,
-          "dropped": 0
-        }
-      ],
-      "engineMsAvg": 1.1,
-      "engineMsP95": 1.4,
-      "engineMsMax": 15.2,
-      "keyMsAvg": 2.25,
-      "keyMsMax": 17.4,
-      "gl": "Mali-TDVX",
-      "imageWorker": true,
-      "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
-      "screen": [1920, 1080]
-    },
-    {
-      "app": "tvstack-focus",
-      "renderer": "@tv-stack/renderer",
-      "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 16.4,
-        "latencyP95": 23.2,
-        "latencyMax": 40.9,
-        "dropped": 9,
-        "coalesced": 0
-      },
-      "hold": {
-        "presses": 73,
-        "moves": 49,
-        "latencyP50": 12.5,
-        "latencyP95": 21.4,
-        "latencyMax": 23.5,
-        "dropped": 6,
-        "coalesced": 0
-      },
-      "bursts": [
-        {
-          "key": "ArrowRight",
-          "presses": 30,
-          "moves": 19,
-          "final": "0:19",
-          "expect": "0:19",
-          "lagMs": 11,
+          "lagMs": 20.8,
           "dropped": 3
-        },
-        {
-          "key": "ArrowLeft",
-          "presses": 30,
-          "moves": 19,
-          "final": "0:0",
-          "expect": "0:0",
-          "lagMs": 19.2,
-          "dropped": 2
-        },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 9.4, "dropped": 1 },
-        {
-          "key": "ArrowUp",
-          "presses": 7,
-          "moves": 6,
-          "final": "hero:Play",
-          "expect": "hero:Play",
-          "lagMs": 4.2,
-          "dropped": 0
         }
       ],
-      "engineMsAvg": 1.27,
+      "engineMsAvg": 0.97,
       "engineMsP95": 1.6,
-      "engineMsMax": 24.2,
-      "keyMsAvg": 2.85,
-      "keyMsMax": 27.6,
+      "engineMsMax": 11.2,
+      "keyMsAvg": 2.09,
+      "keyMsMax": 13.4,
       "gl": "Mali-TDVX",
       "imageWorker": true,
       "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
@@ -161,22 +193,30 @@
       "app": "tvstack-focus",
       "renderer": "@tv-stack/renderer",
       "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 11.4,
-        "latencyP95": 37.8,
-        "latencyMax": 37.9,
-        "dropped": 17,
-        "coalesced": 0
+        "presses": 65,
+        "moves": 65,
+        "latencyP50": 10.9,
+        "latencyP95": 18.4,
+        "latencyMax": 28.2,
+        "dropped": 25,
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0, "js": 1.7, "wait": 7.9, "frame": 0.8 },
+          "p95": { "input": 0.7, "js": 3.4, "wait": 14.3, "frame": 2.6 }
+        }
       },
       "hold": {
         "presses": 73,
         "moves": 49,
-        "latencyP50": 12.4,
-        "latencyP95": 21.3,
-        "latencyMax": 23.8,
-        "dropped": 4,
-        "coalesced": 0
+        "latencyP50": 14.1,
+        "latencyP95": 20.9,
+        "latencyMax": 39.5,
+        "dropped": 3,
+        "coalesced": 0,
+        "parts": {
+          "p50": { "input": 0, "js": 1.5, "wait": 9.5, "frame": 1.5 },
+          "p95": { "input": 0.7, "js": 2.7, "wait": 15.1, "frame": 2.5 }
+        }
       },
       "bursts": [
         {
@@ -185,8 +225,8 @@
           "moves": 19,
           "final": "0:19",
           "expect": "0:19",
-          "lagMs": 3.7,
-          "dropped": 2
+          "lagMs": 6.6,
+          "dropped": 0
         },
         {
           "key": "ArrowLeft",
@@ -194,131 +234,25 @@
           "moves": 19,
           "final": "0:0",
           "expect": "0:0",
-          "lagMs": 11.6,
-          "dropped": 2
-        },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 19.7, "dropped": 0 },
-        {
-          "key": "ArrowUp",
-          "presses": 7,
-          "moves": 6,
-          "final": "hero:Play",
-          "expect": "hero:Play",
-          "lagMs": 15.7,
-          "dropped": 0
-        }
-      ],
-      "engineMsAvg": 1.27,
-      "engineMsP95": 2.4,
-      "engineMsMax": 13.3,
-      "keyMsAvg": 2.35,
-      "keyMsMax": 15.8,
-      "gl": "Mali-TDVX",
-      "imageWorker": true,
-      "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
-      "screen": [1920, 1080]
-    },
-    {
-      "app": "tvstack-focus",
-      "renderer": "@tv-stack/renderer",
-      "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 8.2,
-        "latencyP95": 25.6,
-        "latencyMax": 26.1,
-        "dropped": 13,
-        "coalesced": 0
-      },
-      "hold": {
-        "presses": 73,
-        "moves": 49,
-        "latencyP50": 11,
-        "latencyP95": 20.6,
-        "latencyMax": 22.4,
-        "dropped": 6,
-        "coalesced": 0
-      },
-      "bursts": [
-        {
-          "key": "ArrowRight",
-          "presses": 30,
-          "moves": 19,
-          "final": "0:19",
-          "expect": "0:19",
-          "lagMs": 20.7,
+          "lagMs": 17.8,
           "dropped": 1
         },
-        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 9.5, "dropped": 5 },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 17.6, "dropped": 0 },
+        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 4.9, "dropped": 0 },
         {
           "key": "ArrowUp",
           "presses": 7,
           "moves": 6,
           "final": "hero:Play",
           "expect": "hero:Play",
-          "lagMs": 8.6,
-          "dropped": 0
+          "lagMs": 21.3,
+          "dropped": 2
         }
       ],
-      "engineMsAvg": 1.06,
-      "engineMsP95": 2.2,
-      "engineMsMax": 6.9,
-      "keyMsAvg": 2.25,
-      "keyMsMax": 9,
-      "gl": "Mali-TDVX",
-      "imageWorker": true,
-      "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",
-      "screen": [1920, 1080]
-    },
-    {
-      "app": "tvstack-focus",
-      "renderer": "@tv-stack/renderer",
-      "tap": {
-        "presses": 17,
-        "moves": 17,
-        "latencyP50": 11.1,
-        "latencyP95": 23.6,
-        "latencyMax": 29.2,
-        "dropped": 11,
-        "coalesced": 0
-      },
-      "hold": {
-        "presses": 73,
-        "moves": 49,
-        "latencyP50": 12.4,
-        "latencyP95": 21.6,
-        "latencyMax": 23.5,
-        "dropped": 9,
-        "coalesced": 0
-      },
-      "bursts": [
-        {
-          "key": "ArrowRight",
-          "presses": 30,
-          "moves": 19,
-          "final": "0:19",
-          "expect": "0:19",
-          "lagMs": 15.2,
-          "dropped": 5
-        },
-        { "key": "ArrowLeft", "presses": 30, "moves": 19, "final": "0:0", "expect": "0:0", "lagMs": 21, "dropped": 3 },
-        { "key": "ArrowDown", "presses": 6, "moves": 5, "final": "5:0", "expect": "5:0", "lagMs": 10.5, "dropped": 1 },
-        {
-          "key": "ArrowUp",
-          "presses": 7,
-          "moves": 6,
-          "final": "hero:Play",
-          "expect": "hero:Play",
-          "lagMs": 4.5,
-          "dropped": 0
-        }
-      ],
-      "engineMsAvg": 1.09,
+      "engineMsAvg": 0.99,
       "engineMsP95": 1.5,
-      "engineMsMax": 15.5,
-      "keyMsAvg": 2.32,
-      "keyMsMax": 18.5,
+      "engineMsMax": 16.4,
+      "keyMsAvg": 1.93,
+      "keyMsMax": 20.5,
       "gl": "Mali-TDVX",
       "imageWorker": true,
       "userAgent": "Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36",

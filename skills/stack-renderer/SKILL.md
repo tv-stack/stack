@@ -38,8 +38,18 @@ on a slow CPU, and by the benchmark.
   only an overlap rebuilds the order, so a focus scale animation does not rebuild every frame.
 - Dirty flags (`src/node.ts`): `TRANSFORM`, `ALPHA`, `VISUAL`, `TEXT`, `SIZE`, `LAYOUT`, and
   `CHILD` up the path to the root. A setter that changes the look marks `VISUAL`; a size change
-  marks the parent's layout. Changing what is drawn at all (alpha to or from 0, hidden, insert,
-  remove) invalidates the draw order.
+  marks the parent's layout. Changing what is drawn at all (alpha to or from 0, hidden, remove)
+  invalidates the draw order. A border, shadow or fill that comes or goes does not: `writeNode`
+  sees a new quad (`kinds`) or program and sets `displayDirty` itself, and a look that goes keeps
+  its quad, empty. An insert only asks for a frame (its quads join the order when written). So a
+  focus change (border on, border off) writes two nodes and rebuilds nothing; keep it so, it is
+  most of a key press's frame on a TV.
+- In the first frame after a rest (`fromRest`: nothing animated for `REST_MS`, 50 ms), a new
+  node of a layer that is off the screen (a virtual list's item made ahead of a scroll) waits one
+  frame for its first write (`st.waited`, `writeLater`): the frame of a tap does not raster its
+  text or build the order again, and the next frame writes it before the layer can bring it in.
+  While things move (held keys) it is written at once: waiting there only stacked the work on the
+  next move's frame (held p95 on the TV went up 1 to 3 ms when it always waited).
 - **Layers** (`layer: true`, the virtual list's content): quads under a layer are written in its
   space and carry its index in `params.w`; the vertex shader adds `u_offset[layer]` (a uniform per
   program: `GLBackend` uploads the offsets to a program when they changed since it last had them). `wx`/`wy` are positions in the nearest layer's space (`screenRect()`
@@ -164,7 +174,13 @@ The focus run (`pnpm --filter example-renderer-bench focus -- --throttle 1,6 --r
 from `src/bench.ts` (their time is the app's; `label` names the focused item, `rail:index` or
 `hero:<button>`). Latency is from the press's due time to the first draw call after the focus
 change; a key's focus change is checked after the microtasks it queued (@solidtv enters a group in
-a microtask). On the TV: `tizen -- <TV_IP> --focus --runs 5`, then `focus -- --tv` for the table. On a TV,
+a microtask). Taps are 400 ms apart plus a jitter (0 to 16 ms, so they do not all land on the
+same phase of the vsync), twice. Each tap's latency is split in parts (`Parts` in `src/bench.ts`):
+key due to handler, the key's JS, to the start of the frame that draws it, and from there to the
+draw call; the second table of `results/focus.md` and `focusLine` in `scripts/tizen.mjs` show them.
+Both pages focus with a border and the title color and no scale (the default focus style;
+`?scale` brings back the scaled card with a shadow that the key-script results were measured
+with). On the TV: `tizen -- <TV_IP> --focus --runs 5`, then `focus -- --tv` for the table. On a TV,
 open `http://<computer's LAN address>:5190/tvstack.html?run` from the dev server (it listens on
 the LAN), in the TV's browser or a packaged app that loads that URL.
 
