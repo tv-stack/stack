@@ -92,6 +92,10 @@ const allRows = mixed && opt("vvirtual", "1") === "0";
 // --images real or real-local (src/images.ts; `node scripts/tmdb.mjs download` first for
 // real-local, whose JPEGs go into the package): results/tv-<app>-mixed-<images>.json.
 const images = opt("images", "generated");
+const apps = opt("apps", "tvstack,solidtv,lightning")
+  .split(",")
+  .filter((a) => ["tvstack", "solidtv", "lightning"].includes(a));
+if (!apps.length) throw new Error("No valid apps in --apps (use tvstack, solidtv, lightning).");
 const suffix = mixed ? "-mixed" + (allRows ? "-allrows" : "") + (images === "generated" ? "" : "-" + images) : "";
 
 const run = (cmd, list, options = {}) => {
@@ -104,14 +108,14 @@ const run = (cmd, list, options = {}) => {
 const out = root + "dist-tizen/";
 rmSync(out, { recursive: true, force: true });
 run("node", ["scripts/mixed-images.mjs"], { cwd: root });
-for (const page of ["index", "tvstack", "solidtv"])
+for (const page of ["index", "tvstack", "solidtv", "lightning"])
   run("npx", ["vite", "build", "--logLevel", "warn"], { cwd: root, env: { ...process.env, BENCH_TIZEN: page } });
 
 // 2. The app: config.xml, an icon, where to send results.
-// The launcher starts "Run both" by itself once per launch, unless --manual.
+// The launcher starts the configured apps by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\nwindow.BENCH_SCENE = ${JSON.stringify(mixed ? `&scene=mixed&rows=${Number(opt("rows", "30"))}${allRows ? "&vvirtual=0" : ""}${images === "generated" ? "" : "&images=" + images}` : "")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_APPS = ${JSON.stringify(apps)};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\nwindow.BENCH_SCENE = ${JSON.stringify(mixed ? `&scene=mixed&rows=${Number(opt("rows", "30"))}${allRows ? "&vvirtual=0" : ""}${images === "generated" ? "" : "&images=" + images}` : "")};\n`,
 );
 writeFileSync(
   out + "icon.png",
@@ -191,10 +195,12 @@ run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 const runs = Math.max(1, Number(opt("runs", "1")));
 // The mixed scene's results are named tv-<app>-mixed[-allrows][-<images>][-warm].
 const got = {};
-if (flag("focus")) for (const a of ["tvstack-focus", "tvstack-repeat-focus", "solidtv-focus"]) got[a] = [];
-else
-  for (const app of ["tvstack", "solidtv"])
-    for (const pass of flag("warm") ? ["", "-warm"] : [""]) got[app + suffix + pass] = [];
+if (flag("focus")) {
+  for (const app of apps) {
+    got[app + "-focus"] = [];
+    if (app === "tvstack") got["tvstack-repeat-focus"] = [];
+  }
+} else for (const app of apps) for (const pass of flag("warm") ? ["", "-warm"] : [""]) got[app + suffix + pass] = [];
 // The median of each number, also inside objects and arrays (the focus run's sections and bursts,
 // the mixed scene's phases and kinds, which every run lists in the same order).
 const medianOf = (list) => {

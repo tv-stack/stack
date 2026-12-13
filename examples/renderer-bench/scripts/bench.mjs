@@ -31,7 +31,8 @@ const runs = Number(arg("runs", "3"));
 // it): more profiled runs give a steadier median.
 const profileRuns = Number(arg("profile-runs", String(runs)));
 const port = Number(arg("port", "5192"));
-const only = arg("apps", "tvstack,tvstack-all,solidtv").split(",");
+const only = arg("apps", "tvstack,tvstack-all,solidtv,lightning").split(",");
+const merge = process.argv.includes("--merge");
 // --scene mixed: the mixed scene (src/mixed/scene.ts) with --rows rows (default 30), written to
 // results/mixed.json and results/mixed.md.
 // --vvirtual 0: every row of the mixed scene is made (results/mixed-allrows.*). --images real or
@@ -52,6 +53,7 @@ const APPS = [
   { id: "tvstack", name: "@tv-stack/renderer", path: "tvstack.html" },
   { id: "tvstack-all", name: "@tv-stack/renderer, no virtual rails", path: "tvstack.html?virtual=0" },
   { id: "solidtv", name: "@solidtv/renderer", path: "solidtv.html" },
+  { id: "lightning", name: "@lightningjs/renderer", path: "lightning.html" },
 ]
   .filter((a) => only.includes(a.id))
   .map((a) => (query ? { ...a, path: a.path + (a.path.includes("?") ? "&" : "?") + query } : a));
@@ -95,7 +97,11 @@ function bundle(entry) {
   }
   return { min, gzip, chunks };
 }
-const sizes = { tvstack: bundle("tvstack.html"), solidtv: bundle("solidtv.html") };
+const sizes = {
+  tvstack: bundle("tvstack.html"),
+  solidtv: bundle("solidtv.html"),
+  lightning: bundle("lightning.html"),
+};
 
 const server = await preview({ root, logLevel: "silent", preview: { port, strictPort: true } });
 const browser = await chromium.launch({ executablePath, headless: true, args: ["--enable-precise-memory-info"] });
@@ -239,6 +245,17 @@ const meta = {
   platform: `${process.platform} ${process.arch}`,
 };
 const name = (mixed ? "mixed" : "results") + (allRows ? "-allrows" : "") + (images !== "generated" ? `-${images}` : "");
+let finalResults = results;
+let finalProfiles = profiles;
+let finalSizes = sizes;
+if (merge && existsSync(out + name + ".json")) {
+  const prev = JSON.parse(readFileSync(out + name + ".json", "utf8"));
+  const replaced = new Set(APPS.map((a) => a.id));
+  const kept = (prev.results || []).filter((r) => !replaced.has(r.app));
+  finalResults = [...kept, ...results];
+  finalProfiles = { ...prev.profiles, ...profiles };
+  finalSizes = { ...prev.sizes, ...sizes };
+}
 writeFileSync(
   out + name + ".json",
   await format(
@@ -246,9 +263,9 @@ writeFileSync(
       meta,
       scene: mixed ? { name: "mixed", rows, virtualRows: !allRows } : { name: "home" },
       images,
-      sizes,
-      results,
-      profiles,
+      sizes: finalSizes,
+      results: finalResults,
+      profiles: finalProfiles,
       profileRate,
     }),
     {
@@ -264,15 +281,15 @@ let md = `Headless Chrome ${meta.chrome}, ${meta.platform}, GPU: ${meta.gl}. Can
 md +=
   "| Renderer | CPU | fps avg | fps 1% low | dropped | frame p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |\n";
 md += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
-for (const r of results)
+for (const r of finalResults)
   md += `| ${r.renderer} | ${r.throttle}x | ${r.fpsAvg.toFixed(1)} | ${r.fpsP1Low.toFixed(1)} | ${r.dropped} | ${r.frameP95.toFixed(1)} | ${r.rafMsAvg.toFixed(2)} / ${r.rafMsP95.toFixed(2)} | ${r.keyMsAvg.toFixed(2)} / ${r.keyMsMax.toFixed(1)} | ${r.drawCallsAvg.toFixed(1)} (${r.drawCallsMax}) | ${mb(r.textureBytes)} | ${mb(r.heapBytes)} | ${Math.round(r.firstFrameMs)} |\n`;
-if (mixed) md += mixedTables(results);
+if (mixed) md += mixedTables(finalResults);
 md += `\n| App | JavaScript (min) | gzip | by chunk (gzip) |\n| --- | --- | --- | --- |\n`;
-for (const [k, s] of Object.entries(sizes))
+for (const [k, s] of Object.entries(finalSizes))
   md += `| ${k} | ${kb(s.min)} KB | ${kb(s.gzip)} KB | ${Object.entries(s.chunks)
     .map(([c, z]) => `${c} ${kb(z)}`)
     .join(", ")} |\n`;
-for (const [k, p] of Object.entries(profiles)) {
+for (const [k, p] of Object.entries(finalProfiles)) {
   md += `\nMain thread at ${profileRate}x, ${k} (busy ${p.busyMs} of ${p.totalMs} ms, median of ${p.busyRuns.join(" / ")}): `;
   md += p.rows
     .slice(0, 8)
