@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "tizen": "node scripts/tizen.mjs",
     "tv-capture": "node scripts/tv-capture.mjs",
+    "focus": "node scripts/focus.mjs",
     "grid": "node scripts/grid.mjs"
   },
   "dependencies": {

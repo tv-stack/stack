@@ -324,9 +324,10 @@ export class Node {
     child.flags |= DIRTY_TRANSFORM | DIRTY_ALPHA | DIRTY_VISUAL;
     child.mark(DIRTY_TRANSFORM);
     this.markLayout();
+    // Its quads join the draw order when they are written (a node with none changes nothing).
     if (this.owner) {
       attachTree(child, this.owner);
-      this.owner.invalidateDisplay();
+      this.owner.requestFrame();
     }
     return child;
   }
@@ -489,9 +490,9 @@ export class Node {
   set color(v: Color) {
     const c = toRgba(v);
     if (c !== this._color) {
-      const kind = (c & 0xff) === 0 || (this._color & 0xff) === 0;
+      // A fill that comes or goes changes the node's quads: writeNode sees it and rebuilds the
+      // draw order only then.
       this._color = c;
-      if (kind && this.owner) this.owner.invalidateDisplay();
       this.mark(DIRTY_VISUAL);
     }
   }
@@ -527,7 +528,6 @@ export class Node {
     const w = v ? v.width : 0;
     const c = v ? toRgba(v.color) : 0;
     if (w === this._borderWidth && c === this._borderColor) return;
-    if (!w !== !this._borderWidth && this.owner) this.owner.invalidateDisplay();
     this._borderWidth = w;
     this._borderColor = c;
     this.mark(DIRTY_VISUAL);
@@ -536,7 +536,6 @@ export class Node {
     return this._shadow;
   }
   set shadow(v: Shadow | null) {
-    if (!v !== !this._shadow && this.owner) this.owner.invalidateDisplay();
     this._shadow = v;
     this._shadowColor = v ? toRgba(v.color) : 0;
     this.mark(DIRTY_VISUAL);

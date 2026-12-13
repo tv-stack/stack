@@ -66,5 +66,17 @@
   "virtual": {
     "min": 49633,
     "gzip": 19170
+  },
+  "focus-memory": {
+    "min": 7970,
+    "gzip": 3266
+  },
+  "focus-repeat": {
+    "min": 8564,
+    "gzip": 3513
+  },
+  "renderer-solid-nav": {
+    "min": 63257,
+    "gzip": 24238
   }
 }

@@ -324,14 +324,78 @@ Compile JSX with `@solidjs/compiler` (`generate: "universal"`, `moduleName:
 `onAction`, `onFocusChange`, `onWithinChange`, `focusRef`. A `style` object sets several
 properties. `renderInto(code, node)` renders under any node (the virtual list's items),
 `registerFocus`/`unregisterFocus`/`focusNodeOf` connect nodes made outside the tree.
+`focusRef` is called once the focus nodes inside the node are registered too (a group's ref sees
+its items); `focusEngine()` returns the engine given to `render`.
+
+### `@tv-stack/renderer/solid/nav`
+
+`Row`, `Column` and `Grid` for the Solid binding: a focus group with a selected index, an
+`onSelectedChanged` callback and scrolling that keeps the focused item in view, so an app does not
+wire focus and scrolling by hand. The binding never imports it (`pnpm size`: `renderer-solid-nav`).
+
+```tsx
+/** @jsxImportSource @tv-stack/renderer/solid */
+import { Column, Grid, Row } from "@tv-stack/renderer/solid/nav";
+
+<Column h={1080} animator={animator} scroll="edge">
+  {/* Virtual: only the cards near the screen exist. */}
+  <Row
+    w={1920}
+    h={420}
+    gap={24}
+    padding={96}
+    animator={animator}
+    count={rail.items.length}
+    itemSize={240}
+    render={(i) => <Card item={rail.items[i]} />}
+    onSelectedChanged={(i) => setInfo(rail.items[i])}
+  />
+  <Row w={1920} gap={24} selected={2} animator={animator}>
+    <For each={buttons}>{(b) => <Button {...b} />}</For>
+  </Row>
+  <Grid w={1920} h={800} columns={6} itemWidth={240} itemHeight={360} gap={24} scroll="edge">
+    <For each={movies}>{(m) => <Card item={m} />}</For>
+  </Grid>
+</Column>;
+```
+
+| Prop                                                  | What it does                                                                                                                 |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `x`, `y`, `w`, `h`, `clip`                            | The viewport: scrolling keeps the focused item inside `w` (Row) or `h` (Column, Grid).                                       |
+| `gap`, `padding`                                      | Space between items, and before the first and after the last.                                                                |
+| `selected`                                            | The index to select: focuses it when focus is inside, else entering goes to it. Reactive.                                    |
+| `onSelectedChanged`                                   | `(index, child)`: the focused item changed (also on the first entry).                                                        |
+| `scroll`                                              | `start` (the item at `offset` from the start, default), `edge` (only as much as needed), `center`, `none`.                   |
+| `offset`                                              | For `start`. Default: `padding`.                                                                                             |
+| `animator`, `duration`, `easing`                      | Animates scrolling (`@tv-stack/renderer/animation`); without an animator it jumps.                                           |
+| `wrap`                                                | Past the last item, the first.                                                                                               |
+| `leave`                                               | Row and Column: an arrow along the list leaves it at its ends. Default: it stops there (a held Right ends on the last card). |
+| `autofocus`, `onAction`, `onWithinChange`, `focusRef` | As on a `view`.                                                                                                              |
+| `count`, `itemSize`, `render`                         | Row and Column: virtual (`@tv-stack/renderer/virtual`); also `margin`, `preload`, `preloadItem`.                             |
+| `columns`, `itemWidth`, `itemHeight`                  | Grid: rows of `columns` cells of that size; it scrolls by rows.                                                              |
+
+Each is a group with `memory: true`, so coming back into it focuses the item it had. In a virtual
+list each item sits in a one-item group whose `order` is its index; `revealFocus` (for
+`createFocusMemory(engine, { reveal: revealFocus })` of `@tv-stack/focus/memory`) makes a saved
+item of a virtual list exist so a page comes back to it.
+
+They never change how an item looks: its focus style is its own. The default focus style is a
+border and a background (or text) color, with no scale: the frame of a key press then writes only
+the quads of the two items, with no draw order to build again (a border, shadow or fill that comes
+and goes keeps its quad, empty while it is off). After a rest (50 ms with nothing animated), a
+virtual list's new item made off the screen is written in the frame after, so it does not slow
+the frame that shows the focus; while keys are held it is written at once.
 
 ## Benchmark
 
 `examples/renderer-bench` draws the same OTT home screen (top nav, a hero with buttons, 6 rails of
-20 cards with an image and a title, a focused card scaled with a border and shadow) with this
+20 cards with an image and a title; the focused card gets a border and a title color, and is not
+scaled, on both pages) with this
 renderer and with `@solidtv/renderer` 2.1.0 + `@solidtv/solid` 2.0.0-1, and runs the same key
 script on both: 19 Rights along a rail, 19 fast Lefts, 5 Downs through the rails, 19 fast Rights,
-6 fast Ups and 6 fast Downs.
+6 fast Ups and 6 fast Downs. `?scale` on either page brings back the earlier focus look (the card
+scaled 1.08 with a shadow, in a 150 ms tween), which the results under Results and On a TV below
+were measured with.
 
 ### Results
 
@@ -486,14 +550,91 @@ ours was 0.1-0.16 ms behind on it, and ahead on every other number.
 - Textures 56.8 MB against 58.3 MB (40.8 without preloading), and the first frame in about half the
   time.
 
+### Focus: key to frame
+
+A second script (`?focus`, `runFocus` in `src/bench.ts`) measures focus on both pages: 68 taps
+about 400 ms apart (4 rounds of 17: down into the rails, along, down, back; each tap 0 to 16 ms
+later than the last round's so taps fall on every phase of the vsync), then held keys at a
+remote's repeat rate (a key-down every 50 ms, `repeat: true` after the first, one key-up at the
+end): Right 30 times along the first rail (19 moves, then its end), Left 30 back, Down 6 through
+the rails (5 moves), Up 7 to the hero. Ours runs twice: with `focus.handleKey` on each key-down,
+and with `@tv-stack/focus/repeat` (`?repeat`, repeats wait for the frame of the previous move).
+Both pages focus a card with a border and the title color, with no scale.
+
+- **Latency**: from the press (when it was due, so a key that waited for a busy main thread counts
+  its wait) to the first draw call after its focus change (the frame that shows it), p50 / p95 /
+  max.
+- **Where a tap's latency goes**: the key's wait for its handler, its JS (handlers and the
+  microtasks they queued: focus, the app, Solid), the wait for the frame that draws it (mostly
+  the vsync), and that frame's work before its first draw call.
+- **Held keys**: moves and presses, dropped frames (vsyncs missed while the keys ran), coalesced
+  moves (a move made before the previous one was drawn: focus ran ahead of the screen), the latency
+  of the last move of each burst, and whether each burst ends on the item it should.
+- **Engine JS per move**: the key's JS minus the app's focus callbacks (`focusCallback` in
+  `src/bench.ts` wraps them): the focus engine and the framework updates of the focus change.
+
+On the TV (Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36), median of 3 launches.
+
+| Focus                      | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
+| -------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
+| @tv-stack/focus            | TV  | 10.9 / 17.6 / 21.5                 | 14.1 / 21.6 / 39.5                 | 49 / 73               | 5                    | 0                     | 10.3 / 17.8 / 5.6 / 20.8      | yes                  | 0.97 / 1.5 / 11.2                       |
+| @tv-stack/focus + ./repeat | TV  | 9.7 / 17.8 / 31.4                  | 12 / 21.6 / 39.6                   | 49 / 73               | 7                    | 0                     | 11.9 / 19.5 / 9.9 / 14.9      | yes                  | 1 / 1.8 / 4.9                           |
+| @solidtv/solid             | TV  | 10.9 / 17.6 / 23.5                 | 12.7 / 25.6 / 30.9                 | 49 / 73               | 19                   | 0                     | 3.3 / 13.6 / 7.3 / 20         | yes                  | 1.99 / 3 / 14.3                         |
+
+Where a tap's latency goes, p50 / p95 of each part (ms; the parts add up to each key's latency).
+
+| Focus                      | CPU | key due to handler | key JS (focus, app, Solid) | to the frame's start | frame start to draw call |
+| -------------------------- | --- | ------------------ | -------------------------- | -------------------- | ------------------------ |
+| @tv-stack/focus            | TV  | 0 / 1.1            | 1.6 / 3.7                  | 7.5 / 14.4           | 0.8 / 2.6                |
+| @tv-stack/focus + ./repeat | TV  | 0 / 1.1            | 1.7 / 3.6                  | 7.1 / 14.1           | 0.8 / 2.6                |
+| @solidtv/solid             | TV  | 0 / 1.4            | 1.8 / 3.4                  | 7.5 / 13.7           | 0.7 / 1.4                |
+
+Headless Chrome 158.0.8127.109, darwin arm64, median of 5 runs.
+
+| Focus                      | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
+| -------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
+| @tv-stack/focus            | 1x  | 11.9 / 19.8 / 23.5                 | 12.2 / 20 / 30.6                   | 49 / 73               | 0                    | 0                     | 16.2 / 10.1 / 8.9 / 20.3      | yes                  | 0.24 / 0.5 / 2.2                        |
+| @tv-stack/focus + ./repeat | 1x  | 12.3 / 20.4 / 23.5                 | 13.2 / 19.6 / 33.8                 | 49 / 73               | 0                    | 0                     | 6.1 / 13.2 / 8 / 33.2         | yes                  | 0.21 / 0.5 / 2.9                        |
+| @solidtv/solid             | 1x  | 11.4 / 19.9 / 23                   | 13.2 / 17.5 / 19.9                 | 49 / 73               | 0                    | 0                     | 14.2 / 10 / 17.3 / 15.6       | yes                  | 0.5 / 0.9 / 1.5                         |
+| @tv-stack/focus            | 6x  | 9.5 / 17.7 / 22.4                  | 10.7 / 18.1 / 25.7                 | 49 / 73               | 0                    | 0                     | 8.9 / 10.4 / 10.8 / 25.7      | yes                  | 0.15 / 0.6 / 2.7                        |
+| @tv-stack/focus + ./repeat | 6x  | 9.7 / 16.8 / 20.6                  | 6.8 / 15.3 / 26.8                  | 49 / 73               | 0                    | 0                     | 6.4 / 6.8 / 14.5 / 23.4       | yes                  | 0.2 / 0.8 / 3                           |
+| @solidtv/solid             | 6x  | 9.3 / 18.4 / 21.2                  | 14.4 / 17.3 / 18.2                 | 49 / 73               | 0                    | 0                     | 10.1 / 6.8 / 7.4 / 12.8       | yes                  | 0.4 / 1.3 / 4.6                         |
+
+Where a tap's latency goes, p50 / p95 of each part (ms; the parts add up to each key's latency).
+
+| Focus                      | CPU | key due to handler | key JS (focus, app, Solid) | to the frame's start | frame start to draw call |
+| -------------------------- | --- | ------------------ | -------------------------- | -------------------- | ------------------------ |
+| @tv-stack/focus            | 1x  | 2 / 4.7            | 0.5 / 1                    | 8.6 / 17.3           | 0.2 / 0.4                |
+| @tv-stack/focus + ./repeat | 1x  | 2.2 / 5.1          | 0.5 / 1.1                  | 10 / 17.2            | 0.2 / 0.4                |
+| @solidtv/solid             | 1x  | 1.6 / 4.4          | 0.7 / 1                    | 8.1 / 17.1           | 0.2 / 0.3                |
+| @tv-stack/focus            | 6x  | 0.3 / 1.3          | 0.2 / 1.4                  | 8.3 / 16.4           | 0.1 / 0.7                |
+| @tv-stack/focus + ./repeat | 6x  | 0.3 / 1.4          | 0.3 / 1.1                  | 8.2 / 15.8           | 0.1 / 0.7                |
+| @solidtv/solid             | 6x  | 0.3 / 1.4          | 0.3 / 1.3                  | 8.7 / 16.6           | 0 / 0.5                  |
+
+- On the Tizen 5.5 TV, taps are as fast as @solidtv's: 10.9 / 17.6 ms p50 / p95 against
+  10.9 / 17.6 (9.7 / 17.8 through `./repeat`, which runs the same code for a tap). Most of a tap
+  is the wait for the vsync (7 ms at p50); the key's JS is 1.6 ms against 1.8, and the frame's
+  work before the draw call 0.8 ms against 0.7.
+- That frame used to take 1.5 ms: every focus change built the draw order again (a border that
+  came or went invalidated it, and so did each item a virtual rail made ahead of the scroll). A
+  focus change now writes the quads of the two items and nothing else (see `solid/nav` above).
+- Held keys at 20 a second: every page keeps up (no move made before the previous one was drawn,
+  every burst ends on the right item), with fewer dropped frames for ours.
+- JS per move on the TV: 1 ms for ours (engine, Solid updates and the binding) against 2 ms.
+- Latency is measured to the draw call; the GPU and the display add the same to every page.
+- The numbers move by 1 to 2 ms from one session to the next (the vsync phase); compare pages
+  of one run.
+
 ### Run it
 
 ```bash
 pnpm build
 pnpm --filter example-renderer-bench bench -- --throttle 1,4,6 --runs 3
+pnpm --filter example-renderer-bench focus -- --throttle 1,6 --runs 5
 ```
 
-It writes `examples/renderer-bench/results/results.{md,json}`. `CHROME_PATH` picks the browser.
+`bench` writes `examples/renderer-bench/results/results.{md,json}`, `focus`
+`results/focus.{md,json}`. `CHROME_PATH` picks the browser.
 
 ### Run it on a TV
 
@@ -526,6 +667,10 @@ it with `sdb`, starts it and collects the results:
 
    `--warm` runs the key script twice in each page without a reload and writes the second pass to
    `results/tv-<app>-warm.json` (the first goes to `results/tv-<app>.json` as without it).
+
+   `--focus` runs the focus script instead, on ours, ours with `?repeat` and @solidtv, into
+   `results/tv-<app>-focus.json`; `pnpm --filter example-renderer-bench focus -- --tv` then writes
+   their table to `results/focus-tv.md`.
 
    Options: `--profile <name>`, `--profiles <profiles.xml>` (where that profile is listed; by
    default the Tizen CLI's file, else the VS Code Tizen extension's), `--host <this computer's

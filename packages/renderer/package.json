@@ -33,6 +33,10 @@
     "./solid/jsx-runtime": {
       "types": "./dist/solid/jsx-runtime.d.ts",
       "import": "./dist/solid/jsx-runtime.js"
+    },
+    "./solid/nav": {
+      "types": "./dist/solid/nav.d.ts",
+      "import": "./dist/solid/nav.js"
     }
   },
   "scripts": {

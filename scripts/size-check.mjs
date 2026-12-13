@@ -29,7 +29,7 @@ const baselineFile = fileURLToPath(new URL("./size-baseline.json", import.meta.u
 const write = process.argv.includes("--write");
 // Modules of the opt-in subpaths, in the packages' dist.
 const OPT_IN =
-  /\/(micro\/dist\/(solid|vite|polyfills)|hot-update\/dist\/(js-crypto|node|node\/[\w-]+)|api\/dist\/(auth|solid)|renderer\/dist\/(animation|virtual|stats|solid|solid\/jsx-runtime))\.js$/;
+  /\/(micro\/dist\/(solid|vite|polyfills)|hot-update\/dist\/(js-crypto|node|node\/[\w-]+)|api\/dist\/(auth|solid)|renderer\/dist\/(animation|virtual|stats|solid|solid\/jsx-runtime|solid\/nav)|focus\/dist\/(repeat|memory))\.js$/;
 // Modules of the host side, which a mini app's entry must not pull in.
 const HOST_SIDE = /\/(micro\/dist\/(host|compat|errors|index)|hot-update\/dist\/[\w/-]+)\.js$/;
 // Growth of a plain app that still counts as noise: 1% of its baseline, at least 8 bytes.
