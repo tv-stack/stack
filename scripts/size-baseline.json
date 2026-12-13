@@ -15,6 +15,14 @@
     "min": 22234,
     "gzip": 8345
   },
+  "plain-player-tiktok": {
+    "min": 4785,
+    "gzip": 2288
+  },
+  "plain-player-youtube": {
+    "min": 5010,
+    "gzip": 2396
+  },
   "plain-remote": {
     "min": 126,
     "gzip": 126

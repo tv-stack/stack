@@ -1,0 +1,171 @@
+import type { PlayerError } from "./errors";
+
+/** A video to play: a provider's name and its video id, as in `{ provider: "youtube", id: "dQw4w9WgXcQ" }`. */
+export interface VideoSource {
+  /** The provider's name (`"youtube"`, `"tiktok"`): one of the providers passed to `createPlayer`. */
+  provider: string;
+  /** The video's id on that provider (a YouTube key, a TikTok post id). */
+  id: string;
+}
+
+/**
+ * What the player is doing: `loading` until the provider's player is ready, then `unstarted`,
+ * `playing`, `paused`, `buffering` or `ended`.
+ */
+export type PlayerState = "loading" | "unstarted" | "playing" | "paused" | "buffering" | "ended";
+
+/** Time in seconds. `duration` is 0 until the provider reports it. */
+export interface PlayerTime {
+  /** The position in seconds. */
+  currentTime: number;
+  /** The length of the video in seconds, 0 while unknown. */
+  duration: number;
+}
+
+/** The events of a player and the value each listener gets. */
+export interface PlayerEvents {
+  /** The provider's player is ready for commands. */
+  ready: void;
+  /** Playback started or resumed. */
+  play: void;
+  /** Playback paused. */
+  pause: void;
+  /** The video reached its end (not fired when `loop` is on and the provider loops by itself). */
+  ended: void;
+  /** The position changed while playing: about every 250 ms on YouTube, as the provider reports on TikTok. */
+  timeupdate: PlayerTime;
+  /** The provider reported an error, or its script failed to load. */
+  error: PlayerError;
+}
+
+/** What a provider's official embed player lets the page do. */
+export interface PlayerCapabilities {
+  /** `setVolume` works. When false it does nothing; `mute`/`unmute` still work. */
+  volume: boolean;
+  /** `timeupdate` fires and `currentTime`/`duration` are known. */
+  time: boolean;
+  /** The `start` option is honoured. */
+  start: boolean;
+  /** The `loop` option is honoured. */
+  loop: boolean;
+}
+
+/** Options of `createPlayer`. */
+export interface PlayerOptions {
+  /** The video: `{ provider, id }`, or a URL of the video that one of `providers` can read. */
+  source: VideoSource | string;
+  /** The providers this player may use, e.g. `[youtube]`. Only the ones passed in are bundled. */
+  providers: PlayerProvider[];
+  /** Start playing as soon as the player is ready. Browsers may block it unless `muted` is on. Default false. */
+  autoplay?: boolean;
+  /** Start muted. Default false. */
+  muted?: boolean;
+  /** Show the provider's own controls. A TV app usually turns them off and maps remote keys. Default true. */
+  controls?: boolean;
+  /** Play the video again when it ends. Default false. */
+  loop?: boolean;
+  /** Start at this position, in seconds. Default 0. */
+  start?: number;
+  /**
+   * Give focus back to the page when the embedded player takes it (a click into the iframe, or an
+   * embed that focuses itself), so the app keeps getting the remote's keys. Default true.
+   */
+  returnFocus?: boolean;
+  /** Extra parameters for the provider's embed URL (YouTube `playerVars`, TikTok query parameters). They win over the ones the options set. */
+  params?: Record<string, string | number>;
+}
+
+/** What the core gives a provider when it mounts one video. */
+export interface ProviderContext {
+  /** The element to put the embed in. The core empties it on `destroy`. */
+  container: HTMLElement;
+  /** The video id. */
+  id: string;
+  /** The options, with defaults filled in. */
+  options: Required<Omit<PlayerOptions, "source" | "providers" | "params">> & {
+    params: Record<string, string | number>;
+  };
+  /** Report that the player is ready, with its iframe (for focus handling). */
+  ready(iframe: HTMLIFrameElement): void;
+  /** Report a new state. */
+  state(state: Exclude<PlayerState, "loading">): void;
+  /** Report the position. */
+  time(time: PlayerTime): void;
+  /** Report whether the player is muted. */
+  muted(muted: boolean): void;
+  /** Report an error. */
+  error(error: PlayerError): void;
+}
+
+/** One mounted video of a provider: the commands the core forwards. Called only after `ready`. */
+export interface ProviderPlayer {
+  /** Play. */
+  play(): void;
+  /** Pause. */
+  pause(): void;
+  /** Go to a position, in seconds. */
+  seek(seconds: number): void;
+  /** Mute. */
+  mute(): void;
+  /** Unmute. */
+  unmute(): void;
+  /** Set the volume, 0 to 1. Called only when the provider's capabilities say `volume`. */
+  setVolume(volume: number): void;
+  /** Remove the embed, its timers and its listeners. */
+  destroy(): void;
+}
+
+/**
+ * A video provider: `youtube` from `@js-stack/player/youtube`, `tiktok` from
+ * `@js-stack/player/tiktok`, or your own object of this shape.
+ */
+export interface PlayerProvider {
+  /** The name sources use (`"youtube"`). */
+  name: string;
+  /** Human-readable name for error messages (`"YouTube"`). */
+  label: string;
+  /** What the embed player supports. */
+  capabilities: PlayerCapabilities;
+  /** The video id in a URL of this provider, or undefined when the URL is not one. */
+  parse(url: string): string | undefined;
+  /** Put the embed player for `context.id` in `context.container`. */
+  mount(context: ProviderContext): ProviderPlayer;
+}
+
+/** A player made by `createPlayer`. Commands sent before `ready` are kept and run once it is ready. */
+export interface Player {
+  /** The source the player plays, as `{ provider, id }`. */
+  readonly source: VideoSource;
+  /** What the provider's embed player supports. */
+  readonly capabilities: PlayerCapabilities;
+  /** What the player is doing now. */
+  readonly state: PlayerState;
+  /** The last known position in seconds (updated on `timeupdate` and on `seek`). */
+  readonly currentTime: number;
+  /** The length in seconds, 0 while unknown. */
+  readonly duration: number;
+  /** Whether the player is muted. */
+  readonly muted: boolean;
+  /** The provider's iframe, once ready. */
+  readonly iframe: HTMLIFrameElement | undefined;
+  /** Play. */
+  play(): void;
+  /** Pause. */
+  pause(): void;
+  /** Play when paused, pause when playing: the OK key of a remote. */
+  toggle(): void;
+  /** Go to a position in seconds (clamped to 0 and, when known, the duration). */
+  seek(seconds: number): void;
+  /** Move by `delta` seconds from the current position: the left and right keys of a remote. */
+  seekBy(delta: number): void;
+  /** Mute. */
+  mute(): void;
+  /** Unmute. */
+  unmute(): void;
+  /** Set the volume, 0 to 1. Does nothing when `capabilities.volume` is false (TikTok). */
+  setVolume(volume: number): void;
+  /** Listen to an event. Returns a function that stops listening. */
+  on<K extends keyof PlayerEvents>(type: K, listener: (value: PlayerEvents[K]) => void): () => void;
+  /** Remove the embed, every listener and timer. The player cannot be used after this. */
+  destroy(): void;
+}

@@ -1,5 +1,5 @@
 // Bundle-size check for the packages (@js-stack/micro, @tv-stack/hot-update, @js-stack/api,
-// @tv-stack/renderer, @tv-stack/focus). Each app in scripts/size is bundled the way an app would
+// @tv-stack/renderer, @tv-stack/focus, @js-stack/player). Each app in scripts/size is bundled the way an app would
 // be (rolldown, minified, the built packages' dist) and gzipped. The Module Federation runtime and
 // solid-js are left out (external): the federation build plugin puts the runtime in every host
 // anyway, and the check is about what the packages add. @tanstack/* is left out too (an app that
@@ -10,6 +10,9 @@
 //   plain-remote (a mini app's entry) must not contain the host side either. plain-api (the fetch
 //   client alone) must hold nothing of micro or hot-update, and the other plain apps nothing of api.
 //   plain-renderer holds nothing of focus, and plain-focus nothing of the renderer.
+//   plain-player-youtube holds nothing of the TikTok provider, plain-player-tiktok nothing of the
+//   YouTube one; the player apps hold nothing of the other packages, and the other apps nothing of
+//   the player.
 // - Every other app shows what one subpath costs on top of the plain app its first comment names
 //   (`// vs: plain-remote`), or plain-host.
 //
@@ -70,7 +73,10 @@ for (const file of apps) {
         (name !== "plain-api" && /\/api\/dist\//.test(m)) ||
         (name === "plain-api" && /\/(micro|hot-update)\/dist\//.test(m)) ||
         (name === "plain-renderer" && /\/focus\/dist\//.test(m)) ||
-        (name === "plain-focus" && /\/renderer\/dist\//.test(m)),
+        (name === "plain-focus" && /\/renderer\/dist\//.test(m)) ||
+        (name === "plain-player-youtube" && /\/player\/dist\/tiktok\.js$/.test(m)) ||
+        (name === "plain-player-tiktok" && /\/player\/dist\/youtube\.js$/.test(m)) ||
+        (name.startsWith("plain-player") !== /\/player\/dist\//.test(m) && /\/packages\/[\w-]+\/dist\//.test(m)),
     );
     if (leaked.length) errors.push(`${name} contains modules it does not import:\n    ${leaked.join("\n    ")}`);
     const base = baseline[name];
@@ -91,7 +97,7 @@ const rows = Object.entries(results).map(([name, r]) => {
       : "";
   const vs = against(files[name]);
   const cost = !name.startsWith("plain-") && results[vs] ? `+${r.gzip - results[vs].gzip} over ${vs}` : "";
-  return `${name.padEnd(18)} ${String(r.min).padStart(6)} B min ${String(r.gzip).padStart(5)} B gzip   ${vsBase || cost}`;
+  return `${name.padEnd(20)} ${String(r.min).padStart(6)} B min ${String(r.gzip).padStart(5)} B gzip   ${vsBase || cost}`;
 });
 console.log(`Bundle sizes (package code only; solid-js and the federation runtime external):\n  ${rows.join("\n  ")}`);
 

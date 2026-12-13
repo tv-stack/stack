@@ -1,6 +1,6 @@
 ---
 name: stack-testing
-description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
+description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
 ---
 
 # Testing
@@ -86,6 +86,26 @@ JSON response. Pass the fake as the `fetch` option; nothing touches the network.
   roots after each test.
 - `node.test.ts`: the root entry and auth on Node's own `fetch` against a `node:http` server on
   a random port, with no fake.
+
+## Unit tests of @js-stack/player
+
+The player needs a DOM: each test file starts with `// @vitest-environment happy-dom` (`happy-dom`
+is a devDependency of `packages/player`). Nothing loads from the network:
+
+- `player.test.ts`: the core with a fake provider (`fakeProvider()` records commands and hands the
+  test its `ProviderContext`, to report ready, states, time and errors): source parsing, the
+  command queue before `ready`, events, `toggle`/`seekBy`, `setVolume` by capability, focus given
+  back after a window `blur` (fake timers), `destroy`.
+- `youtube.test.ts`: `window.YT` is a `FakeYTPlayer` class. The loader test runs first, while
+  `window.YT` is unset, with `document.head.appendChild` mocked so happy-dom never fetches the
+  script (it fails any script load); call the script's `onerror` or `window.onYouTubeIframeAPIReady`
+  yourself.
+- `tiktok.test.ts`: the container stays out of the document (happy-dom would load
+  `tiktok.com`), and `HTMLIFrameElement.prototype.contentWindow` returns a stub with a
+  `postMessage` spy. Messages are `MessageEvent`s on `window` with `origin: TIKTOK_ORIGIN` and
+  `source` the stub.
+
+Behaviour of the real embed players is checked by hand in a browser (see the `stack-player` skill).
 
 ## Unit tests of @tv-stack/focus and @tv-stack/renderer
 

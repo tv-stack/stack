@@ -20,6 +20,7 @@ from an agent). `@js-stack/micro` is for any JS app; its TV defaults are opt-in
 | `@js-stack/api`        | `packages/api`        | An HTTP client on `fetch` for any JavaScript project, with no dependencies. Root: `fetchApi`, `createApiClient`, `buildUrl` (`src/fetch-api.ts`: config, timeout, signal, reading the body), `ApiError`/`isApiError` (`src/errors.ts`), types (`src/types.ts`, incl. `ApiAuth`, the interface auth implements). Opt-in subpaths: `./auth` (`createAuth`: token header, one shared refresh on 401, retry once), `./solid` (`useFetchData`, `useMutateData`, `apiQueryKey`, `createApiHooks` on `@tanstack/solid-query` 6; it and `solid-js` are optional peers). Docs: `packages/api/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `@tv-stack/renderer`   | `packages/renderer`   | A WebGL1 renderer for TV apps (step 0 spike). Root: `createRenderer` (`src/renderer.ts`: the frame loop on demand, slots of quads, draw order and batches, uploads under a time budget, context loss), the node tree with dirty flags (`src/node.ts`), Row/Column layout (`src/layout.ts`), shelf-packed atlases with a byte budget and LRU (`src/atlas.ts`), Canvas2D text (`src/text.ts`), image load, decode, resize and the opaque check in a Web Worker (`src/images.ts`), preloading at the lowest priority (`renderer.preload`, in `src/renderer.ts`), translate layers (a uniform offset per layer, in `src/renderer.ts` and the shader), the WebGL backend and its programs, one per kind of quad (`src/gl.ts`), colors (`src/color.ts`). Opt-in subpaths: `./animation` (tweens, springs), `./virtual` (virtual lists and rails), `./stats` (the fps overlay), `./solid` (the Solid 2 universal renderer, with focus props) and `./solid/jsx-runtime` (its JSX types). Docs: `packages/renderer/README.md`. |
 | `@tv-stack/focus`      | `packages/focus`      | A focus engine in plain TypeScript, no DOM. Root: `createFocusEngine` (`src/engine.ts`: groups with row/column/grid/spatial topology, scopes, focus history, the spatial fallback, the rule of each move) and remote keys to typed actions (`src/keys.ts`). Docs: `packages/focus/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `@js-stack/player`     | `packages/player`     | A video player over the official YouTube and TikTok embed players, for any web page. Root: `createPlayer` and `resolveSource` (`src/player.ts`: options, command queue until ready, state and time, events, `toggle`/`seekBy` for remote keys, focus given back from the iframe), `PlayerError`/`isPlayerError` (`src/errors.ts`), types incl. `PlayerProvider`, the interface a provider implements (`src/types.ts`). Opt-in subpaths, one per provider: `./youtube` (`youtube`, `loadYouTubeApi`: the IFrame Player API loaded on first use) and `./tiktok` (`tiktok`: the `tiktok.com/player/v1` iframe and its postMessage API). Docs: `packages/player/README.md`.                                                                                                                                                                                                                                                                                                                                               |
 
 Other folders:
 
@@ -144,11 +145,17 @@ does not cover it.
   to `exports`**: the build, Vitest and the size check find it from there and from the file name.
 - Optional parts are their own subpath and are never imported by the root entry: `@js-stack/micro`
   must not import `./solid`, `./remote`, `./vite` or `./polyfills`; `@js-stack/api` must not
-  import `./auth` or `./solid`. A subpath's file starts with a comment that says how to import it.
+  import `./auth` or `./solid`; `@js-stack/player` must not import `./youtube` or `./tiktok`, and
+  neither provider imports the other. A subpath's file starts with a comment that says how to import it.
 - A `@js-stack` package's root entry imports no framework; a framework integration is its own
   subpath (`./solid`) with the framework as an optional peer. In `@js-stack/api`, the root entry
   and `./auth` also use only what every runtime has (`fetch`, `AbortController`, `Response`,
   timers). Another framework gets another subpath; the core does not change for it.
+- `@js-stack/player` plays videos only through a platform's official embed player (YouTube IFrame
+  Player API, TikTok's `tiktok.com/player/v1` embed and its postMessage API): never stream
+  extraction or download. A provider loads its remote script or page only when a player of it is
+  created, accepts messages only from its own iframe and origin, and lists what it cannot do in
+  its `capabilities` and in the README's provider table.
 - Node-only code (Vite plugins, release tooling) is its own subpath (`@js-stack/micro/vite`,
   `@tv-stack/hot-update/node` with its modules in `src/node/`); it may import `node:*`, `vite`,
   `@module-federation/vite` (peers) and `acorn`. Browser code must not. A CLI is a small file in
@@ -219,8 +226,10 @@ no network. `@tv-stack/hot-update` tests build real releases from fake mini app 
 folders, read them through the `read` option, and keep versions in `fake-indexeddb`
 (`packages/hot-update/test/fixtures.ts`). `@js-stack/api` tests send requests through a fake
 `fetch` (`packages/api/test/fake-fetch.ts`), run the Solid hooks on a real `QueryClient`, and run
-the core and auth on Node's own `fetch` against a local HTTP server (`test/node.test.ts`). See the
-`stack-testing` skill.
+the core and auth on Node's own `fetch` against a local HTTP server (`test/node.test.ts`).
+`@js-stack/player` tests run on happy-dom (`// @vitest-environment happy-dom` at the top of each
+file; `happy-dom` is a devDependency of the package) with fakes in place of `window.YT` and of the
+TikTok iframe's window: no network. See the `stack-testing` skill.
 
 ## Docs
 
@@ -273,6 +282,7 @@ Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
 - **stack-testing** (`skills/stack-testing/SKILL.md`): unit tests from source, fake mini apps on a real federation instance, Solid tests, the browser example check.
 - **stack-hot-update** (`skills/stack-hot-update/SKILL.md`): work on `@tv-stack/hot-update`: launch choice and rollback, the signed manifest, `blob:` module loading and the links the CLI records, IndexedDB, the CLI and keys, the example releases, platform templates.
 - **stack-api** (`skills/stack-api/SKILL.md`): work on `@js-stack/api`: `fetchApi` and clients, timeouts and signals, `ApiError` kinds, auth and the shared refresh, the Solid hooks, a new framework integration.
+- **stack-player** (`skills/stack-player/SKILL.md`): work on `@js-stack/player`: the core player, the YouTube and TikTok providers, the capability table, focus on TVs, a new provider or framework binding.
 - **stack-docs** (`skills/stack-docs/SKILL.md`): change the docs website pages of the packages (in `tv-stack/tv-stack.github.io`) to match the code, in English and Vietnamese, and check them.
 - **stack-renderer** (`skills/stack-renderer/SKILL.md`): work on `@tv-stack/renderer` and `@tv-stack/focus`: the node tree and dirty flags, the frame loop, quads and the shader, atlases, text, layout, animation, virtual lists, the Solid binding, the focus engine, and the benchmark.
 - **stack-review** (`skills/stack-review/SKILL.md`): review a PR against these rules.
