@@ -1,4 +1,4 @@
-// The player with only the hls provider (@js-stack/player + ./hls): HLS (hls.js loads on first use, not counted). It must hold
+// The player with only the hls provider (@js-stack/player + ./hls): HLS (hls.js loads from a CDN at run time, not counted). It must hold
 // nothing of the other providers, of ads (./ima) or of the other packages.
 import { createPlayer } from "@js-stack/player";
 import { hls } from "@js-stack/player/hls";

@@ -1,4 +1,4 @@
-// The player with only the shaka provider (@js-stack/player + ./shaka): DASH and HLS with Shaka (shaka-player loads on first use, not counted). It must hold
+// The player with only the shaka provider (@js-stack/player + ./shaka): DASH and HLS with Shaka (Shaka Player loads from a CDN at run time, not counted). It must hold
 // nothing of the other providers, of ads (./ima) or of the other packages.
 import { createPlayer } from "@js-stack/player";
 import { shaka } from "@js-stack/player/shaka";

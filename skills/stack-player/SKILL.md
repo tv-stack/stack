@@ -10,19 +10,20 @@ TVs: that is why its scope is `@js-stack`.
 
 ## Layout
 
-| File             | What it holds                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `src/index.ts`   | The root entry: re-exports only, imports no provider.                                                               |
-| `src/player.ts`  | `createPlayer` (options, queue until ready, state, time, events, focus return) and `resolveSource`.                 |
-| `src/types.ts`   | Types only: `PlayerOptions`, `Player`, `PlayerEvents`, `PlayerProvider`, `ProviderContext`, `ProviderPlayer`.       |
-| `src/errors.ts`  | `PlayerError`, `PlayerErrorCode`, `isPlayerError`.                                                                  |
-| `src/youtube.ts` | `@js-stack/player/youtube`: `youtube`, `loadYouTubeApi`, `YOUTUBE_API_URL`.                                         |
-| `src/tiktok.ts`  | `@js-stack/player/tiktok`: `tiktok`, `TIKTOK_ORIGIN`.                                                               |
-| `src/video.ts`   | Not an entry: `videoProvider` (the `<video>`, its events, media errors, destroy) and `urlWith` for the three below. |
-| `src/mp4.ts`     | `@js-stack/player/mp4`: `mp4` (sets `src`).                                                                         |
-| `src/hls.ts`     | `@js-stack/player/hls`: `hls`, `createHls` (native HLS first, else `import("hls.js")`; fatal errors mapped).        |
-| `src/shaka.ts`   | `@js-stack/player/shaka`: `shaka`, `createShaka` (`import("shaka-player")`, polyfills once, `config` as is).        |
-| `src/ima.ts`     | `@js-stack/player/ima`: `withIma` (wraps a `<video>` provider), `loadImaSdk`, `IMA_SDK_URL`.                        |
+| File             | What it holds                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`   | The root entry: re-exports only, imports no provider.                                                                       |
+| `src/player.ts`  | `createPlayer` (options, queue until ready, state, time, events, focus return) and `resolveSource`.                         |
+| `src/types.ts`   | Types only: `PlayerOptions`, `Player`, `PlayerEvents`, `PlayerProvider`, `ProviderContext`, `ProviderPlayer`.               |
+| `src/errors.ts`  | `PlayerError`, `PlayerErrorCode`, `isPlayerError`.                                                                          |
+| `src/youtube.ts` | `@js-stack/player/youtube`: `youtube`, `loadYouTubeApi`, `YOUTUBE_API_URL`.                                                 |
+| `src/tiktok.ts`  | `@js-stack/player/tiktok`: `tiktok`, `TIKTOK_ORIGIN`.                                                                       |
+| `src/video.ts`   | Not an entry: `videoProvider` (the `<video>`, its events, media errors, destroy) and `urlWith` for the three below.         |
+| `src/mp4.ts`     | `@js-stack/player/mp4`: `mp4` (sets `src`).                                                                                 |
+| `src/hls.ts`     | `@js-stack/player/hls`: `hls`, `createHls`, `loadHlsJs`, `HLS_JS_URL` (native HLS first, else hls.js; fatal errors mapped). |
+| `src/shaka.ts`   | `@js-stack/player/shaka`: `shaka`, `createShaka`, `loadShaka`, `SHAKA_URL` (polyfills once, `config` as is).                |
+| `src/script.ts`  | Not an entry: `loadScript` (one script tag per URL, global reused) for hls, shaka and ima.                                  |
+| `src/ima.ts`     | `@js-stack/player/ima`: `withIma` (wraps a `<video>` provider), `loadImaSdk`, `IMA_SDK_URL`.                                |
 
 ## Rules
 
@@ -30,9 +31,13 @@ TVs: that is why its scope is `@js-stack`.
   `tiktok.com/player/v1` embed with its postMessage API (https://developers.tiktok.com/doc/embed-player).
   Never fetch, extract or download a site's stream, and never hide or remove what the platform's
   terms require. `mp4`, `hls` and `shaka` play streams the app has a URL for, in a `<video>`.
-- hls.js and shaka-player are optional peers, imported with `import()` inside the attach step of
-  `mount`, never at the top of a module (an app that imports the subpath but plays native HLS
-  loads nothing). The IMA SDK is a script from `imasdk.googleapis.com`, loaded by `loadImaSdk`.
+- hls.js, Shaka Player and the IMA SDK are never bundled and are no npm dependencies. They load
+  by `loadScript` (`src/script.ts`: one `<script>` per URL however many players ask, the global
+  reused when it is already on the page, a failed tag removed so the next player retries) inside
+  the attach step of `mount`, never at import time (an app that imports `./hls` but plays native
+  HLS loads nothing). hls.js and Shaka default to a pinned jsDelivr URL (`HLS_JS_URL`,
+  `SHAKA_URL`; bump the version there and in the README together) and take the app's `url`; the
+  IMA SDK always comes from `imasdk.googleapis.com`.
 - Ads never block the content: every IMA failure (SDK not loaded, ad tag error, ad error, no
   answer within `timeout`) is an `ad` event of type `error` and the content plays. Ad errors are
   never `error` events. IMA's ad layer must be in the page, over the video, before
@@ -68,9 +73,10 @@ player per provider with `autoplay` and `muted`, and logs the events; then `seek
 without a referrer (`file://`), so serve the page.
 
 The `<video>` providers and IMA are checked by hand the same way, in headless Chrome
-(`/Applications/Google Chrome.app`, not Chrome for Testing: it has the H.264/AAC codecs): bundle
-a page that imports `dist/{index,mp4,hls,shaka,ima}.js` with rolldown (hls.js and shaka-player
-resolved from `packages/player/node_modules`), serve it on `http://localhost`, and play public
+(`/Applications/Google Chrome.app`, not Chrome for Testing: it has the H.264/AAC codecs): serve
+the repository on `http://localhost` with a page that imports
+`/packages/player/dist/{index,mp4,hls,shaka,ima}.js` (hls.js and Shaka come from jsDelivr; a
+copy served by the page checks `url`), and play public
 test streams (`https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8`,
 `https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd`) with Google's IMA sample
 ad tags (single pre-roll, skippable, VMAP pre/mid/post) and a broken tag. Log the `ad` events:
@@ -81,7 +87,7 @@ a break must pause the content, and a broken tag must start it.
 `scripts/size/plain-player-{youtube,tiktok,mp4,hls,shaka}.ts` are the core with one provider
 each. None may hold another provider's module, `ima.js`, or (youtube, tiktok) `video.js`
 (`playerLeak` in `size-check.mjs`). `player-ima.ts` is `withIma(mp4)`, measured over
-`plain-player-mp4`. hls.js and shaka-player are external in the check. See
+`plain-player-mp4`. Only hls and shaka hold `script.js`; the libraries are in no bundle. See
 `stack-opt-in-and-legacy`.
 
 ## A new provider or binding

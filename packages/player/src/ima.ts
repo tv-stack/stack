@@ -3,6 +3,7 @@
 //   import { withIma } from "@js-stack/player/ima";
 //   createPlayer(element, { source: url, providers: [withIma(hls, { adTagUrl })] });
 import { PlayerError } from "./errors";
+import { loadScript } from "./script";
 import type { AdEvent, PlayerProvider, ProviderPlayer } from "./types";
 
 /** The URL of the IMA SDK for HTML5. */
@@ -31,37 +32,14 @@ export interface ImaOptions {
   setup?(ima: ImaSdk, request: ImaSdk, renderingSettings: ImaSdk): void;
 }
 
-type ImaWindow = Window & { google?: { ima?: ImaSdk } };
-
-let sdk: Promise<ImaSdk> | undefined;
-
 /**
- * Load the IMA SDK once (the first player with ads calls it) and resolve with `google.ima`. A
- * failed load (offline, an ad blocker) can be tried again.
+ * Load the IMA SDK once (the first player with ads calls it; `google.ima` already on the page is
+ * used as it is) and resolve with `google.ima`. A failed load (offline, an ad blocker) can be
+ * tried again. The SDK always comes from Google, which does not support hosting a copy of it.
  */
 export function loadImaSdk(): Promise<ImaSdk> {
-  const w = window as ImaWindow;
-  if (w.google && w.google.ima) return Promise.resolve(w.google.ima);
-  if (!sdk) {
-    sdk = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = IMA_SDK_URL;
-      script.async = true;
-      // From now on `window.google.ima` answers.
-      script.onload = () => {
-        sdk = undefined;
-        if (w.google && w.google.ima) resolve(w.google.ima);
-        else reject(new Error("The IMA SDK loaded without google.ima"));
-      };
-      script.onerror = (event) => {
-        sdk = undefined;
-        script.remove();
-        reject(event);
-      };
-      document.head.appendChild(script);
-    });
-  }
-  return sdk;
+  const w = window as Window & { google?: { ima?: ImaSdk } };
+  return loadScript(IMA_SDK_URL, () => w.google && w.google.ima, "google.ima");
 }
 
 const DEFAULT_TIMEOUT = 8000;

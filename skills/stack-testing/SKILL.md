@@ -1,6 +1,6 @@
 ---
 name: stack-testing
-description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, hls.js, shaka-player and google.ima, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
+description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, window.Hls, window.shaka and google.ima, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
 ---
 
 # Testing
@@ -105,11 +105,13 @@ is a devDependency of `packages/player`). Nothing loads from the network:
   `postMessage` spy. Messages are `MessageEvent`s on `window` with `origin: TIKTOK_ORIGIN` and
   `source` the stub.
 
-- `video.test.ts`: `mp4`, `hls`, `shaka`. hls.js and shaka-player are replaced with `vi.mock`
-  (`FakeHls`, `fakeShaka`); `HTMLMediaElement.prototype.play`/`canPlayType` are spied, and the
+- `video.test.ts`: `mp4`, `hls`, `shaka`. hls.js and Shaka are `window.Hls = FakeHls` and
+  `window.shaka = fakeShaka`. The loader test runs first, while neither is set, with
+  `document.head.appendChild` mocked (`scripts()`): it calls the tags' `onload`/`onerror` and
+  checks one tag per URL for two players, the app's `url`, and reuse of a global; `HTMLMediaElement.prototype.play`/`canPlayType` are spied, and the
   test fires the video's events itself (`loadedmetadata`, `playing`, `ended`, ...), defining
   `duration` and `error` on the element. Await a `setTimeout(0)` (or `vi.waitFor`) for the
-  attach step, which runs after a dynamic `import()`.
+  attach step, which runs after the library's promise.
 - `ima.test.ts`: `window.google.ima` is `fakeIma()` (loader and manager whose listeners the test
   calls: `loaded()`, `state.manager.<type>()`, `state.loader.adError(...)`). The SDK loader test
   runs first with `document.head.appendChild` mocked. Every ad error case asserts the content's

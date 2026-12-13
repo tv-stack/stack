@@ -11,9 +11,10 @@
 //   client alone) must hold nothing of micro or hot-update, and the other plain apps nothing of api.
 //   plain-renderer holds nothing of focus, and plain-focus nothing of the renderer.
 //   Each plain-player-<provider> (youtube, tiktok, mp4, hls, shaka) holds no module of another
-//   provider nor of ads (./ima), and only the <video> ones hold the <video> base; the player apps
-//   hold nothing of the other packages, and the other apps nothing of the player. hls.js and
-//   shaka-player stay external: they load on first use, and their own sizes are not ours.
+//   provider nor of ads (./ima), only the <video> ones hold the <video> base, and only hls and
+//   shaka the script loader; the player apps
+//   hold nothing of the other packages, and the other apps nothing of the player. hls.js, Shaka
+//   Player and the IMA SDK load from their URLs at run time: they are in no bundle.
 // - Every other app shows what one subpath costs on top of the plain app its first comment names
 //   (`// vs: plain-remote`), or plain-host.
 // - Every app, plain or not, has a budget: its size in scripts/size-baseline.json plus noise. An
@@ -35,12 +36,16 @@ const OPT_IN =
 const HOST_SIDE = /\/(micro\/dist\/(host|compat|errors|index)|hot-update\/dist\/[\w/-]+)\.js$/;
 // Growth of a plain app that still counts as noise: 1% of its baseline, at least 8 bytes.
 const NOISE = 0.01;
-// hls.js and shaka-player are the player's optional peers, imported on first use: measured apart.
-const EXTERNAL = /^(solid-js|@solidjs|@module-federation|@tanstack|hls\.js|shaka-player)(\/|$)/;
-// A module of another player provider (or of ads, or the <video> base) than `provider`'s own.
+const EXTERNAL = /^(solid-js|@solidjs|@module-federation|@tanstack)(\/|$)/;
+// A module of another player provider (or of ads, the <video> base or the script loader) than `provider`'s own.
 const playerLeak = (provider, m) => {
-  const hit = /\/player\/dist\/(youtube|tiktok|mp4|hls|shaka|ima|video)\.js$/.exec(m);
-  return !!hit && hit[1] !== provider && !(hit[1] === "video" && /^(mp4|hls|shaka)$/.test(provider));
+  const hit = /\/player\/dist\/(youtube|tiktok|mp4|hls|shaka|ima|video|script)\.js$/.exec(m);
+  return (
+    !!hit &&
+    hit[1] !== provider &&
+    !(hit[1] === "video" && /^(mp4|hls|shaka)$/.test(provider)) &&
+    !(hit[1] === "script" && /^(hls|shaka)$/.test(provider))
+  );
 };
 
 async function measure(file) {

@@ -7,7 +7,8 @@ A small video player API for any web page, over the **official embed players** o
 TikTok and over the browser's own **`<video>`** for your streams (MP4, HLS, DASH, with DRM), with
 **Google IMA ads**: create a player in an element from a URL or `{ provider, id }`, then `play`,
 `pause`, `seek`, `mute`, `setVolume`, `destroy`, and listen to `ready`, `play`, `pause`, `ended`,
-`timeupdate`, `error` and `ad`. It needs no framework; hls.js and shaka-player are optional peers.
+`timeupdate`, `error` and `ad`. It needs no framework and has no dependencies: hls.js, Shaka Player and the IMA SDK load from a
+CDN at run time.
 
 - **Official players only for video sites**: the YouTube IFrame Player API and TikTok's embed
   player (`tiktok.com/player/v1/<id>`) with its postMessage API. Their videos play inside the
@@ -16,32 +17,51 @@ TikTok and over the browser's own **`<video>`** for your streams (MP4, HLS, DASH
   browser's native HLS (`./hls`), DASH and HLS with Shaka Player, DRM included (`./shaka`).
 - **Ads**: `withIma` (`./ima`) puts VAST/VMAP ads from the Google IMA SDK (loaded from Google at
   run time) over any `<video>` provider. A failed ad never stops the content.
-- **Opt-in providers**: each provider is its own subpath, and you pass the ones you use to
-  `createPlayer`. An app that plays only YouTube bundles nothing of TikTok, HLS or ads, and so on.
+- **Opt-in providers, the player's plugins**: each provider is its own subpath, and you pass the
+  ones you use to `createPlayer` (`withIma` wraps one with ads). An app that plays only YouTube bundles nothing of TikTok, HLS or ads, and so on.
   A provider's remote script, page or library loads only when a player of it is created.
 - **For TV remotes**: the embed is out of the tab order, its own keyboard shortcuts are off
   (YouTube), and when it takes focus the player gives it back, so the app keeps getting the
   remote's keys. `toggle` and `seekBy` are the OK and left/right keys.
 
-| Import                                | Size (min+gzip, with the core) | Loaded on first use, not bundled with it                         |
-| ------------------------------------- | ------------------------------ | ---------------------------------------------------------------- |
-| `@js-stack/player/youtube`            | about 2.5 KB                   | the IFrame Player API (YouTube's)                                |
-| `@js-stack/player/tiktok`             | about 2.4 KB                   | TikTok's embed page                                              |
-| `@js-stack/player/mp4`                | about 2.4 KB                   | nothing                                                          |
-| `@js-stack/player/hls`                | about 2.7 KB                   | hls.js (about 185 KB gzip; not at all with native HLS)           |
-| `@js-stack/player/shaka`              | about 2.6 KB                   | shaka-player (about 290 KB gzip, 210 KB for its DASH-only build) |
-| `@js-stack/player/ima` (with a video) | about 1.6 KB more              | the IMA SDK (`imasdk.googleapis.com`, Google's)                  |
+| Import                                | Size (min+gzip, with the core) | Loaded on first use, not bundled with it                             |
+| ------------------------------------- | ------------------------------ | -------------------------------------------------------------------- |
+| `@js-stack/player/youtube`            | about 2.5 KB                   | the IFrame Player API (YouTube's)                                    |
+| `@js-stack/player/tiktok`             | about 2.4 KB                   | TikTok's embed page                                                  |
+| `@js-stack/player/mp4`                | about 2.4 KB                   | nothing                                                              |
+| `@js-stack/player/hls`                | about 2.9 KB                   | hls.js from jsDelivr (about 185 KB gzip; not at all with native HLS) |
+| `@js-stack/player/shaka`              | about 2.8 KB                   | Shaka Player from jsDelivr (about 290 KB gzip; 210 KB DASH-only)     |
+| `@js-stack/player/ima` (with a video) | about 1.7 KB more              | the IMA SDK (`imasdk.googleapis.com`, Google's)                      |
 
 `pnpm size` in this repository measures the package's numbers (`plain-player-youtube`,
 `plain-player-tiktok`, `plain-player-mp4`, `plain-player-hls`, `plain-player-shaka`,
-`player-ima`). hls.js and shaka-player are imported with `import()` by their provider only, so an
-app's bundler puts them in their own chunk, fetched when the first player of that provider is
-created (and never for HLS on a browser that plays it natively).
+`player-ima`).
 
-```bash
-pnpm add hls.js        # for @js-stack/player/hls (optional peer)
-pnpm add shaka-player  # for @js-stack/player/shaka (optional peer)
+### Libraries from a CDN {#libraries}
+
+hls.js and Shaka Player are not npm dependencies. Their provider adds one `<script>` tag when the
+first player that needs it is created (several players at once still add one tag), and uses the
+global it defines (`window.Hls`, `window.shaka`). A global already on the page is used as it is,
+with no tag. A script that fails to load (offline, blocked) gives an `error` with code `load`, and
+the next player tries again.
+
+| Library      | Default URL (pinned version, jsDelivr)                                                       | Override                    |
+| ------------ | -------------------------------------------------------------------------------------------- | --------------------------- |
+| hls.js       | `HLS_JS_URL`: `https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js`                    | `createHls({ url })`        |
+| Shaka Player | `SHAKA_URL`: `https://cdn.jsdelivr.net/npm/shaka-player@5.3.8/dist/shaka-player.compiled.js` | `createShaka({ url })`      |
+| IMA SDK      | `IMA_SDK_URL`: `https://imasdk.googleapis.com/js/sdkloader/ima3.js`                          | none: Google serves it only |
+
+A packaged TV app (Tizen `.wgt`, webOS `.ipk`) that should not depend on a CDN ships its own copy
+and points the provider at it:
+
+```js
+const hls = createHls({ url: "vendor/hls.min.js" }); // copied from node_modules/hls.js/dist
+const shaka = createShaka({ url: "vendor/shaka-player.dash.js" }); // the DASH-only build
 ```
+
+`loadHlsJs(url?)` and `loadShaka(url?)` load the library ahead of time (on a splash screen, say).
+Content-Security-Policy: allow `cdn.jsdelivr.net` (and `imasdk.googleapis.com` for ads) in
+`script-src`, or self-host.
 
 ## Install
 
@@ -239,15 +259,15 @@ The stream providers play in a `<video>` and support everything the element does
 seek, mute, `setVolume`, `timeupdate` (the element's event), `ended`, `start`, `loop`,
 `controls` (the browser's own).
 
-| Feature   | MP4 (`./mp4`)                                                  | HLS (`./hls`)                                                                                             | Shaka (`./shaka`)                                                      |
-| --------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Plays     | progressive files the browser plays                            | HLS: native when `canPlayType("application/vnd.apple.mpegurl")` says so (Safari, many TVs), else hls.js   | DASH and HLS (Shaka Player)                                            |
-| Loads     | nothing                                                        | `import("hls.js")` at the first player that needs it                                                      | `import("shaka-player")` at the first player, polyfills installed once |
-| URLs read | `.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`                        | `.m3u8`                                                                                                   | `.mpd`, `.m3u8` (pass it before `hls` to play HLS with Shaka)          |
-| Options   | none                                                           | `createHls({ config, native, setup })`: hls.js config, `native: false` to always use hls.js, the instance | `createShaka({ config, setup })`: Shaka's config (DRM), the player     |
-| DRM       | no                                                             | with hls.js: its `drmSystems` / `emeEnabled` config; native: the platform's                               | Widevine, PlayReady, FairPlay, ClearKey: `config.drm`                  |
-| errors    | media errors: `load` (network, not found), `playback` (decode) | fatal hls.js errors: `load` (network), `drm` (key system), `playback` (media, after one recovery)         | critical Shaka errors: `load` (network), `drm`, `playback`             |
-| live      | -                                                              | yes (`duration` is 0 while infinite)                                                                      | yes (`duration` is 0 while infinite)                                   |
+| Feature   | MP4 (`./mp4`)                                                  | HLS (`./hls`)                                                                                                           | Shaka (`./shaka`)                                                                |
+| --------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Plays     | progressive files the browser plays                            | HLS: native when `canPlayType("application/vnd.apple.mpegurl")` says so (Safari, many TVs), else hls.js                 | DASH and HLS (Shaka Player)                                                      |
+| Loads     | nothing                                                        | hls.js by a `<script>` (`HLS_JS_URL` or `url`) at the first player that needs it                                        | Shaka by a `<script>` (`SHAKA_URL` or `url`) at the first player, polyfills once |
+| URLs read | `.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`                        | `.m3u8`                                                                                                                 | `.mpd`, `.m3u8` (pass it before `hls` to play HLS with Shaka)                    |
+| Options   | none                                                           | `createHls({ config, native, url, setup })`: hls.js config, `native: false` to always use hls.js, its URL, the instance | `createShaka({ config, url, setup })`: Shaka's config (DRM), its URL, the player |
+| DRM       | no                                                             | with hls.js: its `drmSystems` / `emeEnabled` config; native: the platform's                                             | Widevine, PlayReady, FairPlay, ClearKey: `config.drm`                            |
+| errors    | media errors: `load` (network, not found), `playback` (decode) | fatal hls.js errors: `load` (network), `drm` (key system), `playback` (media, after one recovery)                       | critical Shaka errors: `load` (network), `drm`, `playback`                       |
+| live      | -                                                              | yes (`duration` is 0 while infinite)                                                                                    | yes (`duration` is 0 while infinite)                                             |
 
 A provider is an object (`PlayerProvider`: `name`, `label`, `capabilities`, `parse`, `mount`);
 another site with an official embed API can be added the same way, as its own subpath.
@@ -344,6 +364,8 @@ Keep the focus on your own element (a close button, the page) and map keys as ab
   skippable pre-roll over HLS (`skippable` fires; `skipAd` is ignored by IMA, see "On TVs"), VMAP
   pre-, mid- and post-rolls over Shaka DASH (`ended` after the post-roll), a broken ad tag and a
   missing MP4 (an `ad` error and a `load` error; the content plays after the ad error).
+- Desktop Chrome with hls.js and Shaka Player loaded from jsDelivr: two players at once add one
+  script tag; a self-hosted `url` loads from the page's server; a missing `url` gives `load`.
 - The built files pass `pnpm legacy` (Chromium 68 syntax and built-ins).
 
 ## Old TV engines and limits
@@ -361,7 +383,7 @@ Keep the focus on your own element (a close button, the page) and map keys as ab
   traffic. Its embed reports no error for a page that never loads: `readyTimeout` covers that.
 - **Autoplay with sound** depends on the browser's policy; TV engines usually allow it, desktop
   browsers block it unless `muted`.
-- **hls.js and Shaka Player are not ours either**: check that the versions you install support
+- **hls.js and Shaka Player are not ours either**: check that the versions you load support
   your oldest TV (Shaka tests Tizen and webOS; hls.js needs Media Source Extensions). Where the
   engine plays HLS itself, `hls` uses it and loads nothing.
 - **IMA on TVs is not tested here**; see "On TVs" under Ads.

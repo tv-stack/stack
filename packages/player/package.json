@@ -1,7 +1,7 @@
 {
   "name": "@js-stack/player",
   "version": "0.0.0",
-  "description": "A small video player API over the official YouTube and TikTok embed players and the <video> element (MP4, HLS with hls.js, DASH and DRM with Shaka), with Google IMA ads: play, pause, seek, mute, volume, events, opt-in providers loaded on first use, and no focus trap for TV remotes.",
+  "description": "A small video player API over the official YouTube and TikTok embed players and the <video> element (MP4, HLS, DASH and DRM, with hls.js and Shaka Player loaded from a CDN), with Google IMA ads: play, pause, seek, mute, volume, events, opt-in providers loaded on first use, and no focus trap for TV remotes.",
   "type": "module",
   "sideEffects": false,
   "files": [
@@ -43,22 +43,8 @@
     "build": "rolldown -c rolldown.config.js && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "peerDependencies": {
-    "hls.js": "^1.5.0",
-    "shaka-player": "^4.0.0 || ^5.0.0"
-  },
-  "peerDependenciesMeta": {
-    "hls.js": {
-      "optional": true
-    },
-    "shaka-player": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "happy-dom": "^20.0.0",
-    "hls.js": "^1.7.5",
-    "shaka-player": "^5.3.8"
+    "happy-dom": "^20.0.0"
   }
 }

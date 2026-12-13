@@ -3,8 +3,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createPlayer, resolveSource } from "@js-stack/player";
 import type { PlayerError } from "@js-stack/player";
 import { mp4 } from "@js-stack/player/mp4";
-import { createHls, hls } from "@js-stack/player/hls";
-import { createShaka, shaka } from "@js-stack/player/shaka";
+import { createHls, hls, HLS_JS_URL } from "@js-stack/player/hls";
+import { createShaka, shaka, SHAKA_URL } from "@js-stack/player/shaka";
 
 /** A stand-in for hls.js: records its calls and lets the test fire its events. */
 class FakeHls {
@@ -13,6 +13,7 @@ class FakeHls {
   static Events = { ERROR: "hlsError" };
   static ErrorTypes = { NETWORK_ERROR: "networkError", MEDIA_ERROR: "mediaError", KEY_SYSTEM_ERROR: "keySystemError" };
   static isSupported = () => FakeHls.supported;
+  static count = 0;
   declare config: unknown;
   declare calls: string[];
   declare handlers: Record<string, (event: string, data: unknown) => void>;
@@ -21,6 +22,7 @@ class FakeHls {
     this.calls = [];
     this.handlers = {};
     FakeHls.last = this;
+    FakeHls.count++;
   }
   on(event: string, handler: (event: string, data: unknown) => void) {
     this.handlers[event] = handler;
@@ -70,8 +72,82 @@ const fakeShaka = {
   Player: FakePlayer,
 };
 
-vi.mock("hls.js", () => ({ default: FakeHls }));
-vi.mock("shaka-player", () => ({ default: fakeShaka }));
+type W = Window & { Hls?: unknown; shaka?: unknown };
+const w = window as W;
+
+/** Keep script tags out of the document (happy-dom would fetch them); the test loads or fails them. */
+function scripts() {
+  const added: HTMLScriptElement[] = [];
+  vi.spyOn(document.head, "appendChild").mockImplementation((node) => {
+    added.push(node as HTMLScriptElement);
+    return node;
+  });
+  return added;
+}
+
+// Runs first: no window.Hls or window.shaka yet.
+test("hls.js and Shaka load once from their CDN URL (or the app's), and a failure can be retried", async () => {
+  const added = scripts();
+  const errors: PlayerError[] = [];
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+  const players = [1, 2].map(() =>
+    createPlayer(document.createElement("div"), { source: "https://cdn.test/a.m3u8", providers: [hls] }),
+  );
+  for (const p of players) p.on("error", (e) => errors.push(e));
+  await vi.waitFor(() => expect(added.length).toBe(1));
+  await flush();
+  expect(added.map((s) => s.src)).toEqual([HLS_JS_URL]);
+  expect(HLS_JS_URL).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/hls\.js@\d+\.\d+\.\d+\//);
+  // Offline: both players get a load error, and the tag is gone.
+  added[0].onerror!(new Event("error"));
+  await vi.waitFor(() => expect(errors.length).toBe(2));
+  expect(errors.map((e) => e.code)).toEqual(["load", "load"]);
+  expect(errors[0].message).toMatch(/window\.Hls did not load from https:\/\/cdn\.jsdelivr\.net/);
+
+  // Again, from the app's own copy: one tag, and both players start once it defines window.Hls.
+  const own = createHls({ url: "/vendor/hls.min.js" });
+  const again = [1, 2].map(() =>
+    createPlayer(document.createElement("div"), { source: "https://cdn.test/a.m3u8", providers: [own] }),
+  );
+  await vi.waitFor(() => expect(added.length).toBe(2));
+  await flush();
+  expect(added[1].getAttribute("src")).toBe("/vendor/hls.min.js");
+  w.Hls = FakeHls;
+  added[1].onload!(new Event("load"));
+  await vi.waitFor(() => expect(FakeHls.count).toBe(2));
+  expect(added.length).toBe(2);
+
+  // Shaka: the same, and an already loaded global needs no tag at all.
+  const first = createPlayer(document.createElement("div"), { source: "https://cdn.test/a.mpd", providers: [shaka] });
+  await vi.waitFor(() => expect(added.length).toBe(3));
+  expect(added[2].src).toBe(SHAKA_URL);
+  w.shaka = fakeShaka;
+  added[2].onload!(new Event("load"));
+  await vi.waitFor(() => expect(fakeShaka.last).toBeDefined());
+  const later = createPlayer(document.createElement("div"), { source: "https://cdn.test/b.mpd", providers: [shaka] });
+  await flush();
+  expect(added.length).toBe(3);
+  for (const p of [...players, ...again, first, later]) p.destroy();
+});
+
+test("a script that loads without its global is a load error", async () => {
+  const saved = w.Hls;
+  delete w.Hls;
+  const added = scripts();
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+  const player = createPlayer(document.createElement("div"), {
+    source: "https://cdn.test/a.m3u8",
+    providers: [createHls({ url: "/wrong.js" })],
+  });
+  const errors: PlayerError[] = [];
+  player.on("error", (e) => errors.push(e));
+  await vi.waitFor(() => expect(added.length).toBe(1));
+  added[0].onload!(new Event("load"));
+  await vi.waitFor(() => expect(errors.length).toBe(1));
+  expect(errors[0].message).toMatch(/\/wrong\.js loaded but did not define window\.Hls/);
+  w.Hls = saved;
+  player.destroy();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -227,6 +303,7 @@ test("hls: a browser with neither MSE nor native HLS gets a load error", async (
 });
 
 test("shaka: polyfills once, attach, configure (DRM), setup, load, errors and destroy", async () => {
+  fakeShaka.last = undefined;
   const drm = { drm: { servers: { "com.widevine.alpha": "https://license.test/wv" } } };
   const setup = vi.fn();
   const provider = createShaka({ config: drm, setup });

@@ -16,16 +16,16 @@
     "gzip": 8347
   },
   "plain-player-hls": {
-    "min": 5763,
-    "gzip": 2711
+    "min": 6251,
+    "gzip": 2922
   },
   "plain-player-mp4": {
     "min": 5123,
     "gzip": 2398
   },
   "plain-player-shaka": {
-    "min": 5699,
-    "gzip": 2647
+    "min": 6200,
+    "gzip": 2857
   },
   "plain-player-tiktok": {
     "min": 5182,
@@ -72,8 +72,8 @@
     "gzip": 10275
   },
   "player-ima": {
-    "min": 9620,
-    "gzip": 4065
+    "min": 9710,
+    "gzip": 4109
   },
   "polyfills": {
     "min": 5231,

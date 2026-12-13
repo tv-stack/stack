@@ -29,8 +29,8 @@ and gzips it.
   hot-update, and the other plain apps nothing of api. `plain-player-<provider>` (youtube, tiktok, mp4,
   hls, shaka) is `@js-stack/player` with one provider: it holds no other provider's module and no
   `ima.js` (only mp4, hls and shaka hold `video.js`), nothing of the other packages, and the other
-  plain apps nothing of the player. hls.js and shaka-player are external in the check (loaded
-  with `import()` on first use). `plain-hot-update` is the host with
+  plain apps nothing of the player. Only hls and shaka hold `script.js` (the script loader);
+  hls.js, Shaka Player and the IMA SDK load from a URL at run time and are in no bundle. `plain-hot-update` is the host with
   `createHotUpdate`; `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine
   with a rail.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
