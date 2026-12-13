@@ -41,8 +41,9 @@ export function resolveSource(
 }
 
 /**
- * Create a player in `container` with the official embed player of the source's provider. The
- * provider's script (YouTube) or page (TikTok) loads now, and only for the provider used.
+ * Create a player in `container` with the source's provider: an official embed player (YouTube,
+ * TikTok) or a `<video>` element (`mp4`, `hls`, `shaka`). The provider's script, page or library
+ * loads now, and only for the provider used.
  */
 export function createPlayer(container: HTMLElement, options: PlayerOptions): Player {
   const { provider, id } = resolveSource(options.source, options.providers);
@@ -62,7 +63,7 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
   let currentTime = opts.start;
   let duration = 0;
   let muted = opts.muted;
-  let iframe: HTMLIFrameElement | undefined;
+  let element: HTMLIFrameElement | HTMLVideoElement | undefined;
   let destroyed = false;
   let focusTimer: ReturnType<typeof setTimeout> | undefined;
   // The embeds report no error for a page that never loads (TikTok): time out ourselves.
@@ -91,21 +92,21 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
   // Commands wait for `ready`: the embed players ignore or reject them before.
   const run = (command: (p: ProviderPlayer) => void) => {
     if (destroyed) return;
-    if (iframe) command(instance);
+    if (element) command(instance);
     else queue.push(() => command(instance));
   };
 
   const onFocusIn = (event: FocusEvent) => {
-    if (event.target !== iframe) lastFocus = event.target as Element;
+    if (event.target !== element) lastFocus = event.target as Element;
   };
   // Focus moving into the iframe blurs the page's window; give it back after the move.
   const onWindowBlur = () => {
     clearTimeout(focusTimer);
     focusTimer = setTimeout(() => {
-      if (!iframe || document.activeElement !== iframe) return;
+      if (!element || document.activeElement !== element) return;
       const back = lastFocus as HTMLElement | null;
-      if (back && back !== iframe && back.focus && document.documentElement.contains(back)) back.focus();
-      else iframe.blur();
+      if (back && back !== element && back.focus && document.documentElement.contains(back)) back.focus();
+      else element.blur();
     });
   };
   if (opts.returnFocus) {
@@ -118,8 +119,8 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
     id,
     options: opts,
     ready(frame) {
-      if (destroyed || iframe) return;
-      iframe = frame;
+      if (destroyed || element) return;
+      element = frame;
       clearTimeout(readyTimer);
       // Out of the page's tab order: D-pad navigation never lands in the embed.
       frame.tabIndex = -1;
@@ -145,8 +146,10 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
     error(error) {
       emit("error", error);
     },
+    ad: (event) => emit("ad", event),
   });
 
+  const is = <T>(tag: string) => (element && element.tagName === tag ? (element as T) : undefined);
   const seek = (seconds: number) => {
     const to = Math.max(0, duration ? Math.min(seconds, duration) : seconds);
     // Known at once, so repeated left/right presses add up before the provider reports.
@@ -170,8 +173,12 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
       return muted;
     },
     get iframe() {
-      return iframe;
+      return is<HTMLIFrameElement>("IFRAME");
     },
+    get video() {
+      return is<HTMLVideoElement>("VIDEO");
+    },
+    skipAd: () => run((p) => p.skipAd && p.skipAd()),
     play: () => run((p) => p.play()),
     pause: () => run((p) => p.pause()),
     toggle() {

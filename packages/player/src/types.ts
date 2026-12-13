@@ -1,10 +1,13 @@
 import type { PlayerError } from "./errors";
 
-/** A video to play: a provider's name and its video id, as in `{ provider: "youtube", id: "dQw4w9WgXcQ" }`. */
+/**
+ * A video to play: a provider's name and its video id, as in `{ provider: "youtube", id: "dQw4w9WgXcQ" }`.
+ * For the stream providers (`mp4`, `hls`, `shaka`) the id is the stream's URL.
+ */
 export interface VideoSource {
   /** The provider's name (`"youtube"`, `"tiktok"`): one of the providers passed to `createPlayer`. */
   provider: string;
-  /** The video's id on that provider (a YouTube key, a TikTok post id). */
+  /** The video's id on that provider (a YouTube key, a TikTok post id), or the URL of a stream. */
   id: string;
 }
 
@@ -36,6 +39,27 @@ export interface PlayerEvents {
   timeupdate: PlayerTime;
   /** The provider reported an error, or its script failed to load. */
   error: PlayerError;
+  /** Something happened in an ad (only with `withIma` from `@js-stack/player/ima`). */
+  ad: AdEvent;
+}
+
+/**
+ * An ad event:
+ *
+ * - `break-start`: an ad break begins, the content is paused (hide the app's own controls).
+ * - `start`: one ad starts playing.
+ * - `skippable`: the current ad can be skipped now (`player.skipAd()`).
+ * - `skip`: the viewer skipped the ad.
+ * - `complete`: the ad played to its end.
+ * - `break-end`: the break is over, the content plays on.
+ * - `all-done`: every ad of the ad tag has played.
+ * - `error`: an ad, the ad tag or the ads SDK failed (`error` holds it); the content plays on.
+ */
+export interface AdEvent {
+  /** What happened. */
+  type: "break-start" | "start" | "skippable" | "skip" | "complete" | "break-end" | "all-done" | "error";
+  /** The error, for `error` (code `ad`). */
+  error?: PlayerError;
 }
 
 /** What a provider's official embed player lets the page do. */
@@ -91,8 +115,8 @@ export interface ProviderContext {
   options: Required<Omit<PlayerOptions, "source" | "providers" | "params">> & {
     params: Record<string, string | number>;
   };
-  /** Report that the player is ready, with its iframe (for focus handling). */
-  ready(iframe: HTMLIFrameElement): void;
+  /** Report that the player is ready, with its iframe or `<video>` (for focus handling). */
+  ready(element: HTMLIFrameElement | HTMLVideoElement): void;
   /** Report a new state. */
   state(state: Exclude<PlayerState, "loading">): void;
   /** Report the position. */
@@ -101,6 +125,8 @@ export interface ProviderContext {
   muted(muted: boolean): void;
   /** Report an error. */
   error(error: PlayerError): void;
+  /** Report an ad event (ads wrappers such as `withIma`). */
+  ad(event: AdEvent): void;
 }
 
 /** One mounted video of a provider: the commands the core forwards. Called only after `ready`. */
@@ -117,13 +143,16 @@ export interface ProviderPlayer {
   unmute(): void;
   /** Set the volume, 0 to 1. Called only when the provider's capabilities say `volume`. */
   setVolume(volume: number): void;
+  /** Skip the current ad, when it is skippable. Only ads wrappers (`withIma`) have it. */
+  skipAd?(): void;
   /** Remove the embed, its timers and its listeners. */
   destroy(): void;
 }
 
 /**
- * A video provider: `youtube` from `@js-stack/player/youtube`, `tiktok` from
- * `@js-stack/player/tiktok`, or your own object of this shape.
+ * A video provider: `youtube` (`@js-stack/player/youtube`), `tiktok` (`./tiktok`), `mp4` (`./mp4`),
+ * `hls` (`./hls`), `shaka` (`./shaka`), one wrapped in `withIma` (`./ima`), or your own object of
+ * this shape.
  */
 export interface PlayerProvider {
   /** The name sources use (`"youtube"`). */
@@ -152,8 +181,10 @@ export interface Player {
   readonly duration: number;
   /** Whether the player is muted. */
   readonly muted: boolean;
-  /** The provider's iframe, once ready. */
+  /** The provider's iframe, once ready (YouTube, TikTok). */
   readonly iframe: HTMLIFrameElement | undefined;
+  /** The `<video>` element, once ready (`mp4`, `hls`, `shaka`). */
+  readonly video: HTMLVideoElement | undefined;
   /** Play. */
   play(): void;
   /** Pause. */
@@ -170,6 +201,8 @@ export interface Player {
   unmute(): void;
   /** Set the volume, 0 to 1. Does nothing when `capabilities.volume` is false (TikTok). */
   setVolume(volume: number): void;
+  /** Skip the current ad when it is skippable (after a `skippable` ad event); else nothing. */
+  skipAd(): void;
   /** Listen to an event. Returns a function that stops listening. */
   on<K extends keyof PlayerEvents>(type: K, listener: (value: PlayerEvents[K]) => void): () => void;
   /** Remove the embed, every listener and timer. The player cannot be used after this. */
