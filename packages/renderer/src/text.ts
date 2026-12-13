@@ -14,6 +14,13 @@ export interface TextLayout {
   width: number;
   height: number;
   lineHeight: number;
+  /**
+   * Each line's alphabetic baseline, from the line's top, in stage pixels: the cap height is
+   * centered in the line, so a one-line label sits optically centered in a box of its line height.
+   */
+  baseline: number;
+  /** The font's cap height (the top of `H` above the baseline), in stage pixels. */
+  capHeight: number;
   /** The CSS font of the lines. */
   font: string;
 }
@@ -35,6 +42,14 @@ export interface TextStyle {
 /** Measures a string's width in pixels in a CSS font. */
 export type MeasureFn = (text: string, font: string) => number;
 
+/** Measures a CSS font's cap height in pixels; `fontSize` is the font's size in it. */
+export type CapHeightFn = (font: string, fontSize: number) => number;
+
+// The cap height when the font's own cannot be read (no canvas, or a browser before Chrome 77,
+// whose `measureText` has no `actualBoundingBoxAscent`): most UI fonts' caps are 0.7 of the size
+// (Roboto 0.711, Arial and Helvetica 0.716).
+const capFallback: CapHeightFn = (_font, fontSize) => fontSize * 0.7;
+
 /** The CSS font string of a style. */
 export function cssFont(style: Pick<TextStyle, "fontSize" | "fontFamily" | "fontWeight">): string {
   return `${style.fontWeight} ${style.fontSize}px ${style.fontFamily}`;
@@ -45,9 +60,15 @@ const ELLIPSIS = "…";
 /**
  * Splits text into lines: on new lines, and at spaces to fit `maxWidth`; at most `maxLines`, the
  * last cut one ending with an ellipsis. Sync: the measure function is Canvas2D's `measureText`
- * (cached) in the browser.
+ * (cached) in the browser. Each line's baseline puts the font's cap height (`capHeight`, else
+ * 0.7 of the size) in the middle of the line.
  */
-export function layoutText(text: string, style: TextStyle, measure: MeasureFn): TextLayout {
+export function layoutText(
+  text: string,
+  style: TextStyle,
+  measure: MeasureFn,
+  capHeight: CapHeightFn = capFallback,
+): TextLayout {
   const font = cssFont(style);
   const lineHeight = style.lineHeight || Math.round(style.fontSize * 1.2);
   const max = style.maxWidth > 0 ? style.maxWidth : Infinity;
@@ -95,7 +116,16 @@ export function layoutText(text: string, style: TextStyle, measure: MeasureFn): 
     x: style.align === "center" ? (box - widths[i]!) / 2 : style.align === "right" ? box - widths[i]! : 0,
     y: i * lineHeight,
   }));
-  return { lines, width: Math.ceil(width), height: lines.length * lineHeight, lineHeight, font };
+  const cap = capHeight(font, style.fontSize);
+  return {
+    lines,
+    width: Math.ceil(width),
+    height: lines.length * lineHeight,
+    lineHeight,
+    baseline: (lineHeight + cap) / 2,
+    capHeight: cap,
+    font,
+  };
 }
 
 /**
@@ -107,6 +137,7 @@ export class CanvasText {
   declare ctx: CanvasRenderingContext2D | undefined;
   declare widths: Map<string, number>;
   declare measure: MeasureFn;
+  declare capHeight: CapHeightFn;
 
   constructor() {
     this.canvas = undefined;
@@ -125,6 +156,19 @@ export class CanvasText {
       }
       return w;
     };
+    // The top of `H` above the baseline, once per font (kept with the widths, under its own key).
+    this.capHeight = (font, fontSize) => {
+      const key = font + "\u0002";
+      let c = this.widths.get(key);
+      if (c === undefined) {
+        const ctx = this.context();
+        if (!ctx) return capFallback(font, fontSize);
+        if (ctx.font !== font) ctx.font = font;
+        c = ctx.measureText("H").actualBoundingBoxAscent || capFallback(font, fontSize);
+        this.widths.set(key, c);
+      }
+      return c;
+    };
   }
 
   context(): CanvasRenderingContext2D | undefined {
@@ -138,9 +182,10 @@ export class CanvasText {
   }
 
   /**
-   * Draws one line at `ratio` (canvas pixels per stage pixel) on a canvas of exactly its size.
+   * Draws one line at `ratio` (canvas pixels per stage pixel) on a canvas of exactly its size, its
+   * alphabetic baseline `baseline` stage pixels from the top (the layout's, which centers the caps).
    */
-  raster(text: string, font: string, fontSize: number, lineHeight: number, ratio: number) {
+  raster(text: string, font: string, fontSize: number, lineHeight: number, baseline: number, ratio: number) {
     const ctx = this.context()!;
     const canvas = this.canvas!;
     const w = Math.max(1, Math.ceil(this.measure(text, font) * ratio) + 2);
@@ -152,8 +197,8 @@ export class CanvasText {
     } else ctx.clearRect(0, 0, w, h);
     ctx.font = `${font.replace(/\s\d+(\.\d+)?px\s/, ` ${fontSize * ratio}px `)}`;
     ctx.fillStyle = "#fff";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, 1, h / 2);
+    // On the context's default `alphabetic` baseline, which nothing here changes.
+    ctx.fillText(text, 1, baseline * ratio);
     return { canvas, w, h };
   }
 }

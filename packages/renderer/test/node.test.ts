@@ -115,6 +115,19 @@ describe("text layout", () => {
     expect(t.lines[0]!.width).toBeLessThanOrEqual(75);
   });
 
+  test("the baseline puts the cap height in the middle of each line", () => {
+    const t = layoutText("Play", { ...style, lineHeight: 40 }, measure, () => 14);
+    expect([t.baseline, t.capHeight]).toEqual([27, 14]);
+    // The capitals run from 13 to 27: 13 above them, 13 below.
+    expect(t.baseline - t.capHeight).toBe(40 - t.baseline);
+  });
+
+  test("without the font's cap height, caps are 0.7 of the size", () => {
+    const t = layoutText("Play", { ...style, lineHeight: 40 }, measure);
+    expect(t.capHeight).toBe(14);
+    expect(t.baseline).toBe(27);
+  });
+
   test("alignment offsets each line in the width", () => {
     const t = layoutText("ab\nabcd", { ...style, maxWidth: 100, align: "center" }, measure);
     expect(t.lines.map((l) => l.x)).toEqual([40, 30]);
