@@ -142,6 +142,11 @@ on a slow CPU, and by the benchmark.
   evicted dozens of images (until a page emptied) for each new one, and the mixed scene uploaded
   rows again when they scrolled back. Check a change to it with the mixed scene's uploads while
   scrolling (`bench -- --scene mixed --images real-local`).
+- `imageBudget` defaults to 128 MB (96 MB until #19): on the 2020 Samsung it removed most images
+  uploaded again in the mixed scene (33 to 10 MB with JPEGs) with no context loss, but the extra
+  pages it makes while scrolling down cost some frames with JPEGs (the table under "TV: the image
+  cache and its budget" in the bench README). The mixed scene's results carry `contextLost` and
+  `glError`: check both stay 0 when a change holds more texture memory.
 - Text is drawn by Canvas2D into an alpha atlas, one entry per line (font, size, line), on pages
   a quarter of `atlasSize` tall (`pageHeight`: a screen's lines fill a few hundred rows). A new
   line past the upload budget waits for the next frame (`deferredText`), except on the first

@@ -85,6 +85,10 @@ screen's 9 images, counting uploads of an `ImageBitmap` or `<img>`, not text), `
 `src/mixed/gl-time.ts`), `decodeMsAvg` (after the run, the first screen's files decoded again one
 by one with `createImageBitmap` at their drawn size: the cost of the format, the same for both
 pages; both renderers decode off the main thread), and `nodes` (renderer nodes alive at the end).
+Both scenes also report `contextLost` (`webglcontextlost` events since the page loaded, as a GPU
+out of memory would show) and `glError` (`gl.getError()` read once at the end of the run, 0 when
+nothing failed). `uploadBytes` counts every `texImage2D` too, so a new atlas page counts its whole
+size (16 MB) there even though no pixels are sent with it.
 
 ## Run it
 
@@ -231,6 +235,31 @@ Every row made:
 | 4x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.1        | 213              | 10.0 / 17.4                 | 0.1 / 0.5               | 2510  | 7.1          |
 | 6x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.1        | 323              | 8.8 / 17.0                  | 0.2 / 0.9               | 2510  | 7.1          |
 
+### TV: the image cache and its budget
+
+The tables above were measured before #19, with the plain LRU image cache and the 96 MB
+`imageBudget`. #19 makes a new image take the place of the least recently drawn one of its size
+and raises the default budget to 128 MB. Ours only, mixed scene, rows made around the screen,
+median of 5 launches; the plain LRU rows are the ones above, the others one session (14 December).
+Images uploaded again: image pixels uploaded during the whole run less the scene's distinct images
+(122.2 MB with JPEGs, 106.4 MB generated), measured on the desktop.
+
+| Images          | Cache            | uploads (MB) | scroll down / up (MB) | images uploaded again (MB) | dropped (down / up) | frame p95 (ms) | first frame (ms) | textures (MB) | context lost / GL error |
+| --------------- | ---------------- | ------------ | --------------------- | -------------------------- | ------------------- | -------------- | ---------------- | ------------- | ----------------------- |
+| generated PNG   | plain LRU, 96 MB | 180.2        | 81.3 / 34.7           |                            | 168 (54 / 51)       | 24.2           | 507              | 97.1          |                         |
+| generated PNG   | #19, 96 MB       | 142.9        | 53.6 / 30.1           | 27.0                       | 155 (49 / 38)       | 24.1           | 492              | 85.8          | 0 / 0                   |
+| generated PNG   | #19, 128 MB      | 149.9        | 81.0 / 11.9           | 2.7                        | 137 (59 / 22)       | 23.8           | 441              | 117.8         | 0 / 0                   |
+| real-local JPEG | plain LRU, 96 MB | 244.1        | 103.6 / 65.0          | 58.9                       | 233 (58 / 108)      | 25.2           | 527              | 97.1          |                         |
+| real-local JPEG | #19, 96 MB       | 172.7        | 68.4 / 36.4           | 32.6                       | 154 (46 / 40)       | 24.2           | 490              | 95.1          | 0 / 0                   |
+| real-local JPEG | #19, 128 MB      | 180.3        | 78.4 / 18.1           | 10.1                       | 164 (56 / 45)       | 24.3           | 511              | 127.1         | 0 / 0                   |
+| real JPEG (CDN) | plain LRU, 96 MB | 241.9        | 102.7 / 63.5          |                            | 192 (60 / 48)       | 24.8           | 469              | 97.1          |                         |
+| real JPEG (CDN) | #19, 96 MB       | 173.1        | 68.5 / 36.9           | 32.6                       | 173 (49 / 47)       | 24.7           | 474              | 95.1          | 0 / 0                   |
+| real JPEG (CDN) | #19, 128 MB      | 180.9        | 78.6 / 18.2           | 8.9                        | 190 (70 / 42)       | 24.5           | 483              | 127.1         | 0 / 0                   |
+
+`uploads` counts a new 16 MB atlas page as uploaded: at 128 MB the cache makes two more pages
+while scrolling down, so the uploads there go up although fewer images are sent. Dropped frames
+move by about 20 between launches (generated at 128 MB: 129 to 180).
+
 ### Where `@tv-stack/renderer` is weaker here
 
 - **CPU work per frame grows with nodes.** rAF work on the TV is 1.7 ms average (p95 5.8) for 274
@@ -238,18 +267,25 @@ Every row made:
   while solidtv stays at 1.3 with 2510. It costs no frames yet, but it is the part that grows with
   the screen.
 - **Images uploaded again when rows come back.** Ours holds its images to the default
-  `imageBudget` of 96 MB, counted in whole textures (a 2048x2048 atlas page is 16 MB). The scene
-  draws more images at their drawn sizes than that (305 with JPEGs, 122 MB), so at the budget it
-  evicts the images of rows that left the window and uploads them again when the rows come back.
-  Until #19 the cache evicted the least recently drawn image of any size, whose hole rarely took
-  the new one, so it evicted dozens for each new image (180 MB uploaded with the row window
-  against 66 MB with every row made, the numbers above). Now a new image takes the place of the
-  least recently drawn one of its size. On the TV with real-local JPEGs (5 launches) ours uploads
-  173 MB against 242 before (105 MB while scrolling against 160), drops 140 frames against 279
-  (solidtv 239), frame p95 24.0 ms against 25.5, textures 95.1 MB; from the CDN 173 against 227 MB,
-  169 dropped frames against 240 (solidtv 224). On the desktop with the generated images it
-  uploads 144 MB against 176. What is still uploaded again (about 33 MB of images) is what does
-  not fit the budget. Preloading is not the cause: with `?preload=0` the desktop run uploads more.
+  `imageBudget` of 128 MB (96 MB until #19), counted in whole textures (a 2048x2048 atlas page is
+  16 MB). The scene draws more images at their drawn sizes than the budget holds in pages (with
+  real-local JPEGs 305 images, 122 MB, which take 140 MB of pages; with the generated images
+  106 MB in 131 MB of pages), so at the budget it evicts the images of rows that left the window
+  and uploads them again when the rows come back. Until #19 the cache evicted the least recently
+  drawn image of any size, whose hole rarely took the new one, so it evicted dozens for each new
+  image (180 MB uploaded with the row window against 66 MB with every row made, the numbers
+  above); now a new image takes the place of the least recently drawn one of its size. With that,
+  on the TV with real-local JPEGs (5 launches) ours uploads 173 MB against 242 before and drops
+  140 frames against 279 (solidtv 239); from the CDN 173 against 227 MB, 169 dropped frames
+  against 240 (solidtv 224). Images uploaded again (image pixels, desktop): 59 MB with plain LRU,
+  33 MB with the change at 96 MB, 10 MB at 128 MB (generated images: 27 and 3 MB). They do not
+  reach 0 here: that takes about 140 MB. 128 MB against 96 MB on the TV, one session, 5 launches
+  each: uploads while scrolling up 18 against 36 MB (generated 12 against 30), but more frames
+  dropped with JPEGs (164 against 154 real-local, 190 against 173 from the CDN, mostly while
+  scrolling down, where the larger budget makes new 16 MB pages instead of reusing places) and
+  fewer with the generated images (137 against 155); frame p95 within 0.2 ms; textures 127 MB
+  against 95; no context loss or GL error in any launch. Preloading is not the cause: with
+  `?preload=0` the desktop run uploads more.
 - **Key to frame.** p50 / p95 12.3 / 28.7 ms against 11.0 / 26.5 cold, and on entering the grid row
   26.2 against 16.8 ms p95, when ours uploads its tiles (33 MB in that part; solidtv had them
   already).

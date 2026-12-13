@@ -47,7 +47,7 @@ export interface RendererOptions {
   ratio?: number;
   /** Background. Default opaque black. */
   clearColor?: Color;
-  /** Bytes of image textures to keep before evicting the least recently drawn. Default 96 MB. */
+  /** Bytes of image textures to keep before evicting the least recently drawn. Default 128 MB. */
   imageBudget?: number;
   /** Bytes of text textures (one byte per texel). Default 16 MB. */
   textBudget?: number;
@@ -290,7 +290,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   });
   const images = new TextureCache<WebGLTexture>(backend(false), {
     pageSize,
-    budget: options.imageBudget === undefined ? 96 * 1024 * 1024 : options.imageBudget,
+    budget: options.imageBudget === undefined ? 128 * 1024 * 1024 : options.imageBudget,
   });
   const texts = new TextureCache<WebGLTexture>(backend(true), {
     pageSize,
