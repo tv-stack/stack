@@ -8,7 +8,8 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 ## Opt-in: an app pays only for what it imports
 
 - Each optional part is a subpath export (`@js-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`,
-  `@js-stack/api/auth`, `@js-stack/api/solid`, `@tv-stack/renderer/animation`), built from its own
+  `@js-stack/api/auth`, `@js-stack/api/solid`, `@tv-stack/renderer/animation`,
+  `@js-stack/player/youtube`), built from its own
   `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
   subpath. Types may be shared through a types-only file (`src/types.ts`).
 - Packages are `"sideEffects": false` and built one file per module (`preserveModules` in
@@ -26,7 +27,10 @@ and gzips it.
   `plain-host` nothing of hot-update, `plain-renderer` nothing of focus, `plain-focus` nothing of
   the renderer. `plain-api` (the `@js-stack/api` client alone) holds nothing of micro or
   hot-update, and the other plain apps nothing of api. They must not grow more than 1% (at least
-  8 bytes) past `scripts/size-baseline.json`. `plain-hot-update` is the host with
+  8 bytes) past `scripts/size-baseline.json`. `plain-player-youtube` and `plain-player-tiktok`
+  are `@js-stack/player` with one provider each: the YouTube one holds nothing of `tiktok.js`, the
+  TikTok one nothing of `youtube.js`, both nothing of the other packages, and the other plain apps
+  nothing of the player. `plain-hot-update` is the host with
   `createHotUpdate`; `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine
   with a rail.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
