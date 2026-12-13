@@ -418,6 +418,11 @@ script on both: 19 Rights along a rail, 19 fast Lefts, 5 Downs through the rails
 scaled 1.08 with a shadow, in a 150 ms tween), which the results under Results and On a TV below
 were measured with.
 
+`?scene=mixed&rows=30` draws a second scene: a side menu and 30 rows of banners, posters, wide
+16:9 cards, featured posters, vertical lists and grids, focus shown by a ring and a background
+(no scale), with a key script through every kind. Its design and results are in
+[`examples/renderer-bench/README.md`](../../examples/renderer-bench/README.md).
+
 ### Results
 
 Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version). Canvas 1920x1080, median of 5 runs.
@@ -708,6 +713,8 @@ pnpm --filter example-renderer-bench focus -- --throttle 1,6 --runs 5
 
 `bench` writes `examples/renderer-bench/results/results.{md,json}`, `focus`
 `results/focus.{md,json}`. `CHROME_PATH` picks the browser.
+`--scene mixed --rows 30` runs the mixed scene and writes `results/mixed.{md,json}`; `tizen` takes
+the same `--scene mixed --rows 30`.
 
 ### Run it on a TV
 

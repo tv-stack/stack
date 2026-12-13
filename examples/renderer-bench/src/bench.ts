@@ -696,3 +696,6 @@ function fpsOverlay(): void {
 }
 
 (window as unknown as { __bench: unknown }).__bench = { run, runFocus, settled, mounted, counters: c };
+
+// For the mixed scene's run (src/mixed/run.ts).
+export { c as counters, nativeRaf, rafMs, report, box, fpsOverlay, keepReport, pct, round, sleep, sendKey };

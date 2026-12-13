@@ -4,9 +4,9 @@
   "description": "The same OTT home screen built twice, with @tv-stack/renderer and with @solidtv/solid on @solidtv/renderer, and a scripted remote-key run that measures both.",
   "type": "module",
   "scripts": {
-    "images": "node scripts/images.mjs",
-    "dev": "node scripts/images.mjs && vite --port 5190 --host",
-    "build": "node scripts/images.mjs && vite build",
+    "images": "node scripts/mixed-images.mjs",
+    "dev": "node scripts/mixed-images.mjs && vite --port 5190 --host",
+    "build": "node scripts/mixed-images.mjs && vite build",
     "preview": "vite preview --port 5190 --host",
     "bench": "node scripts/bench.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -14,7 +14,8 @@
     "tv-capture": "node scripts/tv-capture.mjs",
     "capture": "node scripts/capture.mjs",
     "focus": "node scripts/focus.mjs",
-    "grid": "node scripts/grid.mjs"
+    "grid": "node scripts/grid.mjs",
+    "tmdb": "node scripts/tmdb.mjs"
   },
   "dependencies": {
     "@solidjs/universal": "^2.0.5",

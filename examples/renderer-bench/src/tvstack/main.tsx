@@ -4,7 +4,9 @@
 // made ones (default 8, 0: none); ?stats shows the renderer's overlay; ?damage redraws only what
 // changed; ?repeat handles keys with @tv-stack/focus/repeat (a held arrow waits for the frame of
 // its previous move); ?sized loads each poster at the size it is drawn
-// (`createImageUrlDecoder`, as from a resizing CDN).
+// (`createImageUrlDecoder`, as from a resizing CDN);
+// ?scene=mixed&rows=<n> draws the mixed scene (src/mixed/scene.ts) instead, its rows made only
+// around the screen (?vvirtual=0: every row).
 import { mounted } from "../bench";
 import { createRenderer } from "@tv-stack/renderer";
 import { createAnimator } from "@tv-stack/renderer/animation";
@@ -14,6 +16,9 @@ import { render } from "@tv-stack/renderer/solid";
 import { createFocusEngine } from "@tv-stack/focus";
 import { createKeyRepeat } from "@tv-stack/focus/repeat";
 import { App } from "./App";
+import { MixedApp } from "./Mixed";
+import { mixedMounted } from "../mixed/run";
+import { rowsParam, virtualRowsParam } from "../mixed/scene";
 import { COLORS, FONT, STAGE } from "../data";
 
 const params = new URLSearchParams(location.search);
@@ -50,19 +55,30 @@ font
   .then((f) => (document as unknown as { fonts: { add(f: FontFace): void } }).fonts.add(f))
   .catch(() => {})
   .then(() => {
+    const virtual = params.get("virtual") !== "0";
+    const preload = params.has("preload") ? Number(params.get("preload")) : 8;
+    const mixed = params.get("scene") === "mixed";
+    // Made once: a prop expression is read again at every use.
+    const rows = rowsParam(location.search);
+    const virtualRows = virtualRowsParam(location.search);
     render(
-      () => (
-        <App
-          animator={animator}
-          renderer={renderer}
-          virtual={params.get("virtual") !== "0"}
-          preload={params.has("preload") ? Number(params.get("preload")) : 8}
-        />
-      ),
+      () =>
+        mixed ? (
+          <MixedApp
+            animator={animator}
+            renderer={renderer}
+            rows={rows}
+            virtual={virtual}
+            virtualRows={virtualRows}
+            preload={preload}
+          />
+        ) : (
+          <App animator={animator} renderer={renderer} virtual={virtual} preload={preload} />
+        ),
       renderer,
       focus,
     );
     if (params.has("stats")) createStatsOverlay(renderer);
     Object.assign(globalThis, { __renderer: renderer, __focus: focus });
-    mounted("@tv-stack/renderer");
+    (mixed ? mixedMounted : mounted)("@tv-stack/renderer");
   });

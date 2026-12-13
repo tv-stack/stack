@@ -132,7 +132,9 @@ position and texture coordinates), and `fakeImages(files)`, which installs `XMLH
 headers of the sizes given; `null` or a missing URL is a 404) and `createImageBitmap` (records its
 crop and size). `settle()` flushes frames while the decodes resolve. Use it for what the CPU writes
 for the GPU (image fit and UVs, image events, `onLayout`); how it looks is still checked in a
-browser by the benchmark example (see the `stack-renderer` skill).
+browser by the benchmark example (see the `stack-renderer` skill). The bench's mixed scene
+(`?scene=mixed`) also checks that both apps move focus as its script says (`mismatches` 0 in
+`results/mixed.json`).
 
 ## The example check
 

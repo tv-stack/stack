@@ -199,6 +199,25 @@ the PR). Options: `--throttle`, `--runs`, `--port`, `--apps tvstack,tvstack-all,
 (`tvstack-all` turns the virtual rails off). Build with `BENCH_PROFILE=1` for unminified function
 names in the profile.
 
+`?scene=mixed&rows=<n>` (both pages; default 30 rows) draws the mixed scene instead of the home
+screen: a side menu and rows of six kinds (banners, posters, wide cards, featured posters, vertical
+lists, grids), focus drawn as a ring outside the item plus a background change, no scale.
+`src/mixed/scene.ts` has its data and key script; the script simulates `@tv-stack/focus`'s moves
+(memory, else nearest; a column entered along it, its near end), and the solidtv app sets `selected`
+before entering a row so it lands alike. `src/mixed/run.ts` checks every key's landing
+(`mismatches` must be 0) and adds key-to-frame latency and numbers by part of the script and by
+the kind of row a scroll key lands in. `bench -- --scene mixed --rows 30` writes
+`results/mixed.{json,md}`; `tizen -- <TV_IP> --scene mixed` writes `results/tv-<app>-mixed.json`.
+Its rows are made only around the screen (`rowWindow`, the same window on both pages;
+`?vvirtual=0` makes every row): a row made again is entered as a new group, and the script knows
+it. A rail entered with Up or Down jumps instead of animating, so a fast next key does not pick its
+entry from a moving rail. `?images=real` / `real-local` (both scenes, `src/images.ts`) draw TMDB
+JPEGs from the CDN or from `public/tmdb/` (`pnpm --filter example-renderer-bench tmdb download`);
+the path list `src/tmdb-images.json` comes from `tmdb collect` with `TMDB_API_KEY` in the
+environment of that run only: never write the key anywhere. Docs and results:
+`examples/renderer-bench/README.md`. Keep the home scene the default: earlier numbers compare with
+it.
+
 Pages take `?run` (run the script on load and show the result on screen), `?fps` (a DOM fps box,
 both apps), `?stats` (the renderer's own overlay), `?damage`, `?sized` (posters at their drawn
 size through `./image-url`) and `?virtual=0` (ours), `?focus`
