@@ -19,7 +19,7 @@ export { layoutChildren, runLayout } from "./layout";
 export { ShelfPacker, TextureCache } from "./atlas";
 export type { AtlasRect, Entry, Page, TextureBackend, TextureCacheOptions } from "./atlas";
 export { layoutText, cssFont } from "./text";
-export type { MeasureFn, TextLayout, TextLine, TextStyle } from "./text";
+export type { CapHeightFn, MeasureFn, TextLayout, TextLine, TextStyle } from "./text";
 export type { Decoded, ImageDecoder } from "./images";
 export { toRgba } from "./color";
 export type { Color } from "./color";
