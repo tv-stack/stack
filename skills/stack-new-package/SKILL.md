@@ -77,4 +77,5 @@ pnpm test
 pnpm size
 pnpm legacy
 pnpm format:check
+pnpm lint
 ```

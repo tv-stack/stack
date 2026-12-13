@@ -203,7 +203,7 @@ const server = createServer((req, res) => {
     let r;
     try {
       r = JSON.parse(body);
-    } catch (e) {
+    } catch {
       return console.log("A result that is not JSON:", body.slice(0, 200));
     }
     if (!got[r.app]) return;

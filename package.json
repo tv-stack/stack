@@ -10,6 +10,8 @@
     "size": "node scripts/size-check.mjs",
     "legacy": "node scripts/legacy-check.mjs",
     "dev": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./examples/*\" --parallel dev",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "example:check": "node scripts/example-check.mjs"
@@ -24,6 +26,7 @@
     "@tv-stack/renderer": "workspace:*",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",
+    "oxlint": "1.97.0",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.2",
     "rolldown": "^1.5.0",
