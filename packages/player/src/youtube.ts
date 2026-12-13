@@ -131,7 +131,7 @@ export const youtube: PlayerProvider = {
     loadYouTubeApi().then(
       (YT) => {
         if (destroyed) return;
-        new YT.Player(holder, {
+        player = new YT.Player(holder, {
           videoId: id,
           width: "100%",
           height: "100%",

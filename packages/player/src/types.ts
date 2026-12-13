@@ -71,6 +71,12 @@ export interface PlayerOptions {
    * embed that focuses itself), so the app keeps getting the remote's keys. Default true.
    */
   returnFocus?: boolean;
+  /**
+   * Milliseconds to wait for the provider's player to be ready before an `error` event with code
+   * `timeout`. The player keeps waiting after it: a late `ready` still works. 0 turns it off.
+   * Default 15000.
+   */
+  readyTimeout?: number;
   /** Extra parameters for the provider's embed URL (YouTube `playerVars`, TikTok query parameters). They win over the ones the options set. */
   params?: Record<string, string | number>;
 }

@@ -3,7 +3,7 @@
 // imports them, so an app bundles only the providers it passes to `createPlayer`.
 export { PlayerError, isPlayerError } from "./errors";
 export type { PlayerErrorCode } from "./errors";
-export { createPlayer, resolveSource } from "./player";
+export { createPlayer, DEFAULT_READY_TIMEOUT, resolveSource } from "./player";
 export type {
   Player,
   PlayerCapabilities,

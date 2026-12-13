@@ -74,8 +74,8 @@ for (const file of apps) {
         (name === "plain-api" && /\/(micro|hot-update)\/dist\//.test(m)) ||
         (name === "plain-renderer" && /\/focus\/dist\//.test(m)) ||
         (name === "plain-focus" && /\/renderer\/dist\//.test(m)) ||
-        (name === "plain-player-youtube" && /\/player\/dist\/tiktok\.js$/.test(m)) ||
-        (name === "plain-player-tiktok" && /\/player\/dist\/youtube\.js$/.test(m)) ||
+        (name === "plain-player-youtube" && m.endsWith("/player/dist/tiktok.js")) ||
+        (name === "plain-player-tiktok" && m.endsWith("/player/dist/youtube.js")) ||
         (name.startsWith("plain-player") !== /\/player\/dist\//.test(m) && /\/packages\/[\w-]+\/dist\//.test(m)),
     );
     if (leaked.length) errors.push(`${name} contains modules it does not import:\n    ${leaked.join("\n    ")}`);

@@ -92,6 +92,7 @@ test("keeps commands until ready, then runs them in order", () => {
     loop: false,
     start: 0,
     returnFocus: true,
+    readyTimeout: 15000,
     params: {},
   });
   player.mute();
@@ -191,4 +192,34 @@ test("destroy tears down the provider, drops queued commands and stops events", 
   expect(fake.calls).toEqual(["destroy"]);
   expect(ready).not.toHaveBeenCalled();
   expect(container.childNodes.length).toBe(0);
+});
+
+test("emits a timeout error when the player is not ready in time, and readyTimeout 0 turns it off", () => {
+  vi.useFakeTimers();
+  const late = fakeProvider();
+  const player = createPlayer(document.createElement("div"), { source: "fake:a", providers: [late.provider] });
+  const errors: PlayerError[] = [];
+  player.on("error", (e) => errors.push(e));
+  vi.advanceTimersByTime(14999);
+  expect(errors).toEqual([]);
+  vi.advanceTimersByTime(1);
+  expect(errors.map((e) => [e.code, e.provider, e.message])).toEqual([
+    ["timeout", "fake", 'Fake video "a" was not ready after 15000 ms. Check the connection.'],
+  ]);
+  // A late ready still works.
+  const ready = vi.fn();
+  player.on("ready", ready);
+  late.ctx().ready(late.frame);
+  expect(ready).toHaveBeenCalledOnce();
+
+  for (const options of [{ readyTimeout: 0 }, { readyTimeout: 500 }]) {
+    const fake = fakeProvider();
+    const p = createPlayer(document.createElement("div"), { source: "fake:a", providers: [fake.provider], ...options });
+    const onError = vi.fn();
+    p.on("error", onError);
+    if (options.readyTimeout) fake.ctx().ready(fake.frame);
+    vi.advanceTimersByTime(60000);
+    expect(onError).not.toHaveBeenCalled();
+  }
+  expect(vi.getTimerCount()).toBe(0);
 });

@@ -7,11 +7,14 @@
  * - `not-found`: the video does not exist, was removed or is private.
  * - `not-embeddable`: the owner does not allow the video in embeds, or the provider refuses this
  *   page (YouTube needs an HTTP(S) page that sends a referrer).
+ * - `timeout`: the provider's player was not ready within `readyTimeout` (a page that never loads,
+ *   which the embed itself does not report).
  * - `autoplay`: the browser blocked autoplay; start muted or call `play` after a key press.
  * - `playback`: the video failed while playing.
  * - `unknown`: any other error the provider reported; `detail` holds its code.
  */
-export type PlayerErrorCode = "source" | "load" | "not-found" | "not-embeddable" | "autoplay" | "playback" | "unknown";
+export type PlayerErrorCode =
+  "source" | "load" | "not-found" | "not-embeddable" | "timeout" | "autoplay" | "playback" | "unknown";
 
 /** An error of @js-stack/player. `error` events carry one; `createPlayer` throws one for a bad source. */
 export class PlayerError extends Error {

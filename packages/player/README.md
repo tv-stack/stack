@@ -20,8 +20,8 @@ TikTok: create a player in an element from a URL or `{ provider, id }`, then `pl
 
 | Import                     | Size (min+gzip, with the core) |
 | -------------------------- | ------------------------------ |
-| `@js-stack/player/youtube` | about 2.4 KB                   |
-| `@js-stack/player/tiktok`  | about 2.3 KB                   |
+| `@js-stack/player/youtube` | about 2.5 KB                   |
+| `@js-stack/player/tiktok`  | about 2.4 KB                   |
 
 `pnpm size` in this repository measures these numbers (`plain-player-youtube`,
 `plain-player-tiktok`).
@@ -108,17 +108,18 @@ quick presses of right go 30 seconds forward.
 `createPlayer(container, options)` throws a `PlayerError` with code `source` when no provider in
 `providers` fits the source; every other failure comes as an `error` event.
 
-| Option        | Default  | What it does                                                                                                                                                                         |
-| ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `source`      | required | `{ provider, id }`, or a URL that one of `providers` reads.                                                                                                                          |
-| `providers`   | required | The providers this player may use: `[youtube]`, `[tiktok]` or both.                                                                                                                  |
-| `autoplay`    | `false`  | Play once ready. Browsers may block autoplay with sound; `muted: true` lets it through.                                                                                              |
-| `muted`       | `false`  | Start muted.                                                                                                                                                                         |
-| `controls`    | `true`   | Show the provider's own controls. A TV app usually turns them off and maps keys.                                                                                                     |
-| `loop`        | `false`  | Play again at the end.                                                                                                                                                               |
-| `start`       | `0`      | Start position in seconds (YouTube: whole seconds; TikTok: a seek once ready).                                                                                                       |
-| `returnFocus` | `true`   | When the embed's iframe takes focus, give it back to the element that had it.                                                                                                        |
-| `params`      | `{}`     | Extra embed parameters: YouTube `playerVars` (`cc_load_policy`, `hl`, ...) or TikTok query parameters (`music_info`, `description`, `progress_bar`, ...). They win over the options. |
+| Option         | Default  | What it does                                                                                                                                                                         |
+| -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `source`       | required | `{ provider, id }`, or a URL that one of `providers` reads.                                                                                                                          |
+| `providers`    | required | The providers this player may use: `[youtube]`, `[tiktok]` or both.                                                                                                                  |
+| `autoplay`     | `false`  | Play once ready. Browsers may block autoplay with sound; `muted: true` lets it through.                                                                                              |
+| `muted`        | `false`  | Start muted.                                                                                                                                                                         |
+| `controls`     | `true`   | Show the provider's own controls. A TV app usually turns them off and maps keys.                                                                                                     |
+| `loop`         | `false`  | Play again at the end.                                                                                                                                                               |
+| `start`        | `0`      | Start position in seconds (YouTube: whole seconds; TikTok: a seek once ready).                                                                                                       |
+| `readyTimeout` | `15000`  | Milliseconds to wait for `ready`; then an `error` with code `timeout` (a late `ready` still works). `0` turns it off.                                                                |
+| `returnFocus`  | `true`   | When the embed's iframe takes focus, give it back to the element that had it.                                                                                                        |
+| `params`       | `{}`     | Extra embed parameters: YouTube `playerVars` (`cc_load_policy`, `hl`, ...) or TikTok query parameters (`music_info`, `description`, `progress_bar`, ...). They win over the options. |
 
 ## The player
 
@@ -166,15 +167,16 @@ another site with an official embed API can be added the same way, as its own su
 
 ## Errors
 
-| `code`           | When                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `source`         | Thrown by `createPlayer`: no provider in `providers` reads the URL, or the source's provider was not passed. |
-| `load`           | The YouTube API script did not load, or TikTok could not serve the video (2001).                             |
-| `not-found`      | Wrong id, removed or private (YouTube 2, 100; TikTok 1001).                                                  |
-| `not-embeddable` | The owner forbids embedding (YouTube 101, 150), or YouTube refused the page (152, 153; see below).           |
-| `autoplay`       | The browser blocked autoplay (TikTok 3002). Start muted, or `play` after a key press.                        |
-| `playback`       | The video failed while playing (YouTube 5, TikTok 3001).                                                     |
-| `unknown`        | Any other provider code; `detail` holds it.                                                                  |
+| `code`           | When                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `source`         | Thrown by `createPlayer`: no provider in `providers` reads the URL, or the source's provider was not passed.                    |
+| `load`           | The YouTube API script did not load, or TikTok could not serve the video (2001).                                                |
+| `not-found`      | Wrong id, removed or private (YouTube 2, 100; TikTok 1001).                                                                     |
+| `not-embeddable` | The owner forbids embedding (YouTube 101, 150), or YouTube refused the page (152, 153; see below).                              |
+| `timeout`        | Not ready within `readyTimeout` (15 s by default): the embed's page did not load, and the embeds do not report that themselves. |
+| `autoplay`       | The browser blocked autoplay (TikTok 3002). Start muted, or `play` after a key press.                                           |
+| `playback`       | The video failed while playing (YouTube 5, TikTok 3001).                                                                        |
+| `unknown`        | Any other provider code; `detail` holds it.                                                                                     |
 
 Every `PlayerError` has `code`, `provider` and `detail` (the provider's own code), and a message
 that names the video: `YouTube video "dQw4w9WgXcQ" is not allowed in embeds by its owner.`
@@ -203,19 +205,17 @@ Keep the focus on your own element (a close button, the page) and map keys as ab
 
 ## Old TV engines and limits
 
-- **Not tested on TV hardware yet.** The package's code runs on Chromium 68 (webOS 5+, Tizen 5.5+).
-  It does **not** run as built on Chromium 38-era engines (Tizen 2.4/3.0, webOS 3.x): it uses
-  arrow functions, `let` and classes; an app for them must transpile it to ES5 and add `Promise`.
+- **Supported TV engines start at Chromium 68** (webOS 5+, Tizen 5.5+), like the rest of this
+  repository. There is no ES5 build: Chromium 38-era engines (Tizen 2.4/3.0, webOS 3.x) are not
+  supported. Not tested on TV hardware yet.
 - **The embed players are not ours.** What runs inside the iframe is YouTube's or TikTok's code,
   and either can drop support for an old engine at any time. YouTube's player needs a modern
-  engine with MSE; TikTok's embed is a modern web app and is unlikely to work on Chromium 38-era
-  engines at all. Test on the oldest TV you support.
+  engine with MSE; TikTok's embed is a modern web app. Test on the oldest TV you support.
 - **YouTube needs a web origin.** YouTube's embed refuses a page that sends no HTTP referrer
   (error 152/153, code `not-embeddable`). A TV app packaged as local files (`file://`) may get
   this; an app served over HTTPS does not. Check it on the device.
-- **TikTok**: no volume control (only mute), no ready timeout from the embed (a page that never
-  loads gives no `error`; set your own timer on `ready`), and TikTok may limit embeds per domain
-  under heavy traffic.
+- **TikTok**: no volume control (only mute), and TikTok may limit embeds per domain under heavy
+  traffic. Its embed reports no error for a page that never loads: `readyTimeout` covers that.
 - **Autoplay with sound** depends on the browser's policy; TV engines usually allow it, desktop
   browsers block it unless `muted`.
 - One player per element. To change video, `destroy` and create another.

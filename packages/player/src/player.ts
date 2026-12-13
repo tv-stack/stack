@@ -10,6 +10,9 @@ import type {
   VideoSource,
 } from "./types";
 
+/** How long `createPlayer` waits for the provider's player to be ready, by default: 15 s. */
+export const DEFAULT_READY_TIMEOUT = 15000;
+
 /**
  * The provider and video id of a source: `{ provider, id }` as it is, or a URL read by the first
  * provider that knows it. Throws a `PlayerError` with code `source` when none of `providers` fits.
@@ -50,6 +53,7 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
     loop: !!options.loop,
     start: options.start || 0,
     returnFocus: options.returnFocus !== false,
+    readyTimeout: options.readyTimeout === undefined ? DEFAULT_READY_TIMEOUT : options.readyTimeout,
     params: options.params || {},
   };
   const listeners: { [K in keyof PlayerEvents]?: Array<(value: PlayerEvents[K]) => void> } = {};
@@ -61,6 +65,22 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
   let iframe: HTMLIFrameElement | undefined;
   let destroyed = false;
   let focusTimer: ReturnType<typeof setTimeout> | undefined;
+  // The embeds report no error for a page that never loads (TikTok): time out ourselves.
+  const readyTimer =
+    opts.readyTimeout > 0
+      ? setTimeout(
+          () =>
+            emit(
+              "error",
+              new PlayerError(
+                "timeout",
+                `${provider.label} video "${id}" was not ready after ${opts.readyTimeout} ms. Check the connection.`,
+                provider.name,
+              ),
+            ),
+          opts.readyTimeout,
+        )
+      : undefined;
   // The element that had focus before the iframe took it.
   let lastFocus: Element | null = document.activeElement;
 
@@ -100,6 +120,7 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
     ready(frame) {
       if (destroyed || iframe) return;
       iframe = frame;
+      clearTimeout(readyTimer);
       // Out of the page's tab order: D-pad navigation never lands in the embed.
       frame.tabIndex = -1;
       if (state === "loading") state = "unstarted";
@@ -183,6 +204,7 @@ export function createPlayer(container: HTMLElement, options: PlayerOptions): Pl
       destroyed = true;
       queue.length = 0;
       clearTimeout(focusTimer);
+      clearTimeout(readyTimer);
       document.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("blur", onWindowBlur);
       instance.destroy();
