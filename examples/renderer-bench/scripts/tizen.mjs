@@ -139,6 +139,7 @@ run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 // was closed: try again once, 5 s later.
 const close = () => spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
 collect(
+  "tv",
   report,
   () => {
     try {
