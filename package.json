@@ -1,6 +1,7 @@
 {
   "name": "tv-stack",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@10.10.0",
   "scripts": {
@@ -9,6 +10,7 @@
     "test": "vitest run",
     "size": "node scripts/size-check.mjs",
     "legacy": "node scripts/legacy-check.mjs",
+    "license:check": "node scripts/license-check.mjs",
     "dev": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./examples/*\" --parallel dev",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",

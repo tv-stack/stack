@@ -23,6 +23,9 @@ Present the review in this order:
 
 - [ ] New entry points are in `exports`; the root entry imports no subpath.
 - [ ] Runtime imports are `dependencies` or peers (no `dist/node_modules/` after `pnpm build`).
+- [ ] Every `package.json` is `"license": "AGPL-3.0-only"` and a new package has a copy of the
+      root `LICENSE` and a License section in its README (`pnpm license:check` passes); no code
+      copied in under a license that forbids commercial licensing.
 - [ ] `@module-federation/runtime` stays pinned; a version change updates the README's "Versions".
 
 ### Old engines (see `stack-opt-in-and-legacy`)

@@ -21,6 +21,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      # Every package.json is AGPL-3.0-only and every package ships the root LICENSE.
+      - run: pnpm license:check
       # oxlint: errors fail the job, warnings do not.
       - run: pnpm lint
       # Every package and the examples (host and mini app).

@@ -221,3 +221,9 @@ Keep the focus on your own element (a close button, the page) and map keys as ab
 - One player per element. To change video, `destroy` and create another.
 - No framework binding yet: a Solid component can be a later subpath (`./solid`, with `solid-js`
   as an optional peer); the core will not change for it.
+
+## License
+
+Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
+meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

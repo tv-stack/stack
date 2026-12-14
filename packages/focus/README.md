@@ -178,3 +178,9 @@ has no timers; `./repeat` uses `setTimeout` for long presses only, and `./memory
   the repeat rate moves at the frame rate.
 - `./memory` finds items by `order`: give the items of a page a stable `order` (their index) when
   the page can be made with items in another order.
+
+## License
+
+Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
+meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

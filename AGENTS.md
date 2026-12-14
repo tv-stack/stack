@@ -74,6 +74,11 @@ Other folders:
 - `scripts/size-check.mjs`, `scripts/size/*.ts`, `scripts/size-baseline.json`: the bundle-size check.
 - `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
 - `scripts/example-check.mjs`: runs the built example in headless Chrome.
+- `scripts/license-check.mjs`: the license check (every `package.json` is `AGPL-3.0-only`, every
+  package has a copy of the root `LICENSE`).
+- `LICENSE` (the GNU AGPL-3.0 text), `COMMERCIAL-LICENSE.md` (the dual license in plain English),
+  `CONTRIBUTING.md` (contributions under the AGPL-3.0 with a grant for commercial licensing,
+  `Signed-off-by` on every commit).
 - `skills/`: skills for coding agents (see Skills below).
 - The docs website is in another repository, `tv-stack/tv-stack.github.io` (see Docs below);
   this repository has no website folder and no Pages workflow.
@@ -84,7 +89,7 @@ Other folders:
   includes `src` and `test`) and `tsconfig.build.json` (emits `dist` types from `src`).
 - `vitest.config.js`: tests run from source: `@tv-stack/<pkg>` and `@js-stack/<pkg>` map to
   `packages/<pkg>/src/index.ts`, `@tv-stack/<pkg>/<sub>` and `@js-stack/<pkg>/<sub>` to `packages/<pkg>/src/<sub>.ts`.
-- `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, lint, build,
+- `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, license check, lint, build,
   typecheck, test, size, legacy and example checks.
 
 ## Commands
@@ -119,6 +124,9 @@ pnpm legacy
 
 # The built example in headless Chrome (run `pnpm build` first; CHROME_PATH if Chrome is not in a usual place)
 pnpm example:check
+
+# License check: every package.json is AGPL-3.0-only, every package ships the root LICENSE
+pnpm license:check
 
 # oxlint (config: .oxlintrc.json; errors fail CI, warnings do not)
 pnpm lint
@@ -168,8 +176,21 @@ pnpm dev
 pnpm --filter "./examples/*" --parallel preview
 ```
 
-Before a PR, run `pnpm format:check`, `pnpm lint`, `pnpm build`, `pnpm typecheck`,
+Before a PR, run `pnpm format:check`, `pnpm license:check`, `pnpm lint`, `pnpm build`, `pnpm typecheck`,
 `pnpm test`, `pnpm size`, `pnpm legacy` and `pnpm example:check`. CI runs the same.
+
+## License
+
+- The repository is dual licensed: AGPL-3.0-only for everyone (`LICENSE`, the unmodified GNU text)
+  and a commercial license from the copyright holder, tv-stack (`COMMERCIAL-LICENSE.md`; asked for
+  through a "Commercial license" issue or discussion, never an email address).
+- Every `package.json` (root, packages, examples) has `"license": "AGPL-3.0-only"`. Every package
+  has a copy of the root `LICENSE` in its folder (npm packs that one, not the repo's) and ends its
+  README with a License section linking `LICENSE` and `COMMERCIAL-LICENSE.md`.
+  `pnpm license:check` (run in CI) fails otherwise. After a change to the root `LICENSE`, copy it
+  into every package.
+- Do not add code under a license that would forbid commercial licensing (copied code, vendored
+  files); dependencies keep their own licenses. Contributions follow `CONTRIBUTING.md`.
 
 ## Code conventions
 
@@ -179,6 +200,7 @@ does not cover it.
 ### Packages and exports
 
 - A package is `packages/<name>`, named `@tv-stack/<name>` (or `@js-stack/<name>`, see above), ESM only, `"sideEffects": false`,
+  `"license": "AGPL-3.0-only"` with a copy of the root `LICENSE` (see License above),
   built by `rolldown -c rolldown.config.js` (which calls `packageConfig`) and
   `tsc -p tsconfig.build.json --emitDeclarationOnly`.
 - Every entry point is an export in `package.json`: `"./<sub>": { "types": "./dist/<sub>.d.ts",

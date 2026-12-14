@@ -1,6 +1,7 @@
 {
   "name": "example-host",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "The example host (shell): loads the hello mini app with createMicroHost, renders it with MiniApp, and updates it with @tv-stack/hot-update (a built-in copy, signed releases from a local CDN).",
   "type": "module",
   "scripts": {
