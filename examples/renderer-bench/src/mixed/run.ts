@@ -22,6 +22,7 @@ import {
   settled,
   sleep,
   type Result,
+  glHealth,
 } from "../bench";
 import { IMAGES } from "../images";
 import { uploads } from "./gl-time";
@@ -310,6 +311,7 @@ export async function runMixed(name: string, pass = 1): Promise<MixedResult> {
     settledMs: round(c.lastUpload),
     heapBytes: mem ? mem.usedJSHeapSize : 0,
     gl: c.gl,
+    ...glHealth(),
     latencyP50: round(pct(lat, 0.5)),
     latencyP95: round(pct(lat, 0.95)),
     latencyMax: round(lat[lat.length - 1] || 0),

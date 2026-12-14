@@ -151,6 +151,25 @@ describe("TextureCache", () => {
     expect(cache.evictions).toBe(3);
   });
 
+  test("a full page: the least recently drawn entry of the new one's size makes room, older ones of other sizes stay", () => {
+    const { cache } = setup(100 * 100);
+    // A shelf of four 25x50 posters, then a shelf of five 20x40 cards: the page is full.
+    for (const k of ["p1", "p2", "p3", "p4"]) cache.add(k, 25, 50, 5);
+    for (const k of ["w1", "w2", "w3", "w4", "w5"]) cache.add(k, 20, 40, 1);
+    cache.get("p3")!.used = 3;
+    // The cards are older, but their holes would not take a poster: the oldest poster goes, alone.
+    const e = cache.add("p5", 25, 50, 100);
+    expect(cache.get("p3")).toBeUndefined();
+    expect(e.rect).toEqual({ x: 50, y: 0, w: 25, h: 50 });
+    expect(cache.evictions).toBe(1);
+    for (const k of ["p1", "p2", "p4", "w1", "w2", "w3", "w4", "w5"]) expect(cache.get(k)).toBeDefined();
+    // None of a size can go: the least recently drawn of any size, as many as it takes.
+    for (const k of ["p1", "p2", "p4", "p5"]) cache.get(k)!.inList = true;
+    cache.add("p6", 25, 50, 100);
+    expect(cache.evictions).toBe(6);
+    expect(cache.pages).toHaveLength(1);
+  });
+
   test("reset evicts everything and deletes the pages (context loss)", () => {
     const { cache, made } = setup(Infinity);
     const evicted: string[] = [];

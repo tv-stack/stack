@@ -21,7 +21,9 @@ steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
 - **Bounded textures.** Images go to shelf-packed atlas pages (big ones to their own page), text
   lines to alpha atlas pages a quarter page tall (a screen's lines fill a few hundred rows); both
   under a byte budget with LRU eviction that never evicts what
-  was drawn in the last 2 frames. Uploads are spread over frames under a time budget. Images are
+  was drawn in the last 2 frames. The budget counts whole textures (an atlas page is 16 MB however
+  full), so when a page is full a new image takes the place of the least recently drawn one of its
+  size: one image goes for one, and the images of rows that just left stay for when they come back. Uploads are spread over frames under a time budget. Images are
   loaded, decoded and resized to the size they are drawn in a Web Worker: the main thread only
   uploads them.
 - **Images ahead of time.** `renderer.preload` (and the virtual lists' `preload`) loads the
@@ -77,7 +79,7 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 | `width`, `height`   | 1920, 1080      | The stage: the coordinate space of the nodes.                                                                                                                                                                                                                                                                                                                     |
 | `ratio`             | 1               | Canvas pixels per stage pixel (0.6667 draws a 1920 stage on a 1280x720 canvas).                                                                                                                                                                                                                                                                                   |
 | `clearColor`        | opaque black    | Background.                                                                                                                                                                                                                                                                                                                                                       |
-| `imageBudget`       | 96 MB           | Bytes of image textures to keep before evicting the least recently drawn.                                                                                                                                                                                                                                                                                         |
+| `imageBudget`       | 128 MB          | Bytes of image textures to keep (whole textures: a 2048 atlas page is 16 MB) before evicting the least recently drawn, of the new image's size first.                                                                                                                                                                                                             |
 | `textBudget`        | 16 MB           | Bytes of text textures (one byte per texel).                                                                                                                                                                                                                                                                                                                      |
 | `atlasSize`         | 2048            | Size of an atlas page (lowered to the GPU's limit).                                                                                                                                                                                                                                                                                                               |
 | `uploadBudget`      | 4               | Milliseconds per frame for texture uploads and text rasterising; at least one upload per frame.                                                                                                                                                                                                                                                                   |
@@ -620,7 +622,7 @@ ours was 0.1-0.16 ms behind on it, and ahead on every other number.
   the lowest priority, in quiet moments). Preloading first started before the first frame, which
   took it from 427 to about 550 ms; it now waits for the first frame. Its cost is texture memory:
   56.8 MB at the end of the run against 40.8 (the whole of the bench's 120 posters, in 4 atlas
-  pages), still under @solidtv/renderer's 58.3 MB and the 96 MB `imageBudget`. A smaller
+  pages), still under @solidtv/renderer's 58.3 MB and the `imageBudget` (96 MB then). A smaller
   `preload` keeps less; the bench takes `?preload=<n>` (`0`: none).
 - **Earlier fixes found on the TV:** Chromium 69 takes `createImageBitmap`'s resize options and
   ignores them, so the worker checks the bitmap's size and scales it on an `OffscreenCanvas`

@@ -63,6 +63,10 @@ export interface Result {
   /** usedJSHeapSize at the end, when the browser exposes it. */
   heapBytes: number;
   gl: string;
+  /** webglcontextlost events since the page loaded (a GPU out of memory shows here). */
+  contextLost: number;
+  /** gl.getError() read once at the end of the run: 0, or the first error code since it was last read. */
+  glError: number;
 }
 
 /** A key whose focus change is not drawn yet: when it was due, handled, and done (microtasks included). */
@@ -129,6 +133,15 @@ const c: Counters = {
 };
 
 type Proto = Record<string, (...args: unknown[]) => unknown>;
+
+// The event does not bubble, but a capture listener on window sees it on any canvas.
+let contextLost = 0;
+window.addEventListener("webglcontextlost", () => contextLost++, true);
+
+/** Context losses so far and the GL error flag (read once: it clears), for a run's result. */
+export function glHealth(): { contextLost: number; glError: number } {
+  return { contextLost, glError: context ? context.getError() : 0 };
+}
 
 function wrap(proto: Proto, name: string, before: (gl: WebGLRenderingContext, args: unknown[]) => void): void {
   const original = proto[name];
@@ -318,6 +331,7 @@ export async function run(name: string, script: Step[] = SCRIPT): Promise<Result
     firstFrameMs: round(c.firstDraw),
     settledMs: round(c.lastUpload),
     heapBytes: mem ? mem.usedJSHeapSize : 0,
+    ...glHealth(),
     gl: c.gl,
   };
 }

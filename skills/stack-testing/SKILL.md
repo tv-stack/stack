@@ -120,8 +120,8 @@ bare `Node` root (`render(code, { root }, engine)`: no WebGL) and `flush()` afte
 The renderer's tests run without WebGL: they test what the CPU does, on `Node`s with no renderer
 attached (`node.test.ts`: dirty flags, tree, colors, `layoutText` with a fake `measure`),
 `layout.test.ts` (`layoutChildren`/`runLayout`, and how many containers were laid out again),
-`atlas.test.ts` (`ShelfPacker`, `TextureCache` with a fake backend: budget, LRU, the rule that a
-texture drawn in the last 2 frames is never evicted), `animation.test.ts` (`createAnimator` and
+`atlas.test.ts` (`ShelfPacker`, `TextureCache` with a fake backend: budget, LRU, a new image taking the
+place of the least recently drawn one of its size, the rule that a texture drawn in the last 2 frames is never evicted), `animation.test.ts` (`createAnimator` and
 `createVirtualList` on a fake renderer whose `addTicker` you step by hand) and `virtual.test.ts`
 (grids, `reuse`, measured and function sizes, and focus moved through a 1000-item grid by a real
 `@tv-stack/focus` engine registered from `mounted`/`destroy`).
