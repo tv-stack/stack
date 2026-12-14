@@ -65,6 +65,12 @@ export interface Animator {
   readonly running: number;
 }
 
+/**
+ * What a virtual list and `Row`, `Column` and `Grid` call to animate their scrolling: an
+ * {@link Animator}, or a glide (`@tv-stack/renderer/glide`) for a constant speed.
+ */
+export type ScrollAnimator = Pick<Animator, "tween" | "stop" | "target">;
+
 interface Track {
   node: Node;
   prop: AnimatedProp;
