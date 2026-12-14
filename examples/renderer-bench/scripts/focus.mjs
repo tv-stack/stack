@@ -22,6 +22,7 @@ const PAGES = [
   { id: "tvstack-focus", name: "@tv-stack/focus", path: "tvstack.html?run&focus" },
   { id: "tvstack-repeat-focus", name: "@tv-stack/focus + ./repeat", path: "tvstack.html?run&focus&repeat" },
   { id: "solidtv-focus", name: "@solidtv/solid", path: "solidtv.html?run&focus" },
+  { id: "lightning-focus", name: "@lightningjs/renderer", path: "lightning.html?run&focus" },
 ];
 
 const median = (xs) => {

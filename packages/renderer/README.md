@@ -426,6 +426,10 @@ were measured with.
 (no scale), with a key script through every kind. Its design and results are in
 [`examples/renderer-bench/README.md`](../../examples/renderer-bench/README.md).
 
+A third page, `lightning.html`, draws both scenes on `@lightningjs/renderer` 3.15.0 used directly
+(no framework), with the same key scripts; the three-way results of both scenes, on the TV and on
+the desktop, are under Three renderers in that README.
+
 ### Results
 
 Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version). Canvas 1920x1080, median of 5 runs.

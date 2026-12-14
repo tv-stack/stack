@@ -5,8 +5,9 @@
 //   pnpm --filter example-renderer-bench tizen -- <TV_IP>        # build, sign, install, launch
 //   pnpm --filter example-renderer-bench tizen -- --package-only # build and sign only
 //
-// Options: --manual (the launcher waits for a pick instead of starting "Run both" by itself),
-// --runs <n> (start the app n times; each launch runs both renderers, which one first in turn, and
+// Options: --apps <list> (the pages each launch runs, default tvstack,solidtv,lightning),
+// --manual (the launcher waits for a pick instead of starting the run by itself),
+// --runs <n> (start the app n times; each launch runs every page of --apps, a different one first in turn, and
 // results/tv-<app>.json gets the median of each number and every run; default 1), --warm (each
 // page runs the key script twice without a reload; the second pass goes to results/tv-<app>-warm.json),
 // --focus (the focus run instead: key-to-frame latency of taps and held keys, on ours, ours with
@@ -23,7 +24,7 @@
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
 // 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
-// app opens a launcher; "Run both" runs one renderer, then the other, and each POSTs its result
+// app opens a launcher; "Run all" runs one renderer after the other, and each POSTs its result
 // to http://<host>:<port>/results, which this script prints and writes to results/tv-<app>.json.
 // It keeps listening until every result is in (Ctrl-C to stop earlier).
 //
@@ -92,6 +93,10 @@ const allRows = mixed && opt("vvirtual", "1") === "0";
 // --images real or real-local (src/images.ts; `node scripts/tmdb.mjs download` first for
 // real-local, whose JPEGs go into the package): results/tv-<app>-mixed-<images>.json.
 const images = opt("images", "generated");
+const apps = opt("apps", "tvstack,solidtv,lightning")
+  .split(",")
+  .filter((a) => ["tvstack", "solidtv", "lightning"].includes(a));
+if (!apps.length) throw new Error("No valid apps in --apps (use tvstack, solidtv, lightning).");
 const suffix = mixed ? "-mixed" + (allRows ? "-allrows" : "") + (images === "generated" ? "" : "-" + images) : "";
 
 const run = (cmd, list, options = {}) => {
@@ -104,14 +109,14 @@ const run = (cmd, list, options = {}) => {
 const out = root + "dist-tizen/";
 rmSync(out, { recursive: true, force: true });
 run("node", ["scripts/mixed-images.mjs"], { cwd: root });
-for (const page of ["index", "tvstack", "solidtv"])
+for (const page of ["index", "tvstack", "solidtv", "lightning"])
   run("npx", ["vite", "build", "--logLevel", "warn"], { cwd: root, env: { ...process.env, BENCH_TIZEN: page } });
 
 // 2. The app: config.xml, an icon, where to send results.
-// The launcher starts "Run both" by itself once per launch, unless --manual.
+// The launcher starts the configured apps by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\nwindow.BENCH_SCENE = ${JSON.stringify(mixed ? `&scene=mixed&rows=${Number(opt("rows", "30"))}${allRows ? "&vvirtual=0" : ""}${images === "generated" ? "" : "&images=" + images}` : "")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_APPS = ${JSON.stringify(apps)};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\nwindow.BENCH_SCENE = ${JSON.stringify(mixed ? `&scene=mixed&rows=${Number(opt("rows", "30"))}${allRows ? "&vvirtual=0" : ""}${images === "generated" ? "" : "&images=" + images}` : "")};\n`,
 );
 writeFileSync(
   out + "icon.png",
@@ -191,10 +196,12 @@ run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 const runs = Math.max(1, Number(opt("runs", "1")));
 // The mixed scene's results are named tv-<app>-mixed[-allrows][-<images>][-warm].
 const got = {};
-if (flag("focus")) for (const a of ["tvstack-focus", "tvstack-repeat-focus", "solidtv-focus"]) got[a] = [];
-else
-  for (const app of ["tvstack", "solidtv"])
-    for (const pass of flag("warm") ? ["", "-warm"] : [""]) got[app + suffix + pass] = [];
+if (flag("focus")) {
+  for (const app of apps) {
+    got[app + "-focus"] = [];
+    if (app === "tvstack") got["tvstack-repeat-focus"] = [];
+  }
+} else for (const app of apps) for (const pass of flag("warm") ? ["", "-warm"] : [""]) got[app + suffix + pass] = [];
 // The median of each number, also inside objects and arrays (the focus run's sections and bursts,
 // the mixed scene's phases and kinds, which every run lists in the same order).
 const medianOf = (list) => {
@@ -294,7 +301,7 @@ server.listen(port, "0.0.0.0", () => {
   launch();
   console.log(
     flag("manual")
-      ? 'On the TV: pick "Run both" and press Enter; do not touch the remote until the launcher shows again.'
-      : "The TV runs both renderers by itself in a few seconds; do not touch the remote until the launcher shows again.",
+      ? 'On the TV: pick "Run all" and press Enter; do not touch the remote until the launcher shows again.'
+      : "The TV runs the renderers by itself in a few seconds; do not touch the remote until the launcher shows again.",
   );
 });

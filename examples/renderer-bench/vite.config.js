@@ -31,11 +31,13 @@ const polyfills = {
 // Each renderer and its framework in a chunk of its own, so a CPU profile (scripts/bench.mjs)
 // tells where the time goes. The sizes of each app add up its chunks.
 const groups = [
-  { name: "solid", test: /[\\/](solid-js|@solidjs)[\\/]/, priority: 5 },
-  { name: "tvstack-renderer", test: /packages[\\/]renderer[\\/]dist[\\/]/, priority: 4 },
-  { name: "tvstack-focus", test: /packages[\\/]focus[\\/]dist[\\/]/, priority: 3 },
-  { name: "solidtv-renderer", test: /@solidtv[\\/]renderer/, priority: 2 },
-  { name: "solidtv-solid", test: /@solidtv[\\/]solid/, priority: 1 },
+  { name: "helpers", test: /defineProperty|toPropertyKey|toPrimitive|@babel[\\/]runtime|@oxc-project/, priority: 7 },
+  { name: "solid", test: /[\\/]node_modules[\\/](solid-js|@solidjs)[\\/]/, priority: 6 },
+  { name: "tvstack-renderer", test: /packages[\\/]renderer[\\/]dist[\\/]/, priority: 5 },
+  { name: "tvstack-focus", test: /packages[\\/]focus[\\/]dist[\\/]/, priority: 4 },
+  { name: "solidtv-renderer", test: /@solidtv[\\/]renderer/, priority: 3 },
+  { name: "solidtv-solid", test: /@solidtv[\\/]solid/, priority: 2 },
+  { name: "lightning-renderer", test: /@lightningjs[\\/]renderer/, priority: 1 },
 ];
 
 // BENCH_TIZEN=<page>: the build of one page for the packaged Tizen app (scripts/tizen.mjs). Its
@@ -69,7 +71,13 @@ export default defineConfig({
     rolldownOptions: {
       input: tizen
         ? { [tizen]: page(tizen) }
-        : { index: page("index"), tvstack: page("tvstack"), solidtv: page("solidtv"), grid: page("grid") },
+        : {
+            index: page("index"),
+            tvstack: page("tvstack"),
+            solidtv: page("solidtv"),
+            lightning: page("lightning"),
+            grid: page("grid"),
+          },
       output: tizen ? { format: "iife", codeSplitting: false } : { codeSplitting: { groups } },
     },
   },

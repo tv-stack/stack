@@ -1,8 +1,10 @@
 # Renderer bench
 
 The benchmark of `@tv-stack/renderer` against `@solidtv/renderer` 2.1.0 with `@solidtv/solid`
-2.0.0-1: the same screen built twice (`tvstack.html`, `src/tvstack/`; `solidtv.html`,
-`src/solidtv/`) and the same scripted remote keys run on both. How to run it on a desktop and on a
+2.0.0-1 and against `@lightningjs/renderer` 3.15.0: the same screen built three times
+(`tvstack.html`, `src/tvstack/`; `solidtv.html`, `src/solidtv/`; `lightning.html`,
+`src/lightning/`) and the same scripted remote keys run on each. The three-way results are under
+[Three renderers](#three-renderers). How to run it on a desktop and on a
 TV, and the home scene's results: the Benchmark section of
 [`packages/renderer/README.md`](../../packages/renderer/README.md#benchmark).
 
@@ -90,24 +92,60 @@ out of memory would show) and `glError` (`gl.getError()` read once at the end of
 nothing failed). `uploadBytes` counts every `texImage2D` too, so a new atlas page counts its whole
 size (16 MB) there even though no pixels are sent with it.
 
+## The Lightning page
+
+`src/lightning/` draws both scenes on `@lightningjs/renderer` 3.15.0 used directly, with no
+framework: `RendererMain` with `WebGlRenderer`, `SdfTextRenderer` with the same MSDF Roboto atlas
+the solidtv page loads (`public/fonts/`), the renderer's own `Rounded`, `RoundedWithBorder` and
+`RoundedWithBorderAndShadow` shaders for corners, the home card's border and the ring of the mixed
+scene, and nodes made with `createNode` and `createTextNode`. The page handles the keys and moves
+focus itself, by the same rules the script simulates (`src/mixed/scene.ts`: memory, else the item
+nearest to the last focus; `entryIndex`, `menuEntry`), and tweens with `node.animate` (the same
+durations and ease-out as the other pages; a new tween on a node stops the old one where it is,
+`src/lightning/util.ts`). The row window is the same `rowWindow`: rows are made with
+`createNode` and dropped with `destroy()`. Every setting is the renderer's default but the stage
+size, the pixel ratio of 1 and the clear color. Its texture memory manager then frees the
+textures no node shows every 5 s once they pass 62 MB (half of its 124 MB critical threshold), and
+at once past 124 MB (`@solidtv/renderer`'s default threshold is 200 MB): it holds fewer textures
+than the others and uploads more, as rows come back.
+
+Why directly: the bench measures renderers, and the renderer's own API is the thinnest layer there
+is. A framework on top would add its own reactivity and component tree to the numbers; the
+solidtv page already measures Solid on a renderer of this lineage.
+
+Culling: like `@solidtv/renderer`, it skips a node whose box is off the screen with every node
+under it. A container that scrolls (the page, a rail's track, a list's column) is made with no
+width and height, so it is never culled itself and each child is tested on its own; a row gets its
+real width and height, so rows off the screen are skipped as a whole. A container given the
+screen's size while its children reach further would be culled once it scrolls away, and the
+content area would draw nothing: the read-back after every Up and Down (`blank`) is 0 in every run
+of this page, on the desktop and on the TV.
+
 ## Run it
 
 ```bash
 pnpm build
 pnpm --filter example-renderer-bench tmdb download        # for --images real-local
 pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --throttle 1,4,6 --runs 3
-pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --vvirtual 0 --apps tvstack,solidtv
-pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --images real-local --apps tvstack,solidtv
+pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --vvirtual 0 --apps tvstack,solidtv,lightning
+pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --images real-local --apps tvstack,solidtv,lightning
+pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --apps lightning --merge
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --warm
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --images real
+pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --apps lightning
 ```
+
+`--apps` picks the pages (`bench`: `tvstack,tvstack-all,solidtv,lightning` by default; `tizen`:
+`tvstack,solidtv,lightning`, a different one first in each launch). `bench --merge` keeps the
+results of the other pages in the file it writes and replaces those of `--apps`.
 
 The desktop run writes `results/mixed[-allrows][-real|-real-local].{json,md}`; the TV run
 `results/tv-<app>-mixed[-allrows][-real|-real-local][-warm].json`. `--warm` writes the first pass
 to the same file as a run without it: keep a copy of that one first. When no result comes for 5
 minutes (a page stalled on the TV), `tizen` starts the app again. In a browser:
-`tvstack.html?scene=mixed&rows=30&run&fps` (add `&vvirtual=0`, `&images=real`).
+`tvstack.html?scene=mixed&rows=30&run&fps` (add `&vvirtual=0`, `&images=real`; the same on
+`solidtv.html` and `lightning.html`).
 
 ## Results
 
@@ -115,6 +153,104 @@ Samsung Tizen 5.5 TV (2020, Chromium 69 engine, 1920x1080): the median of 5 laun
 app, both renderers in each launch, in turn first. Desktop: headless Chrome 158 on an Apple M2,
 ANGLE Metal, median of 3 runs. 30 rows, rows made around the screen unless the table says
 otherwise; generated images unless it says otherwise; 0 keys off the script in every run.
+
+### Three renderers
+
+The same TV and desktop as below, every mode of both scenes, 0 keys off the script and 0 blank
+reads of the content area on every page. Ours and solidtv are the runs below (both pages in each
+launch, in turn first); lightning was measured on the same TV the same day, alone in each launch
+(`--apps lightning`, 5 launches per mode), and on the same desktop with `--apps lightning --merge`.
+The home scene has no key-to-frame or node count.
+
+TV, median of 5 launches:
+
+| Run                      | Renderer  | fps  | dropped | frame p50 / p95 (ms) | draw calls | textures (MB) | uploads (MB) | first frame (ms) | key to frame p50 / p95 (ms) | rAF work avg / p95 (ms) | nodes |
+| ------------------------ | --------- | ---- | ------- | -------------------- | ---------- | ------------- | ------------ | ---------------- | --------------------------- | ----------------------- | ----- |
+| mixed, cold              | ours      | 55.8 | 168     | 17.3 / 24.2          | 18         | 97.1          | 180.2        | 506              | 12.3 / 28.7                 | 1.7 / 5.8               | 274   |
+| mixed, cold              | solidtv   | 54.9 | 223     | 17.7 / 26.3          | 43         | 128.1         | 220.8        | 749              | 11.0 / 26.5                 | 1.3 / 4.8               | 418   |
+| mixed, cold              | lightning | 45.5 | 809     | 17.7 / 43.6          | 77         | 84.8          | 375.0        | 744              | 14.9 / 38.2                 | 4.6 / 12.9              | 416   |
+| mixed, warm              | ours      | 55.5 | 163     | 17.4 / 23.8          | 19         | 97.1          | 146.5        | 506              | 11.5 / 21.1                 | 1.3 / 3.3               | 274   |
+| mixed, warm              | solidtv   | 54.9 | 148     | 18.4 / 24.2          | 43         | 128.1         | 151.1        | 1617             | 10.9 / 18.3                 | 1.1 / 2.7               | 418   |
+| mixed, warm              | lightning | 44.9 | 840     | 17.6 / 44.7          | 77         | 84.4          | 213.4        | 744              | 14.5 / 37.0                 | 3.6 / 8.7               | 416   |
+| mixed, every row made    | ours      | 55.5 | 152     | 17.3 / 24.2          | 18         | 101.8         | 66.1         | 873              | 13.2 / 20.2                 | 3.3 / 8.5               | 1790  |
+| mixed, every row made    | solidtv   | 55.0 | 183     | 18.1 / 25.4          | 43         | 115.5         | 220.0        | 1169             | 9.8 / 17.4                  | 1.3 / 4.6               | 2510  |
+| mixed, every row made    | lightning | 45.5 | 811     | 17.7 / 43.3          | 77         | 84.2          | 385.1        | 1392             | 12.8 / 34.9                 | 4.7 / 12.9              | 2496  |
+| mixed, real-local images | ours      | 55.0 | 233     | 17.2 / 25.2          | 18         | 97.1          | 244.1        | 527              | 12.7 / 30.8                 | 1.8 / 6.0               | 274   |
+| mixed, real-local images | solidtv   | 55.1 | 239     | 17.4 / 27.1          | 43         | 147.8         | 281.0        | 899              | 11.3 / 27.1                 | 1.6 / 5.5               | 418   |
+| mixed, real-local images | lightning | 45.2 | 837     | 17.8 / 43.9          | 77         | 84.1          | 393.5        | 759              | 14.7 / 39.5                 | 4.8 / 13.7              | 416   |
+| mixed, real images (CDN) | ours      | 55.6 | 192     | 17.2 / 24.8          | 18         | 97.1          | 241.9        | 469              | 12.8 / 31.1                 | 1.8 / 5.8               | 274   |
+| mixed, real images (CDN) | solidtv   | 54.8 | 224     | 17.5 / 26.5          | 43         | 147.8         | 280.8        | 709              | 11.4 / 26.1                 | 1.5 / 5.3               | 418   |
+| mixed, real images (CDN) | lightning | 45.1 | 856     | 18.0 / 44.7          | 77         | 84.1          | 393.3        | 779              | 14.5 / 40.2                 | 4.9 / 14.0              | 416   |
+| home, cold               | ours      | 54.9 | 19      | 18.7 / 23.3          | 13         | 53.8          | 11.2         | 415              | -                           | 1.6 / 5.3               | -     |
+| home, cold               | solidtv   | 53.3 | 43      | 18.4 / 26.5          | 42         | 58.3          | 55.2         | 721              | -                           | 1.5 / 5.1               | -     |
+| home, cold               | lightning | 42.6 | 188     | 17.9 / 49.2          | 64         | 56.1          | 74.3         | 850              | -                           | 5.7 / 17.6              | -     |
+| home, warm               | ours      | 55.9 | 14      | 17.0 / 22.7          | 13         | 53.8          | 7.3          | 430              | -                           | 0.9 / 2.6               | -     |
+| home, warm               | solidtv   | 56.6 | 14      | 16.9 / 21.4          | 48         | 58.3          | 7.1          | 691              | -                           | 0.3 / 1.2               | -     |
+| home, warm               | lightning | 51.8 | 87      | 16.9 / 39.5          | 73         | 49.4          | 31.1         | 850              | -                           | 1.6 / 7.3               | -     |
+
+Desktop (headless Chrome, Apple M2; median of 3 runs, 5 for home):
+
+| Run                      | CPU | Renderer  | dropped | draw calls | textures (MB) | uploads (MB) | first frame (ms) | key to frame p50 / p95 (ms) | rAF work avg / p95 (ms) | nodes | JS heap (MB) |
+| ------------------------ | --- | --------- | ------- | ---------- | ------------- | ------------ | ---------------- | --------------------------- | ----------------------- | ----- | ------------ |
+| mixed                    | 1x  | ours      | 0       | 18         | 97.1          | 175.6        | 51               | 9.7 / 18.1                  | 0.06 / 0.20             | 274   | 4.3          |
+| mixed                    | 1x  | solidtv   | 1       | 43         | 128.1         | 231.5        | 80               | 10.3 / 17.9                 | 0.06 / 0.20             | 418   | 5.2          |
+| mixed                    | 1x  | lightning | 2       | 77         | 84.2          | 405.2        | 136              | 11.3 / 29.2                 | 0.28 / 0.70             | 416   | 5.8          |
+| mixed                    | 4x  | ours      | 0       | 18         | 97.1          | 180.9        | 133              | 9.6 / 17.6                  | 0.15 / 0.80             | 274   | 4.3          |
+| mixed                    | 4x  | solidtv   | 0       | 43         | 128.1         | 230.7        | 174              | 9.8 / 17.3                  | 0.14 / 0.70             | 418   | 5.2          |
+| mixed                    | 4x  | lightning | 2       | 77         | 84.2          | 405.4        | 195              | 10.4 / 28.2                 | 1.04 / 2.70             | 416   | 5.8          |
+| mixed                    | 6x  | ours      | 0       | 18         | 97.1          | 181.6        | 196              | 9.4 / 18.0                  | 0.20 / 1.10             | 274   | 4.3          |
+| mixed                    | 6x  | solidtv   | 0       | 43         | 128.1         | 230.9        | 262              | 8.6 / 17.6                  | 0.19 / 1.00             | 418   | 5.2          |
+| mixed                    | 6x  | lightning | 10      | 77         | 84.7          | 405.6        | 292              | 11.2 / 28.6                 | 1.12 / 3.40             | 416   | 5.8          |
+| mixed, every row made    | 1x  | ours      | 0       | 18         | 101.8         | 68.1         | 66               | 10.0 / 18.3                 | 0.12 / 0.30             | 1790  | 6.1          |
+| mixed, every row made    | 1x  | solidtv   | 0       | 44         | 115.5         | 230.7        | 74               | 10.9 / 18.0                 | 0.16 / 0.50             | 2510  | 7.1          |
+| mixed, every row made    | 1x  | lightning | 2       | 77         | 84.3          | 409.2        | 113              | 11.4 / 29.8                 | 0.32 / 0.80             | 2496  | 12.6         |
+| mixed, every row made    | 4x  | ours      | 0       | 18         | 101.8         | 68.6         | 169              | 8.9 / 17.6                  | 0.33 / 1.10             | 1790  | 6.1          |
+| mixed, every row made    | 4x  | solidtv   | 0       | 44         | 115.5         | 230.1        | 213              | 10.0 / 17.4                 | 0.11 / 0.50             | 2510  | 7.1          |
+| mixed, every row made    | 4x  | lightning | 3       | 77         | 84.4          | 409.6        | 299              | 11.2 / 28.3                 | 1.55 / 4.00             | 2496  | 12.6         |
+| mixed, every row made    | 6x  | ours      | 0       | 18         | 117.8         | 83.9         | 244              | 9.6 / 18.4                  | 0.49 / 1.80             | 1790  | 6.0          |
+| mixed, every row made    | 6x  | solidtv   | 0       | 44         | 115.5         | 230.1        | 323              | 8.8 / 17.0                  | 0.17 / 0.90             | 2510  | 7.1          |
+| mixed, every row made    | 6x  | lightning | 11      | 77         | 84.4          | 409.5        | 452              | 11.4 / 29.8                 | 2.29 / 6.00             | 2496  | 12.6         |
+| mixed, real-local images | 1x  | ours      | 0       | 18         | 97.1          | 225.5        | 51               | 10.7 / 18.5                 | 0.25 / 0.70             | 274   | 4.3          |
+| mixed, real-local images | 1x  | solidtv   | 0       | 43         | 116.1         | 292.3        | 91               | 10.3 / 18.2                 | 0.06 / 0.20             | 418   | 5.2          |
+| mixed, real-local images | 1x  | lightning | 1       | 77         | 84.2          | 422.6        | 154              | 12.1 / 30.9                 | 0.53 / 1.60             | 416   | 5.9          |
+| mixed, real-local images | 4x  | ours      | 0       | 18         | 97.1          | 228.7        | 134              | 8.5 / 17.2                  | 0.18 / 0.90             | 274   | 4.3          |
+| mixed, real-local images | 4x  | solidtv   | 0       | 43         | 116.1         | 291.8        | 172              | 8.1 / 17.0                  | 0.14 / 0.70             | 418   | 5.2          |
+| mixed, real-local images | 4x  | lightning | 11      | 77         | 84.2          | 422.6        | 276              | 11.4 / 29.1                 | 1.39 / 3.50             | 416   | 5.9          |
+| mixed, real images (CDN) | 1x  | ours      | 0       | 18         | 97.1          | 227.1        | 48               | 11.0 / 18.5                 | 0.27 / 0.80             | 274   | 4.3          |
+| mixed, real images (CDN) | 1x  | solidtv   | 0       | 43         | 147.8         | 289.7        | 142              | 10.1 / 16.8                 | 0.21 / 0.50             | 418   | 5.3          |
+| mixed, real images (CDN) | 1x  | lightning | 2       | 76         | 84.3          | 423.9        | 194              | 12.0 / 30.1                 | 0.65 / 2.00             | 416   | 5.9          |
+| mixed, real images (CDN) | 4x  | ours      | 0       | 18         | 97.1          | 227.5        | 115              | 8.7 / 17.8                  | 0.16 / 0.80             | 274   | 4.3          |
+| mixed, real images (CDN) | 4x  | solidtv   | 57      | 43         | 147.8         | 292.3        | 337              | 8.6 / 16.5                  | 0.54 / 1.60             | 418   | 5.3          |
+| mixed, real images (CDN) | 4x  | lightning | 2       | 76         | 84.2          | 423.2        | 189              | 11.0 / 28.3                 | 1.39 / 3.60             | 416   | 5.9          |
+| home                     | 1x  | ours      | 0       | 13         | 53.8          | 11.4         | 48               | -                           | 0.34 / 0.80             | -     | 3.3          |
+| home                     | 1x  | solidtv   | 0       | 42         | 58.3          | 57.7         | 78               | -                           | 0.27 / 0.70             | -     | 4.2          |
+| home                     | 1x  | lightning | 0       | 65         | 56.1          | 79.7         | 137              | -                           | 0.24 / 0.60             | -     | 5.2          |
+| home                     | 4x  | ours      | 0       | 13         | 53.8          | 11.2         | 122              | -                           | 0.13 / 0.70             | -     | 3.3          |
+| home                     | 4x  | solidtv   | 0       | 42         | 58.3          | 57.4         | 166              | -                           | 0.11 / 0.60             | -     | 4.1          |
+| home                     | 4x  | lightning | 0       | 65         | 56.1          | 79.6         | 195              | -                           | 1.05 / 2.80             | -     | 5.2          |
+
+- **On the TV, `@lightningjs/renderer` drops 4 to 5 times as many frames** as the other two in
+  every mode of the mixed scene (809 against 168 and 223 cold; 837 against 233 and 239 with
+  real-local JPEGs; 856 against 192 and 224 from the CDN), and holds about 45 fps against 55,
+  with a frame p95 of 43 to 45 ms against 24 to 27. Its rAF work is 4.6 ms a frame (p95 12.9)
+  against 1.7 and 1.3. It drops the most along the rails (231 frames in the poster part against
+  27 and 60) and while scrolling (185 down, 158 up). The home scene shows the same: 188 dropped
+  against 19 and 43, and 87 against 14 and 14 in a second pass.
+- **Where its time goes** (desktop CPU profile at 4x, the same key script): 7.3 s of main-thread
+  work (the median of 3 profiles, 6.5 to 9.7 s) against 2.4 s for ours and 2.0 s for solidtv, most of it inside the renderer: its update
+  pass over the nodes, `addQuad`, and a render operation per text node (SDF text is drawn
+  node by node, which is also why it makes 77 draw calls a frame against 18 and 43). Nothing in
+  the page's own code shows in the profile.
+- **Textures and uploads.** It holds the fewest textures (84 MB, against 97 and 128) and uploads
+  the most (375 MB cold, against 180 and 221): its memory manager frees textures past 62 MB every
+  5 s, and rows that come back are uploaded again. With every row made it uploads as much
+  (385 MB): the textures are freed while their nodes stay.
+- **First frame** on the TV is 744 ms (ours 506, solidtv 749); 1392 ms with every row made.
+- **Desktop**: no page drops more than a handful of frames at any CPU rate; lightning's rAF work
+  is 4 to 7 times the others' at 4x (1.04 ms against 0.15 and 0.14), and its key to frame p95
+  about 29 ms against 18.
+- **Size**: the lightning page is 77.6 KB gzip of JavaScript (59.4 KB of it the renderer), ours
+  59.2 KB, solidtv 114.9 KB (the sizes tables in `results/`).
 
 ### What changed in solidtv's numbers
 
