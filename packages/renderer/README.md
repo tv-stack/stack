@@ -830,3 +830,9 @@ which one runs.
 - On the Tizen TV measured, a canvas redrawn every frame shows at about 50 fps at most: scrolling
   is not 60 fps there. Frames that raster new titles, and some poster uploads, still take 25-50
   ms.
+
+## License
+
+Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
+meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

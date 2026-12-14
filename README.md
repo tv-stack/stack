@@ -53,8 +53,16 @@ pnpm test             # Vitest, from source
 pnpm size             # bundle-size check (after build)
 pnpm legacy           # Chromium 68 check of the built JavaScript (after build)
 pnpm example:check    # the built example in headless Chrome (after build)
+pnpm license:check    # every package.json is AGPL-3.0-only, every package ships LICENSE
 pnpm format:check
 ```
 
 CI runs all of them on every pull request. See [AGENTS.md](AGENTS.md) for the repository's rules
 and layout.
+
+## License
+
+Every package is dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for
+those who cannot meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md). Contributions are accepted under the terms in
+[CONTRIBUTING.md](CONTRIBUTING.md).

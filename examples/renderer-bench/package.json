@@ -1,6 +1,7 @@
 {
   "name": "example-renderer-bench",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "The same OTT home and mixed scenes built on @tv-stack/renderer, @solidtv/renderer and @lightningjs/renderer, with scripted remote-key runs that measure all three.",
   "type": "module",
   "scripts": {

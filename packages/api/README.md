@@ -443,3 +443,9 @@ old engines builds them with its own target (`microFederation({ preset: "tv" })`
 - With `responseType: "raw"`, the timeout and the signal stop applying once the response has come.
 - The `body` type of an `ApiError` (`ApiError<B>`) is not checked at run time.
 - `@tanstack/solid-query` 6 is a release candidate today; the peer range follows it.
+
+## License
+
+Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
+meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).
