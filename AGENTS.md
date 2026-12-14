@@ -70,7 +70,16 @@ Other folders:
   `scripts/capture.mjs` reads back our page's exact pixels at fixed focus states in headless
   Chrome and diffs two captures pixel by pixel (a change meant to draw the same picture must show
   0 differing pixels). `images.mjs` also writes each poster at the sizes the cards draw it
-  (`?sized` loads them through `@tv-stack/renderer/image-url`). Built by `pnpm build`, not run in CI.
+  (`?sized` loads them through `@tv-stack/renderer/image-url`). `glide.html` (`src/glide/main.tsx`) is the test page of
+  `@tv-stack/renderer/glide` for a remote: rows of posters, 16:9 cards, banners, circles and a
+  200-item virtual rail, a `Grid` and a `Column`, scrolled with the mode a top bar or the color and
+  number keys pick (eased 250 ms, glide 1500/2500/4000 px/s, or catch-up: the page raises
+  `glide.speed` with the distance left), with an overlay of the mode and the fps;
+  `scripts/glide.mjs` runs its self-check (`window.__glide.check`: arrows held on each layout in
+  each mode) in headless Chrome into `results/glide*.{json,md}`, and `scripts/glide-build.mjs`
+  builds it as static files for Chrome 53 engines (webOS 4.5: one classic script, `BENCH_TARGET`
+  and `BENCH_OUT` in `vite.config.js`) into `dist-glide/` (git-ignored) and checks that script.
+  Built by `pnpm build`, not run in CI.
 - `scripts/size-check.mjs`, `scripts/size/*.ts`, `scripts/size-baseline.json`: the bundle-size check.
 - `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
 - `scripts/example-check.mjs`: runs the built example in headless Chrome.
@@ -140,6 +149,11 @@ pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --throttle
 
 # Movie images for ?images=real-local (public/tmdb/, git-ignored)
 pnpm --filter example-renderer-bench tmdb download
+
+# The glide test page: static files for old TV engines (Chrome 53) in dist-glide/, and its
+# self-check in headless Chrome (results/glide*.{json,md}); after `pnpm build` and `tmdb download`
+pnpm --filter example-renderer-bench glide-build
+pnpm --filter example-renderer-bench glide -- --dist dist-glide --throttle 4
 
 # The renderer's exact pixels at fixed focus states (headless Chrome, after `pnpm build`), and the
 # pixel-by-pixel comparison of two captures: the proof that a change draws the same picture
