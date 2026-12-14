@@ -731,6 +731,12 @@ function attachTree(node: Node, owner: NodeOwner): void {
 function detachTree(node: Node, owner: NodeOwner): void {
   owner.detach(node);
   node.owner = undefined;
+  // The owner freed its quads: when it comes back, every node of it is written again, not only
+  // the one inserted (its children would otherwise only shift quads they no longer have). Its
+  // transform is not marked: the insert moves the whole subtree, and a child's `onLayout` is not
+  // called when its own place did not change.
+  node.flags |= DIRTY_VISUAL;
+  if (node.children.length) node.flags |= DIRTY_CHILD;
   for (const c of node.children) detachTree(c, owner);
 }
 

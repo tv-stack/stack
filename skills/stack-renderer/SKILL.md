@@ -47,7 +47,10 @@ on a slow CPU, and by the benchmark.
   marks the parent's layout. Changing what is drawn at all (alpha to or from 0, hidden, remove)
   invalidates the draw order. A border, shadow or fill that comes or goes does not: `writeNode`
   sees a new quad (`kinds`) or program and sets `displayDirty` itself, and a look that goes keeps
-  its quad, empty. An insert only asks for a frame (its quads join the order when written). So a
+  its quad, empty. An insert only asks for a frame (its quads join the order when written). A remove frees the quads
+  of the whole subtree (`detach`, `freeNode`), so `detachTree` marks each node of it `VISUAL`
+  (and `CHILD` over its children): inserted again (anywhere, or moved to another parent or place,
+  which is a remove and an insert), all of it is written, not only the node inserted. So a
   focus change (border on, border off) writes two nodes and rebuilds nothing; keep it so, it is
   most of a key press's frame on a TV.
 - In the first frame after a rest (`fromRest`: nothing animated for `REST_MS`, 50 ms), a new

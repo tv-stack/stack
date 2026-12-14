@@ -127,7 +127,8 @@ Every property is a setter that marks what it changes; `node.set(props)` sets se
 | `itemSize`                                                                            | Every child has this size along the row or column: placed by index, without measuring (fast path).                                                                                                                                                                                                                            |
 | `layer`                                                                               | A translate layer (below).                                                                                                                                                                                                                                                                                                    |
 
-Tree: `insert(child, before?)`, `remove(child)`, `clear()`. A text node's size comes from its text
+Tree: `insert(child, before?)`, `remove(child)`, `clear()`. A node removed keeps its children and
+properties and can be inserted again, here or under another parent: all of it is drawn again. A text node's size comes from its text
 (`measure()` is sync). `screenRect()` gives the node's box on the stage.
 
 **Images: fit, events.** With `fit: "contain"` or `"cover"` the worker reads the file's size from

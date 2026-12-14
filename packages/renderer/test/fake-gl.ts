@@ -84,6 +84,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
   renderer: Renderer;
   /** Non-empty quads: position (x0, y0, x1, y1, canvas pixels) and texture coordinates (texels of a 2048 page). */
   quads(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
+  /** The quads the last drawn frame drew (by its draw calls), in draw order, as `quads` gives them. */
+  drawn(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
   /** Waits for the decodes and draws the frames they ask for. */
   settle(): Promise<void>;
   /** The translate layers' offsets (canvas pixels) of the last frame drawn: x, y of layer 1, then layer 2, … */
@@ -91,6 +93,9 @@ export function fakeRenderer(options: RendererOptions = {}): {
 } {
   let vertices: Float32Array = new Float32Array(0);
   let offsets: number[] = [];
+  let indices: Uint16Array | Uint32Array = new Uint16Array(0);
+  // The draw calls of the last frame drawn: first index and index count of each.
+  let calls: number[] = [];
   const names = new Map<string, number>();
   const gl = new Proxy(
     {},
@@ -119,6 +124,19 @@ export function fakeRenderer(options: RendererOptions = {}): {
           case "bufferData":
             return (target: number, data: unknown) => {
               if (target === names.get("ARRAY_BUFFER") && data instanceof Float32Array) vertices = data;
+              if (
+                target === names.get("ELEMENT_ARRAY_BUFFER") &&
+                (data instanceof Uint16Array || data instanceof Uint32Array)
+              )
+                indices = data;
+            };
+          case "clear":
+            return () => {
+              calls = [];
+            };
+          case "drawElements":
+            return (_mode: number, count: number, _type: number, offset: number) => {
+              calls.push(offset / indices.BYTES_PER_ELEMENT, count);
             };
           default:
             return () => ({});
@@ -135,27 +153,40 @@ export function fakeRenderer(options: RendererOptions = {}): {
   } as unknown as HTMLCanvasElement;
   const renderer = createRenderer({ canvas, imageWorker: false, atlasSize: 2048, uploadBudget: 1000, ...options });
   const P = 2048;
+  const quadAt = (o: number) => {
+    const x0 = vertices[o]!;
+    const y0 = vertices[o + 1]!;
+    const x1 = vertices[o + 42]!;
+    const y1 = vertices[o + 43]!;
+    if (!(x1 > x0 && y1 > y0)) return null;
+    return {
+      x0,
+      y0,
+      x1,
+      y1,
+      u0: vertices[o + 6]! * P,
+      v0: vertices[o + 7]! * P,
+      u1: vertices[o + 48]! * P,
+      v1: vertices[o + 49]! * P,
+    };
+  };
   return {
     renderer,
     quads() {
       const out = [];
       for (let o = 0; o + 56 <= vertices.length; o += 56) {
-        const x0 = vertices[o]!;
-        const y0 = vertices[o + 1]!;
-        const x1 = vertices[o + 42]!;
-        const y1 = vertices[o + 43]!;
-        if (!(x1 > x0 && y1 > y0)) continue;
-        out.push({
-          x0,
-          y0,
-          x1,
-          y1,
-          u0: vertices[o + 6]! * P,
-          v0: vertices[o + 7]! * P,
-          u1: vertices[o + 48]! * P,
-          v1: vertices[o + 49]! * P,
-        });
+        const q = quadAt(o);
+        if (q) out.push(q);
       }
+      return out;
+    },
+    drawn() {
+      const out = [];
+      for (let c = 0; c < calls.length; c += 2)
+        for (let i = calls[c]!; i < calls[c]! + calls[c + 1]!; i += 6) {
+          const q = quadAt((indices[i]! / 4) * 56);
+          if (q) out.push(q);
+        }
       return out;
     },
     offsets: () => offsets,
