@@ -21,3 +21,4 @@ examples/host/public/builtin/
 examples/renderer-bench/public/img/
 examples/renderer-bench/public/tmdb/
 examples/renderer-bench/dist-tizen/
+examples/renderer-bench/dist-glide/
