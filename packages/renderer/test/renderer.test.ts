@@ -290,3 +290,146 @@ describe("translate layers", () => {
     expect(x()).toBe(-20);
   });
 });
+
+describe("a subtree that leaves the tree and comes back", () => {
+  // A card (red) with a title bar (green) and an icon in the bar (blue), drawn once.
+  const scene = (layer = false) => {
+    const r = fakeRenderer();
+    const card = r.renderer.createNode({ x: 100, y: 100, w: 200, h: 200, color: 0xff0000ff });
+    card.layer = layer;
+    const bar = r.renderer.createNode({ x: 0, y: 150, w: 200, h: 50, color: 0x00ff00ff });
+    const icon = r.renderer.createNode({ x: 10, y: 10, w: 30, h: 30, color: 0x0000ffff });
+    bar.insert(icon);
+    card.insert(bar);
+    r.renderer.root.insert(card);
+    r.renderer.flush();
+    expect(r.drawn()).toHaveLength(3);
+    return { ...r, card, bar, icon };
+  };
+  const boxes = (quads: ReturnType<ReturnType<typeof fakeRenderer>["quads"]>) =>
+    quads.map((q) => [q.x0, q.y0, q.x1, q.y1]).sort((a, b) => a[1]! - b[1]! || a[0]! - b[0]!);
+
+  test("inserted again in the same place, all of it is drawn", () => {
+    const { renderer, drawn, card } = scene();
+    const before = boxes(drawn());
+    renderer.root.remove(card);
+    renderer.flush();
+    expect(drawn()).toHaveLength(0);
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("inserted again elsewhere, all of it is drawn at the new place", () => {
+    const { renderer, drawn, card } = scene();
+    renderer.root.remove(card);
+    renderer.flush();
+    const holder = renderer.createNode({ x: 500, y: 0, w: 400, h: 400 });
+    renderer.root.insert(holder);
+    holder.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual([
+      [600, 100, 800, 300],
+      [600, 250, 800, 300],
+      [610, 260, 640, 290],
+    ]);
+  });
+
+  test("a layer inserted again draws its children", () => {
+    const { renderer, drawn, card } = scene(true);
+    const before = boxes(drawn());
+    renderer.root.remove(card);
+    renderer.flush();
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("a child removed and inserted again in the same frame is drawn", () => {
+    const { renderer, drawn, card, bar } = scene();
+    const before = boxes(drawn());
+    card.remove(bar);
+    card.insert(bar);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("changes made while out of the tree are drawn when it comes back", () => {
+    const { renderer, drawn, card, icon } = scene();
+    renderer.root.remove(card);
+    renderer.flush();
+    icon.x = 100;
+    icon.w = 40;
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual([
+      [100, 100, 300, 300],
+      [100, 250, 300, 300],
+      [200, 260, 240, 290],
+    ]);
+  });
+
+  test("inserted again, a child whose place did not change gets no onLayout call", () => {
+    const { renderer, card, bar, icon } = scene();
+    const calls: string[] = [];
+    bar.onLayout = () => calls.push("bar");
+    icon.onLayout = () => calls.push("icon");
+    renderer.flush();
+    calls.length = 0;
+    renderer.root.remove(card);
+    renderer.flush();
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(calls).toEqual([]);
+    icon.x = 20;
+    renderer.flush();
+    expect(calls).toEqual(["icon"]);
+  });
+
+  test("moved straight to another parent, all of it is drawn there", () => {
+    const { renderer, drawn, card } = scene();
+    const holder = renderer.createNode({ x: 0, y: 400, w: 400, h: 400 });
+    renderer.root.insert(holder);
+    renderer.flush();
+    holder.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual([
+      [100, 500, 300, 700],
+      [100, 650, 300, 700],
+      [110, 660, 140, 690],
+    ]);
+  });
+
+  test("reordered among its siblings, all of it is still drawn", () => {
+    const { renderer, drawn, card } = scene();
+    const other = renderer.createNode({ x: 400, y: 100, w: 50, h: 50, color: 0xffffffff });
+    renderer.root.insert(other);
+    renderer.flush();
+    const before = boxes(drawn());
+    expect(before).toHaveLength(4);
+    renderer.root.insert(card, other);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("hidden and shown again, or faded out and in, all of it is drawn", () => {
+    for (const layer of [false, true]) {
+      const { renderer, drawn, card } = scene(layer);
+      const before = boxes(drawn());
+      card.hidden = true;
+      renderer.flush();
+      expect(drawn()).toHaveLength(0);
+      card.hidden = false;
+      renderer.flush();
+      expect(boxes(drawn())).toEqual(before);
+      card.alpha = 0;
+      renderer.flush();
+      card.alpha = 1;
+      renderer.flush();
+      expect(boxes(drawn())).toEqual(before);
+    }
+  });
+});
