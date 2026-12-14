@@ -59,7 +59,9 @@
           (window.BENCH_WARM ? "&warm" : "") +
           (focus ? "&focus" : "") +
           // --damage: ours redraws only what changed (the other page ignores it).
-          (window.BENCH_DAMAGE ? "&damage" : "");
+          (window.BENCH_DAMAGE ? "&damage" : "") +
+          // "&scene=mixed&rows=<n>" for the mixed scene (scripts/tizen.mjs --scene mixed).
+          (window.BENCH_SCENE || "");
         var home =
           "./index.html" +
           (report ? "?report=" + encodeURIComponent(report) : "") +

@@ -144,6 +144,7 @@ const bytesPer = (gl: WebGLRenderingContext, format: number) =>
 
 function draw(gl: WebGLRenderingContext): void {
   c.draws++;
+  context = gl;
   // The first draw call after a focus change: the frame that shows it.
   if (c.undrawn.length) {
     const now = performance.now();
@@ -216,17 +217,25 @@ const getExtension = (g.WebGLRenderingContext!.prototype as Proto).getExtension!
   return ext;
 };
 
+// The context of the last draw call, and a function run right after an animation frame callback
+// that drew: the frame's pixels can still be read then (src/mixed/run.ts checks the content area).
+let context: WebGLRenderingContext | null = null;
+let afterFrame: ((gl: WebGLRenderingContext) => void) | null = null;
+const setAfterFrame = (fn: ((gl: WebGLRenderingContext) => void) | null) => void (afterFrame = fn);
+
 // Time spent in other requestAnimationFrame callbacks: the renderer's frames.
 let rafMs = 0;
 const nativeRaf = window.requestAnimationFrame.bind(window);
 window.requestAnimationFrame = (cb: FrameRequestCallback) =>
   nativeRaf((t) => {
     const s = performance.now();
+    const draws = c.draws;
     c.rafStart = s;
     try {
       cb(t);
     } finally {
       rafMs += performance.now() - s;
+      if (afterFrame && context && c.draws !== draws) afterFrame(context);
     }
   });
 
@@ -696,3 +705,19 @@ function fpsOverlay(): void {
 }
 
 (window as unknown as { __bench: unknown }).__bench = { run, runFocus, settled, mounted, counters: c };
+
+// For the mixed scene's run (src/mixed/run.ts).
+export {
+  c as counters,
+  setAfterFrame,
+  nativeRaf,
+  rafMs,
+  report,
+  box,
+  fpsOverlay,
+  keepReport,
+  pct,
+  round,
+  sleep,
+  sendKey,
+};

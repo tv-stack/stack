@@ -16,7 +16,10 @@
 // ~/tizen-studio-data/profile/profiles.xml), --profiles <profiles.xml> (where the profile is
 // listed; default: the Tizen CLI's file, else the VS Code Tizen extension's when only it lists the
 // profile; the CLI is pointed at it for the signing step and set back after), --host <this computer's address as the TV sees it>
-// (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191).
+// (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191),
+// --scene mixed (the pages draw the mixed scene of src/mixed/scene.ts, with --rows rows, default
+// 30; results go to results/tv-<app>-mixed.json and results/tv-<app>-mixed-warm.json; with
+// --vvirtual 0 every row is made, into results/tv-<app>-mixed-allrows.json).
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
 // 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
@@ -83,6 +86,13 @@ const host =
     return all.find((a) => prefix && a.startsWith(prefix)) || all[0];
   })();
 const report = `http://${host}:${port}/results`;
+const mixed = opt("scene", "home") === "mixed";
+// --vvirtual 0: the mixed scene makes every row (results/tv-<app>-mixed-allrows.json).
+const allRows = mixed && opt("vvirtual", "1") === "0";
+// --images real or real-local (src/images.ts; `node scripts/tmdb.mjs download` first for
+// real-local, whose JPEGs go into the package): results/tv-<app>-mixed-<images>.json.
+const images = opt("images", "generated");
+const suffix = mixed ? "-mixed" + (allRows ? "-allrows" : "") + (images === "generated" ? "" : "-" + images) : "";
 
 const run = (cmd, list, options = {}) => {
   console.log(`$ ${[cmd, ...list].join(" ")}`);
@@ -93,7 +103,7 @@ const run = (cmd, list, options = {}) => {
 // 1. Build: one classic-script page per build (vite.config.js, BENCH_TIZEN).
 const out = root + "dist-tizen/";
 rmSync(out, { recursive: true, force: true });
-run("node", ["scripts/images.mjs"], { cwd: root });
+run("node", ["scripts/mixed-images.mjs"], { cwd: root });
 for (const page of ["index", "tvstack", "solidtv"])
   run("npx", ["vite", "build", "--logLevel", "warn"], { cwd: root, env: { ...process.env, BENCH_TIZEN: page } });
 
@@ -101,7 +111,7 @@ for (const page of ["index", "tvstack", "solidtv"])
 // The launcher starts "Run both" by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\nwindow.BENCH_SCENE = ${JSON.stringify(mixed ? `&scene=mixed&rows=${Number(opt("rows", "30"))}${allRows ? "&vvirtual=0" : ""}${images === "generated" ? "" : "&images=" + images}` : "")};\n`,
 );
 writeFileSync(
   out + "icon.png",
@@ -179,12 +189,14 @@ run(tizenCli, ["install", "-n", wgt, "-s", serial, "--", out]);
 // 5. The collector, then the app. With --runs N the app is started again until each renderer has
 // N results; results/tv-<app>.json holds the median of each number and every run.
 const runs = Math.max(1, Number(opt("runs", "1")));
-const got = flag("focus")
-  ? { "tvstack-focus": [], "tvstack-repeat-focus": [], "solidtv-focus": [] }
-  : flag("warm")
-    ? { tvstack: [], solidtv: [], "tvstack-warm": [], "solidtv-warm": [] }
-    : { tvstack: [], solidtv: [] };
-// The median of each number, also inside objects (the focus run's sections and bursts).
+// The mixed scene's results are named tv-<app>-mixed[-allrows][-<images>][-warm].
+const got = {};
+if (flag("focus")) for (const a of ["tvstack-focus", "tvstack-repeat-focus", "solidtv-focus"]) got[a] = [];
+else
+  for (const app of ["tvstack", "solidtv"])
+    for (const pass of flag("warm") ? ["", "-warm"] : [""]) got[app + suffix + pass] = [];
+// The median of each number, also inside objects and arrays (the focus run's sections and bursts,
+// the mixed scene's phases and kinds, which every run lists in the same order).
 const medianOf = (list) => {
   const out = Array.isArray(list[list.length - 1]) ? [...list[list.length - 1]] : { ...list[list.length - 1] };
   for (const k in out)
@@ -198,7 +210,11 @@ const median = (list) => ({ ...medianOf(list), runs: list });
 const line = (r, label) =>
   `${r.renderer}${r.app.endsWith("-warm") ? " (second pass)" : ""} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
   `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
-  `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms`;
+  `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms` +
+  (r.scene === "mixed"
+    ? `, key to frame p50/p95 ${r.latencyP50}/${r.latencyP95} ms${r.mismatches ? `, focus off the script ${r.mismatches} times (${r.firstMismatch})` : ""}` +
+      (r.blank ? `, CONTENT AREA BLANK after ${r.blank} of ${r.probes} keys (${r.firstBlank})` : "")
+    : "");
 const focusLine = (r, label) =>
   `${r.renderer}${r.app.includes("repeat") ? " with @tv-stack/focus/repeat" : ""} focus on the TV${label}: taps p50/p95/max ` +
   `${r.tap.latencyP50}/${r.tap.latencyP95}/${r.tap.latencyMax} ms, held ${r.hold.latencyP50}/${r.hold.latencyP95}/${r.hold.latencyMax} ms, ` +
@@ -206,7 +222,23 @@ const focusLine = (r, label) =>
   (r.tap.parts
     ? `, tap parts p50 input/js/wait/frame ${["input", "js", "wait", "frame"].map((k) => r.tap.parts.p50[k]).join("/")}`
     : "");
-const launch = () => run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
+// `tizen run` sometimes fails right after the app was closed: try again once, 5 s later. A page
+// that stalls on the TV sends nothing: with no result for 5 minutes, the app is started again.
+let watchdog;
+const launch = () => {
+  clearTimeout(watchdog);
+  watchdog = setTimeout(() => {
+    console.log("No result for 5 minutes: starting the app again.");
+    spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
+    setTimeout(launch, 3000);
+  }, 300000);
+  try {
+    run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
+  } catch {
+    spawnSync("sleep", ["5"]);
+    run(tizenCli, ["run", "-p", APP_ID, "-s", serial]);
+  }
+};
 const server = createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "POST" || !req.url.startsWith("/results")) return res.end();
@@ -220,7 +252,9 @@ const server = createServer((req, res) => {
     } catch {
       return console.log("A result that is not JSON:", body.slice(0, 200));
     }
-    if (!got[r.app]) return;
+    // Past --runs (after a restart by the watchdog), a renderer's results are not kept.
+    if (!got[r.app] || got[r.app].length >= runs) return;
+    clearTimeout(watchdog);
     got[r.app].push(r);
     console.log(
       `\n${r.tap ? focusLine(r, ` (run ${got[r.app].length} of ${runs})`) : line(r, ` (run ${got[r.app].length} of ${runs})`)}\n  ${r.userAgent}`,
@@ -243,7 +277,10 @@ const server = createServer((req, res) => {
           .join(", ")}.`,
       );
       server.close();
-    } else if (Object.keys(got).every((a) => got[a].length === got[Object.keys(got)[0]].length)) {
+      clearTimeout(watchdog);
+    } else if (
+      Object.keys(got).every((a) => got[a].length === got[Object.keys(got)[0]].length || got[a].length >= runs)
+    ) {
       // Both are in for this round: start the app again for the next one.
       spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
       setTimeout(launch, 3000);
@@ -252,6 +289,8 @@ const server = createServer((req, res) => {
 });
 server.listen(port, "0.0.0.0", () => {
   console.log(`Listening for results on ${report}`);
+  // A copy left open by an earlier run would only come to the front, without its auto-run.
+  spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
   launch();
   console.log(
     flag("manual")

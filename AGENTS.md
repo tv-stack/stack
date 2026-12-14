@@ -37,17 +37,28 @@ Other folders:
   host 5180, mini app 5181, CDN 5182 (dev and preview). They use the built packages (their
   `dist`), not their source.
 - `examples/renderer-bench`: the benchmark of `@tv-stack/renderer` against `@solidtv/renderer` on
-  the same OTT home screen (hero, nav, 6 rails of 20 cards). Vite app on port 5190 (`tvstack.html`,
-  `solidtv.html`), and a 1000-poster grid on `./virtual` against every card made (`grid.html`,
-  `scripts/grid.mjs` writes `results/grid.{json,md}`; not run in CI); `scripts/images.mjs` writes the posters to `public/img/` (git-ignored) before
+  the same OTT home screen (hero, nav, 6 rails of 20 cards), or with `?scene=mixed&rows=<n>` the
+  mixed scene (`src/mixed/`: a side menu and rows of banners, posters, wide cards, featured posters,
+  vertical lists and grids; `src/tvstack/Mixed.tsx`, `src/solidtv/Mixed.tsx`; its key script checks
+  that both apps land focus alike and that the content area draws after each Up and Down; rows made only around the screen, `?vvirtual=0` makes every row;
+  docs in `examples/renderer-bench/README.md`). `?images=real` (TMDB CDN JPEGs) or
+  `?images=real-local` (the same from `public/tmdb/`, git-ignored) on both pages and scenes
+  (`src/images.ts`); `scripts/tmdb.mjs collect` writes the committed path list
+  `src/tmdb-images.json` from `TMDB_API_KEY` (read from the environment of that run only, never
+  written or committed), `scripts/tmdb.mjs download` fetches the files. Vite app on port 5190
+  (`tvstack.html`, `solidtv.html`), and a 1000-poster grid on `./virtual` against every card made (`grid.html`,
+  `scripts/grid.mjs` writes `results/grid.{json,md}`; not run in CI); `scripts/mixed-images.mjs` (which runs
+  `scripts/images.mjs`) writes the posters, wide images and banners to `public/img/` (git-ignored) before
   `dev` and `build`; `scripts/bench.mjs` runs the scripted key presses in headless Chrome with CPU
-  throttling and writes `results/results.{json,md}`; `scripts/tizen.mjs` builds it as a Tizen TV
+  throttling and writes `results/results.{json,md}` (`--scene mixed --rows <n>`:
+  `results/mixed.{json,md}`; `--vvirtual 0` and `--images <mode>` add `-allrows`, `-<mode>`); `scripts/tizen.mjs` builds it as a Tizen TV
   app (`BENCH_TIZEN=<page>` builds in `vite.config.js`: one classic script per page, into
   `dist-tizen/`, git-ignored), signs it with the active Tizen Studio profile, installs and starts
   it with `sdb`, and collects the TV's results on port 5191 (`results/tv-<app>.json`, the median of
   `--runs <n>` launches; with `--warm` each page runs the key script twice and the second pass goes
   to `results/tv-<app>-warm.json`; with `--focus` the pages run the focus script instead, ours also
-  with `?repeat`, into `results/tv-<app>-focus.json`; canvas captures of both on the TV are
+  with `?repeat`, into `results/tv-<app>-focus.json`; `--scene mixed` writes
+  `results/tv-<app>-mixed[-allrows][-<images>][-warm].json` (`--vvirtual 0`, `--images <mode>`); canvas captures of both on the TV are
   `results/tv-*.png`). `scripts/focus.mjs` runs the focus script (`runFocus` in `src/bench.ts`:
   key-to-frame latency of taps and held keys, each tap split into parts (key to handler, JS, wait
   for the frame, frame to draw call), focus JS per move) in headless Chrome and writes
@@ -121,6 +132,13 @@ node packages/hot-update/bin/hot-update.js --help
 # The renderer benchmark (after `pnpm build`; CHROME_PATH if Chrome is not in a usual place)
 pnpm --filter example-renderer-bench bench -- --throttle 1,4,6 --runs 3
 
+# The same on the mixed scene (rows of every kind, side menu, lists, grids); add --vvirtual 0 to
+# make every row, --images real or real-local for movie images
+pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --throttle 1,4,6 --runs 3
+
+# Movie images for ?images=real-local (public/tmdb/, git-ignored)
+pnpm --filter example-renderer-bench tmdb download
+
 # The renderer's exact pixels at fixed focus states (headless Chrome, after `pnpm build`), and the
 # pixel-by-pixel comparison of two captures: the proof that a change draws the same picture
 pnpm --filter example-renderer-bench capture -- --out /tmp/before
@@ -129,7 +147,8 @@ pnpm --filter example-renderer-bench capture -- --diff /tmp/before /tmp/after
 # The benchmark as a signed Tizen app (.wgt) only; with a TV's IP instead of --package-only, it
 # also installs, starts it and collects the results (Tizen Studio, a certificate profile, the TV in
 # Developer Mode with this computer's IP; --runs 5 for medians of 5 launches, --warm for a second
-# pass in the same page too, --damage for our page with `damage` on)
+# pass in the same page too, --damage for our page with `damage` on, --scene mixed --rows 30 for
+# the mixed scene)
 pnpm --filter example-renderer-bench tizen -- --package-only
 
 # Publish the example's hello releases again (after `pnpm build`)
