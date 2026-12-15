@@ -1,0 +1,13 @@
+[package]
+name = "renderer-bench"
+# The app's version is the one of tvs.config.ts, written into tauri.conf.json.
+version = "1.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

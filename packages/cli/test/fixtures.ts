@@ -43,6 +43,11 @@ export const ALL_TOOLS = {
   pnpm: "/sdk/pnpm",
   xcodebuild: "/sdk/xcodebuild",
   xcrun: "/sdk/xcrun",
+  rustc: "/sdk/rustc",
+  cargo: "/sdk/cargo",
+  "xcode-select": "/sdk/xcode-select",
+  "pkg-config": "/sdk/pkg-config",
+  reg: "/sdk/reg",
 };
 
 /** A temp app folder with a built web app in dist/ and `config` as tvs.config.mjs. */
@@ -62,6 +67,25 @@ export function makeNativeScriptProject(dir: string, folder = "nativescript", wi
   writeFileSync(join(project, "nativescript.config.ts"), "export default {}");
   if (withCli) writeFileSync(join(project, "node_modules/.bin/ns"), "");
   return project;
+}
+
+/**
+ * A Tauri project in `dir/<folder>/src-tauri` as tvs init desktop writes it, with the app's own
+ * Tauri CLI in `dir/node_modules/.bin` and, with `icons`, the icons `tauri icon` makes.
+ */
+export function makeTauriProject(dir: string, options: { folder?: string; cli?: boolean; icons?: boolean } = {}) {
+  const srcTauri = join(dir, options.folder ?? "desktop", "src-tauri");
+  mkdirSync(join(srcTauri, "src"), { recursive: true });
+  writeFileSync(join(srcTauri, "Cargo.toml"), '[package]\nname = "news"\n');
+  if (options.icons !== false) {
+    mkdirSync(join(srcTauri, "icons"));
+    writeFileSync(join(srcTauri, "icons/icon.png"), "png");
+  }
+  if (options.cli !== false) {
+    mkdirSync(join(dir, "node_modules/.bin"), { recursive: true });
+    writeFileSync(join(dir, "node_modules/.bin/tauri"), "");
+  }
+  return srcTauri;
 }
 
 /** A config with every platform. */

@@ -4,6 +4,8 @@
 // - the root LICENSE is missing or is not the GNU AGPL version 3 text;
 // - a package.json of the workspace (the root, packages/* and examples/*) has a "license" other
 //   than "AGPL-3.0-only";
+// - the Rust package of an example's desktop app (examples/*/desktop/src-tauri/Cargo.toml) has no
+//   license = "AGPL-3.0-only";
 // - a package in packages/* has no LICENSE file, or one that differs from the root LICENSE (npm
 //   packs the LICENSE of the package's own folder, not the repo's).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -30,6 +32,12 @@ for (const dir of [".", ...packages, ...dirs("examples")]) {
   const pkg = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
   if (pkg.license !== LICENSE) {
     errors.push(`${dir}/package.json: "license" is ${JSON.stringify(pkg.license)}, expected "${LICENSE}"`);
+  }
+}
+for (const dir of dirs("examples")) {
+  const cargo = join(root, dir, "desktop", "src-tauri", "Cargo.toml");
+  if (existsSync(cargo) && !/^license\s*=\s*"AGPL-3\.0-only"\s*$/m.test(readFileSync(cargo, "utf8"))) {
+    errors.push(`${dir}/desktop/src-tauri/Cargo.toml: expected license = "${LICENSE}"`);
   }
 }
 for (const dir of packages) {

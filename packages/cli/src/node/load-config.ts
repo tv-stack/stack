@@ -123,6 +123,32 @@ export function resolveConfig(value: unknown, file: string): ResolvedConfig {
     if (c.webos.packager !== undefined && !["auto", "ares", "builtin"].includes(c.webos.packager))
       problems.push('webos.packager must be "auto", "ares" or "builtin"');
   }
+  if (c.desktop) {
+    const d = c.desktop;
+    const identifier = d.identifier ?? c.id;
+    if (typeof identifier !== "string" || !/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(identifier))
+      problems.push(
+        `the desktop identifier ${JSON.stringify(identifier)} must be reverse-DNS with letters, digits, '-' and '.' only` +
+          (d.identifier === undefined ? " (set desktop.identifier)" : ""),
+      );
+    else if (/\.app$/i.test(identifier))
+      problems.push(`the desktop identifier ${identifier} must not end in .app (macOS takes it for the bundle)`);
+    for (const key of ["width", "height"] as const) {
+      const v = d.window?.[key];
+      if (v !== undefined && !(Number.isInteger(v) && v > 0))
+        problems.push(`desktop.window.${key} must be a whole number of pixels`);
+    }
+    if (d.bundle !== undefined) {
+      const known = ["app", "dmg", "msi", "nsis", "appimage", "deb", "rpm"];
+      const bad = Array.isArray(d.bundle) ? d.bundle.filter((b) => !known.includes(b)) : [d.bundle];
+      if (bad.length || !Array.isArray(d.bundle) || !d.bundle.length)
+        problems.push(`desktop.bundle must be a list of ${known.join(", ")} (got ${JSON.stringify(d.bundle)})`);
+    }
+    if (d.devCommand !== undefined && d.devCommand !== false && !str(d.devCommand))
+      problems.push("desktop.devCommand must be a command line or false");
+    if (d.devUrl !== undefined && !/^https?:\/\/[^\s/]+/.test(String(d.devUrl)))
+      problems.push(`desktop.devUrl must be an http:// or https:// address (got ${JSON.stringify(d.devUrl)})`);
+  }
   if (problems.length) {
     throw new TvsError("BAD_CONFIG", `${basename(file)} is not valid:\n  - ${problems.join("\n  - ")}`);
   }

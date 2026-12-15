@@ -12,6 +12,36 @@ export {
   randomPackageId,
 } from "./node/commands";
 export type { DoctorReport, DoctorTool, InitOptions } from "./node/commands";
+export {
+  CARGO_TOOL,
+  crateName,
+  DEFAULT_DESKTOP_BUNDLES,
+  DESKTOP_BUNDLES,
+  DESKTOP_DEV_COMMAND,
+  DESKTOP_DEV_URL,
+  DESKTOP_OS,
+  DESKTOP_PROJECT,
+  desktopBundles,
+  desktopPlatform,
+  desktopProjectDir,
+  desktopScaffold,
+  desktopTools,
+  hostDesktop,
+  initDesktop,
+  linuxPlatform,
+  macPlatform,
+  mergeJson,
+  MSVC_TOOL,
+  RUSTC_TOOL,
+  srcTauriDir,
+  tauriConfig,
+  tauriTool,
+  WEBKITGTK_TOOL,
+  WEBVIEW2_TOOL,
+  windowsPlatform,
+  writeTauriConfig,
+  XCODE_CLT_TOOL,
+} from "./node/desktop";
 export { TvsError, isTvsError } from "./node/errors";
 export type { TvsErrorCode } from "./node/errors";
 export { listFiles, placeholderPng, stageApp } from "./node/files";

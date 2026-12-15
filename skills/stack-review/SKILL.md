@@ -63,8 +63,10 @@ Present the review in this order:
 - [ ] SDK tools run only through the `ToolRunner`; a new tool is a `ToolSpec` with a hint, and
       appears in `tvs doctor`.
 - [ ] No password or key is asked for, read or written; signing stays in the SDK's profile.
-- [ ] A command's tool calls are asserted with the fake runner; what was run on a real TV is in
-      the PR body.
+- [ ] A command's tool calls are asserted with the fake runner; what was run on a real TV or
+      desktop is in the PR body.
+- [ ] Desktop: no cross-building is promised; `tauri.conf.json` stays generated from
+      `tvs.config.ts`; an example's `Cargo.toml` keeps `license = "AGPL-3.0-only"`.
 
 ### Tests (see `stack-testing`)
 

@@ -21,3 +21,6 @@ examples/host/public/builtin/
 examples/renderer-bench/public/img/
 examples/renderer-bench/public/tmdb/
 examples/renderer-bench/dist-tizen/
+# Packages tvs writes (tvs.config.ts outDir), and the Rust output of the desktop example.
+dist-tv/
+examples/renderer-bench/desktop/src-tauri/target/

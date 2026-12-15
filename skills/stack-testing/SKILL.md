@@ -82,6 +82,12 @@ assert the exact command lines and the files written.
 - `generate.test.ts`: `config.xml`, `appinfo.json`, `tar`/`ar`/`packIpk` read back with a small
   reader in the test, and the device list readers.
 - `cli.test.ts`: every command and platform, missing tools, failing tools, device choice, `doctor`.
+- `desktop.test.ts`: the desktop platforms (`mac`, `windows`, `linux`, `desktop`), with
+  `makeTauriProject(dir)` (a `src-tauri/` with `Cargo.toml`, icons and the app's own
+  `node_modules/.bin/tauri`) and a fake `tauri build` that writes bundles under
+  `src-tauri/target/release/bundle`; pass `os` (`darwin`, `win32`, `linux`) to `main` to test each
+  OS, its doctor checks and the refusal to cross-build. `tauriConfig` and the scaffold are tested
+  there too.
 
 What a real SDK and TV do is checked by hand (see the `stack-cli` skill).
 

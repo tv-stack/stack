@@ -62,6 +62,12 @@ export default defineConfig({
   },
   // Apple TV (experimental): the NativeScript project beside src/ (see @tv-stack/nativescript).
   tvos: { project: "nativescript" },
+  // Desktop apps (Tauri 2): tvs init desktop writes the project beside src/; tvs writes its
+  // tauri.conf.json from this section. Each OS builds its own packages.
+  desktop: {
+    window: { width: 1280, height: 720, fullscreen: false },
+    bundle: ["dmg", "nsis", "appimage", "deb"],
+  },
 });
 `;
 }

@@ -1,9 +1,11 @@
 # @tv-stack/cli
 
-`tvs`, the one CLI for tv-stack apps on TVs: it builds the web app, packages it for Samsung Tizen
-(a signed `.wgt`) and LG webOS (an `.ipk`), installs and starts it on a TV, lists devices and
-checks the SDK tools. Apple TV is experimental: tvOS has no WebView, so `tvs` builds and runs the
-app's NativeScript project there (`@tv-stack/nativescript`, from the same `src/`).
+`tvs`, the one CLI for tv-stack apps on TVs and desktops: it builds the web app, packages it for
+Samsung Tizen (a signed `.wgt`) and LG webOS (an `.ipk`), installs and starts it on a TV, lists
+devices and checks the SDK tools. The same web build runs as a desktop app on macOS, Windows and
+Linux in a Tauri 2 window (see [Desktop](#desktop-macos-windows-linux)). Apple TV is experimental:
+tvOS has no WebView, so `tvs` builds and runs the app's NativeScript project there
+(`@tv-stack/nativescript`, from the same `src/`).
 
 It is a **devDependency**: `tvs.config.ts` and the `tvs` binary run in Node. Nothing of this
 package goes into the app's bundle (the size check fails if a module of it does).
@@ -23,14 +25,15 @@ Node 22.12 or later. The SDKs are installed apart, and only for the platforms yo
 
 ## Commands
 
-| Command                                          | What it does                                                                                                                                                                        |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tvs init [--id <id>] [--name <name>] [--force]` | Writes `tvs.config.ts` from `package.json`, with a new random Tizen package id. Refuses to overwrite a config without `--force`.                                                    |
-| `tvs build <tizen\|webos\|tvos\|all>`            | Runs the web build (`web.command`), then packages. `all` is `tizen` and `webos`, with one web build. Options: `--skip-web`, `--profile <name>`, `--packager <auto\|ares\|builtin>`. |
-| `tvs install <tizen\|webos> [--device <name>]`   | Installs the package `tvs build` wrote.                                                                                                                                             |
-| `tvs run <tizen\|webos\|tvos> [--device <name>]` | Builds (unless `--no-build`), installs and starts the app. `--skip-web` skips only the web build.                                                                                   |
-| `tvs devices`                                    | The devices each SDK sees: `sdb devices`, `ares-setup-device --list`, the Apple TV simulators.                                                                                      |
-| `tvs doctor`                                     | Which tools are installed (`tizen`, `sdb`, `ares-*`, `ns`, `xcodebuild`, `xcrun`), which are missing or broken, and how to get them.                                                |
+| Command                                                                        | What it does                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tvs init [--id <id>] [--name <name>] [--force]`                               | Writes `tvs.config.ts` from `package.json`, with a new random Tizen package id. Refuses to overwrite a config without `--force`.                                                                                                                                                                                |
+| `tvs init desktop [--force]`                                                   | Writes the Tauri 2 project of the desktop apps (`desktop/src-tauri`, see [Desktop](#desktop-macos-windows-linux)). Keeps files that exist without `--force`.                                                                                                                                                    |
+| `tvs build <tizen\|webos\|tvos\|mac\|windows\|linux\|desktop\|all>`            | Runs the web build (`web.command`), then packages. `desktop` is the desktop platform of this computer's OS. `all` is `tizen`, `webos` and this computer's desktop platform when the app has a Tauri project, with one web build. Options: `--skip-web`, `--profile <name>`, `--packager <auto\|ares\|builtin>`. |
+| `tvs install <tizen\|webos> [--device <name>]`                                 | Installs the package `tvs build` wrote.                                                                                                                                                                                                                                                                         |
+| `tvs run <tizen\|webos\|tvos\|mac\|windows\|linux\|desktop> [--device <name>]` | Builds (unless `--no-build`), installs and starts the app. `--skip-web` skips only the web build. A desktop platform opens a window on the web dev server instead (`tauri dev`).                                                                                                                                |
+| `tvs devices`                                                                  | The devices each SDK sees: `sdb devices`, `ares-setup-device --list`, the Apple TV simulators, this computer for its desktop platform.                                                                                                                                                                          |
+| `tvs doctor`                                                                   | Which tools are installed (`tizen`, `sdb`, `ares-*`, `ns`, `xcodebuild`, `xcrun`; `rustc`, `cargo`, `tauri` and this OS's desktop needs), which are missing or broken, and how to get them.                                                                                                                     |
 
 Every command takes `--config <file>` (default: `tvs.config.ts`, `.mts`, `.js` or `.mjs` in the
 current folder). Exit code 0 on success, 1 on an error; the error says what to do.
@@ -50,6 +53,7 @@ export default defineConfig({
   tizen: { packageId: "AbCdE12345", profile: "my-tv" },
   webos: { packager: "auto" },
   tvos: { project: "nativescript" },
+  desktop: { window: { width: 1280, height: 720 }, bundle: ["dmg", "nsis", "appimage", "deb"] },
 });
 ```
 
@@ -57,18 +61,18 @@ export default defineConfig({
 on 22.13 to 22.17 `tvs` strips the types itself (`module.stripTypeScriptTypes`); on 22.12 name
 the file `tvs.config.js`.
 
-| Option        | Default        | What it is                                                                                                     |
-| ------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `id`          | (required)     | The app id, reverse-DNS (`com.example.news`).                                                                  |
-| `name`        | (required)     | The name the TV shows.                                                                                         |
-| `version`     | (required)     | `major.minor.patch`, numbers only.                                                                             |
-| `description` |                | A short description (Tizen `config.xml`).                                                                      |
-| `vendor`      |                | Who makes the app (Tizen `<author>`, webOS `vendor`).                                                          |
-| `icon`        | a placeholder  | A square PNG (Tizen shows 117 x 117, webOS 80 x 80). Without one, `tvs build` writes a plain icon and says so. |
-| `web.command` | `"vite build"` | The web build, run in a shell in the config's folder with `node_modules/.bin` on the `PATH`. `false` skips it. |
-| `web.dir`     | `"dist"`       | The folder the web build writes.                                                                               |
-| `web.entry`   | `"index.html"` | The page the TV opens, in `web.dir`.                                                                           |
-| `outDir`      | `"dist-tv"`    | Where packages are written (and each platform's staging folder, `<outDir>/<platform>/app`).                    |
+| Option        | Default        | What it is                                                                                                                                 |
+| ------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`          | (required)     | The app id, reverse-DNS (`com.example.news`).                                                                                              |
+| `name`        | (required)     | The name the TV shows.                                                                                                                     |
+| `version`     | (required)     | `major.minor.patch`, numbers only.                                                                                                         |
+| `description` |                | A short description (Tizen `config.xml`).                                                                                                  |
+| `vendor`      |                | Who makes the app (Tizen `<author>`, webOS `vendor`).                                                                                      |
+| `icon`        | a placeholder  | A square PNG (Tizen shows 117 x 117, webOS 80 x 80, desktops up to 1024 x 1024). Without one, `tvs build` writes a plain icon and says so. |
+| `web.command` | `"vite build"` | The web build, run in a shell in the config's folder with `node_modules/.bin` on the `PATH`. `false` skips it.                             |
+| `web.dir`     | `"dist"`       | The folder the web build writes.                                                                                                           |
+| `web.entry`   | `"index.html"` | The page the TV opens, in `web.dir`.                                                                                                       |
+| `outDir`      | `"dist-tv"`    | Where packages are written (and each platform's staging folder, `<outDir>/<platform>/app`).                                                |
 
 `tizen`:
 
@@ -96,6 +100,21 @@ the file `tvs.config.js`.
 
 `tvos`: `project` (default `"nativescript"`): the folder of the NativeScript project beside `src/`
 that runs the app on Apple TV (see [`@tv-stack/nativescript`](../nativescript/README.md)).
+
+`desktop` (see [Desktop](#desktop-macos-windows-linux)):
+
+| Option                          | Default                           | What it is                                                                                                                                  |
+| ------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project`                       | `"desktop"`                       | The folder of the Tauri project (it holds `src-tauri/`), beside `src/`.                                                                     |
+| `identifier`                    | `id`                              | The bundle identifier: reverse-DNS with letters, digits, `-` and `.` only (no `_`), not ending in `.app`.                                   |
+| `window.width`, `window.height` | `1280`, `720`                     | The window's size in pixels.                                                                                                                |
+| `window.fullscreen`             | `false`                           | Open the window full screen.                                                                                                                |
+| `window.resizable`              | `true`                            | Let the user resize the window.                                                                                                             |
+| `window.title`                  | `name`                            | The window's title.                                                                                                                         |
+| `bundle`                        | per OS, see below                 | The packages: `app`, `dmg` (macOS), `msi`, `nsis` (Windows), `appimage`, `deb`, `rpm` (Linux). Each OS makes its own and leaves the others. |
+| `devCommand`                    | `"vite --port 1420 --strictPort"` | The dev server `tvs run` starts in the config's folder. `false`: start it yourself.                                                         |
+| `devUrl`                        | `"http://localhost:1420"`         | The address of that dev server.                                                                                                             |
+| `tauri`                         | `{}`                              | More `tauri.conf.json` fields, merged over the generated ones (objects merge; arrays such as `app.windows` replace).                        |
 
 `tvs` checks the whole config before it runs anything and lists every problem at once.
 
@@ -168,6 +187,55 @@ app/
 - The NativeScript CLI's limits apply: on a network-paired Apple TV, no HMR, debugger or console
   streaming.
 
+### Desktop (macOS, Windows, Linux)
+
+The web build runs in a Tauri 2 window: the system web engine (WKWebView on macOS, WebView2 on
+Windows, WebKitGTK on Linux) in a small Rust shell. The Tauri project sits beside `src/`, as the
+NativeScript one does:
+
+```text
+app/
+  src/                 the app, shared with every platform
+  desktop/             desktop.project (default), written by tvs init desktop
+    src-tauri/
+      Cargo.toml       the Rust package (tauri 2)
+      build.rs
+      src/main.rs      the minimal main: opens the window of tauri.conf.json
+      tauri.conf.json  written by tvs from tvs.config.ts on every desktop build and run
+      icons/           made by tauri icon from icon on the first build
+  tvs.config.ts
+```
+
+App authors write no Rust: `main.rs` only opens the window. `tauri.conf.json` is generated from
+`tvs.config.ts` (name, version, `desktop.identifier`, the window opening `web.entry`, `web.dir` as
+the frontend, `desktop.devUrl`, the icons, then `desktop.tauri` over them), so the config stays the
+one place to change; do not edit the file by hand.
+
+- `tvs build mac` (or `windows`, `linux`, or `desktop` for this computer's OS) runs the web build,
+  writes `tauri.conf.json`, makes the icons with `tauri icon` when `src-tauri/icons/` has none
+  (from `icon`, or a placeholder), runs `tauri build --bundles <list>` in `src-tauri/`, and copies
+  the packages to `<outDir>/<platform>/`.
+- The packages are those of `desktop.bundle` the OS makes. Defaults: `app` and `dmg` on macOS,
+  `nsis` (a setup `.exe`) on Windows, `deb` and `appimage` on Linux.
+- **No cross-building**: each desktop platform builds only on its own OS (Tauri builds for the OS
+  it runs on). `tvs build windows` on a Mac stops at once and says to build on Windows; build each
+  OS on a machine (or CI runner) of that OS. `tvs build all` adds only this computer's platform,
+  and only when the app has a Tauri project.
+- `tvs run mac` runs `tauri dev`: Tauri starts `desktop.devCommand` in the app's folder, waits for
+  `desktop.devUrl` and opens the window on it (the dev server reloads on changes). There is no
+  build first and no `tvs install mac`: a desktop app is installed from its package.
+- The Tauri CLI is the app's own (`node_modules/.bin/tauri`, from `@tauri-apps/cli` 2 in its
+  devDependencies), else a `tauri` on the `PATH`. Rust's `cargo` is found on the `PATH`, in
+  `CARGO`, or in `~/.cargo/bin`; its folder goes first on the `PATH` the Tauri CLI runs with.
+- `tvs doctor` checks `rustc`, `cargo` and `tauri`, and what the OS needs: the Xcode Command Line
+  Tools on macOS (`xcode-select -p`), the MSVC C++ build tools (`vswhere`) and the WebView2 runtime
+  (the registry) on Windows, WebKitGTK 4.1 (`pkg-config --exists webkit2gtk-4.1`) on Linux, each
+  with how to install it.
+- Signing and notarizing use Tauri's own environment variables (`APPLE_SIGNING_IDENTITY` and the
+  others); `tvs` never asks for or stores them. Without them the packages are unsigned.
+
+`examples/renderer-bench/desktop/` is one: the bench's unchanged `src/` as a desktop app.
+
 ### Another platform
 
 Each platform is a `Platform` object (`@tv-stack/cli/node`): its tools (for `doctor`), `build`,
@@ -177,26 +245,32 @@ interface, so another target is one more object in `PLATFORMS` (or in `main(argv
 ## Node API
 
 `@tv-stack/cli/node` exports what the binary uses: `main`, `loadConfig`, `resolveConfig`,
-`initConfig`, `doctor`, the platforms (`tizenPlatform`, `webosPlatform`, `tvosPlatform`), the
-generators (`tizenConfigXml`, `webosAppInfo`, `packIpk`), the device list readers, `createRunner`
+`initConfig`, `initDesktop`, `doctor`, the platforms (`tizenPlatform`, `webosPlatform`,
+`tvosPlatform`, `macPlatform`, `windowsPlatform`, `linuxPlatform`), the generators
+(`tizenConfigXml`, `webosAppInfo`, `packIpk`, `tauriConfig`, `desktopScaffold`), the device list readers, `createRunner`
 and the `ToolRunner` interface every SDK call goes through (tests pass a fake one).
 
 ## Errors
 
 `TvsError` with a `code`: `BAD_ARGS`, `CONFIG_NOT_FOUND`, `BAD_CONFIG`, `TOOL_MISSING` (with how
 to get the tool), `TOOL_FAILED` (with the end of the tool's output and a hint when one is known),
-`NOT_BUILT` (run `tvs build` first), `NO_DEVICE`, `UNSUPPORTED`.
+`NOT_BUILT` (run `tvs build` first), `NO_DEVICE`, `UNSUPPORTED` (also a desktop platform of
+another OS).
 
 ## Tested
 
 - Unit tests (Vitest, every SDK tool mocked): config loading and checks, `config.xml` and
   `appinfo.json`, the `.ipk` archive read back, the device list readers, and every command's
-  calls to the tools.
+  calls to the tools, the desktop commands included (`tauri.conf.json`, the bundles of each OS,
+  the doctor's checks on macOS, Windows and Linux).
 - By hand on macOS with the real tools: `tvs build all` with Tizen Studio and the webOS CLI (the
   built-in `.ipk` matches the layout `ares-package` writes); `tvs run tizen --device <IP>` built,
   signed, installed and started the app on a Samsung TV (UA43TU8000). `tvs doctor` and `tvs
 devices` against the installed SDKs.
-- Not tested: the built-in `.ipk` and `tvs run webos` on an LG TV or emulator, and the Apple TV
+- By hand on macOS (Apple Silicon) with Rust 1.99 and `@tauri-apps/cli` 2.13.1: `tvs init
+desktop`, `tvs doctor`, `tvs build desktop` (a release build of the renderer bench and its
+  `.dmg`) and `tvs run desktop` (the window on the bench's Vite dev server).
+- Not tested: the Windows and Linux desktop builds on those OSes (mocked only). The built-in `.ipk` and `tvs run webos` on an LG TV or emulator, and the Apple TV
   commands with Xcode (tested with the tools mocked only).
 
 ## Limits
@@ -204,6 +278,7 @@ devices` against the installed SDKs.
 - No signing for webOS (webOS apps are not signed by the developer) and no store upload.
 - `tvs run` does not watch files or reload; use the web dev server for that.
 - Windows: the SDKs' `.bat` and `.cmd` tools run through a shell; not tested there.
+- Desktop: no cross-building (each OS builds its own packages), no store upload, and no updater.
 
 ## License
 
