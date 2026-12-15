@@ -1,4 +1,4 @@
-import { TextureCache, type Entry } from "./atlas";
+import { TextureCache, type Entry, type Page } from "./atlas";
 import { packColor, toRgba, type Color } from "./color";
 import {
   GLBackend,
@@ -31,9 +31,9 @@ import {
   type Layout,
   type NodeOwner,
   type NodeProps,
+  type NodeTexture,
 } from "./node";
 import { CanvasText, layoutText, type TextLayout } from "./text";
-import type { DynamicTexture, DynamicTextureHost } from "./texture";
 
 /** Options of {@link createRenderer}. */
 export interface RendererOptions {
@@ -167,12 +167,6 @@ export interface Renderer {
       maxWidth?: number;
     },
   ): TextLayout;
-  /**
-   * Resizes the stage (`width`, `height`), optional pixel ratio (`ratio`, e.g. devicePixelRatio;
-   * keeps the current ratio when omitted), canvas backing store, viewport and `root` node at
-   * runtime without losing existing WebGL textures or state.
-   */
-  resize(width: number, height: number, ratio?: number): void;
   /** Stops drawing and frees the GL resources. */
   destroy(): void;
 }
@@ -184,14 +178,16 @@ interface LiveClip extends Scissor {
   parent: Scissor | null;
 }
 
-interface DrawState {
+/** @internal What the renderer keeps of a node (`node.draw`). */
+export interface DrawState {
   shadow: number;
   fill: number;
   image: number;
   text: number[];
   imageKey: string | null;
   imageEntry: Entry<WebGLTexture> | null;
-  texture: DynamicTexture | null;
+  /** The `texture` that draws the node, kept here by the texture itself. */
+  texture?: NodeTexture | null;
   textKeys: string[];
   /** The text layout the keys were made for (made again only when it changes; null: make them again). */
   keysFor: TextLayout | null | undefined;
@@ -253,6 +249,23 @@ function cover(box: number[], x0: number, y0: number, x1: number, y1: number): v
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+/**
+ * @internal The renderer as its opt-in parts see it (`/dynamic-texture`, `/resize`), the owner of its
+ * nodes (`renderer.root.owner`). Small and general on purpose: what only one of them needs is in that
+ * part, which may wrap a method (`detach`) to hear of it.
+ */
+export interface RendererOwner extends NodeOwner {
+  renderer?: Renderer;
+  gl: GLBackend;
+  /** The whole canvas, what nodes outside any clip are culled against. */
+  screen: Scissor;
+  /**
+   * The next frame draws this part of the screen (canvas pixels) again, though no quad changed: other
+   * pixels in a texture, another canvas size. `ratio` is the pixel ratio from now on.
+   */
+  redraw(x: number, y: number, w: number, h: number, ratio: number): void;
+}
+
 const raf: (cb: (t: number) => void) => unknown =
   typeof requestAnimationFrame === "function"
     ? (cb) => requestAnimationFrame(cb)
@@ -265,12 +278,12 @@ const raf: (cb: (t: number) => void) => unknown =
  * node's kinds of quads changed, and draws with as few draw calls as textures and clips allow.
  */
 export function createRenderer(options: RendererOptions = {}): Renderer {
-  let width = options.width || 1920;
-  let height = options.height || 1080;
+  const width = options.width || 1920;
+  const height = options.height || 1080;
   let ratio = options.ratio || 1;
   const canvas = options.canvas || document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * ratio));
-  canvas.height = Math.max(1, Math.round(height * ratio));
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
   if (!options.canvas) (options.target || document.body).appendChild(canvas);
   const damageOn = !!options.damage;
   const attributes: WebGLContextAttributes = {
@@ -291,8 +304,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
   const decoder = options.imageDecoder || createImageDecoder(options.imageWorker !== false);
-  const preloadMargin = options.preloadMargin === undefined ? 540 : options.preloadMargin;
-  let preload = preloadMargin * ratio;
+  let preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
   const clearRgba = toRgba(options.clearColor === undefined ? 0x000000ff : options.clearColor);
   const clear: [number, number, number, number] = [
     (clearRgba >>> 24) / 255,
@@ -322,7 +334,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let cap = 1024;
   let data = new Float32Array(cap * QUAD_FLOATS);
   let u32 = new Uint32Array(data.buffer);
-  let slotTex: (WebGLTexture | null)[] = [];
+  let slotPage: (Page<WebGLTexture> | null)[] = [];
   // Each slot's program and layer.
   const slotProgram: number[] = [];
   const slotLayer: number[] = [];
@@ -349,27 +361,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let batches: Batch[] = [];
   let batchCount = 0;
   let displayDirty = true;
-  let screenResized = false;
-
-  // --- dynamic textures ---
-  const activeTextures = new Set<DynamicTexture>();
-  const dirtyTextures = new Set<DynamicTexture>();
-  let dynBytes = 0;
-  const dynHost: DynamicTextureHost = {
-    gl,
-    markDirty(tex) {
-      activeTextures.add(tex);
-      dirtyTextures.add(tex);
-      requestFrame();
-    },
-    onBytes(delta) {
-      dynBytes += delta;
-    },
-    onDetach(tex) {
-      dirtyTextures.delete(tex);
-      activeTextures.delete(tex);
-    },
-  };
 
   // --- translate layers ---
   // Layer i's offset (canvas pixels) is offsets[2i], offsets[2i + 1]; index 0 is the screen.
@@ -463,7 +454,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function alloc(): number {
     if (freeSlots.length) return freeSlots.pop()!;
     if (used === cap) grow();
-    slotTex[used] = null;
+    slotPage[used] = null;
     slotEntry[used] = null;
     slotProgram[used] = PROGRAM_FILL;
     slotLayer[used] = 0;
@@ -491,7 +482,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const b = slot * 4;
     addDamage(bounds[b]!, bounds[b + 1]!, bounds[b + 2]!, bounds[b + 3]!);
     if (ordered[slot]) see(slot, slotLayer[slot]!);
-    slotTex[slot] = null;
+    slotPage[slot] = null;
     slotEntry[slot] = null;
     freeSlots.push(slot);
   }
@@ -661,7 +652,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         text: [],
         imageKey: null,
         imageEntry: null,
-        texture: null,
         textKeys: [],
         keysFor: undefined,
         textEntries: [],
@@ -870,33 +860,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
   }
 
-  function uploadDynamic(): void {
-    if (!dirtyTextures.size) return;
-    dirtyTextures.forEach((tex) => {
-      dirtyTextures.delete(tex);
-      const res = tex._sync();
-      if (res === 2) tex._users.forEach((n) => n.mark(DIRTY_VISUAL));
-      else if (res === 1) {
-        tex._users.forEach((n) => {
-          const st = n.draw as DrawState | undefined;
-          if (st && st.image >= 0 && ordered[st.image]) {
-            const L = slotLayer[st.image]!;
-            see(st.image, L);
-            if (damageOn) {
-              const b = st.image * 4;
-              addDamage(
-                bounds[b]! + offsets[L * 2]!,
-                bounds[b + 1]! + offsets[L * 2 + 1]!,
-                bounds[b + 2]!,
-                bounds[b + 3]!,
-              );
-            }
-          }
-        });
-      }
-    });
-  }
-
   function textEntry(node: Node, key: string, line: string, t: TextLayout): Entry<WebGLTexture> | null {
     let e = texts.get(key) || null;
     if (e) return e;
@@ -1018,45 +981,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       writeQuad(st.shadow, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
 
-    // Image or dynamic texture (looked up first: the border goes on the top quad).
-    let entry: Entry<WebGLTexture> | null = null;
-    let dynTex: WebGLTexture | null = null;
-    let dynW = 0;
-    let dynH = 0;
+    // Image (looked up first: the border goes on the top quad).
+    const tex = st.texture || node._texture;
+    let entry: Entry<WebGLTexture> | null = tex ? tex._entry(node) : null;
     let variant = false;
     const fit = fitOf(node._fit);
-    const lastDyn = st.texture;
-    const nextDyn = node._texture && !node._texture.destroyed ? node._texture : null;
-    if (lastDyn !== nextDyn) {
-      if (lastDyn) lastDyn._detach(node);
-      st.texture = null;
-      if (nextDyn) {
-        if (nextDyn._host && nextDyn._host !== dynHost) {
-          // `_attach` throws in the middle of this walk: the next frame walks the whole tree again.
-          node.flags |= DIRTY_VISUAL;
-          first = displayDirty = true;
-        }
-        nextDyn._attach(dynHost, node);
-        activeTextures.add(nextDyn);
-      }
-      st.texture = nextDyn;
-    }
-    if (nextDyn !== null) {
-      if (nextDyn._dirty) {
-        dirtyTextures.delete(nextDyn);
-        // Made here: nodes that had it before it had pixels are written again (in the next frame).
-        if (nextDyn._sync() === 2)
-          nextDyn._users.forEach((n) => {
-            if (n !== node) n.mark(DIRTY_VISUAL);
-          });
-      }
-      if (w > 0 && h > 0 && nextDyn._glTexture !== null && nextDyn._width > 0 && nextDyn._height > 0) {
-        dynTex = nextDyn._glTexture;
-        dynW = nextDyn._width;
-        dynH = nextDyn._height;
-      }
-    }
-    if (nextDyn === null && node._src !== null && w > 0 && h > 0) {
+    if (!node._texture && node._src !== null && w > 0 && h > 0) {
       const [key, dw, dh] = imageKeyFor(node._src, node._w, node._h, fit);
       if (key !== st.imageKey) {
         unuse(imageUsers, st.imageKey, node);
@@ -1110,16 +1040,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     if (node._src === null) st.event = null;
     const isText = node._text !== null;
-    const hasImage = entry !== null || dynTex !== null;
     // A contained image does not cover the box: the border goes on the fill.
-    const borderOnImage = hasImage && fit !== 1;
+    const borderOnImage = entry !== null && fit !== 1;
 
     // Fill and border. An opaque image that covers the box hides the fill under it (same box,
     // same corners): it is not drawn, which saves filling those pixels twice.
     const fillAlpha =
-      borderOnImage && entry !== null && entry.opaque && a >= 1
-        ? 0
-        : node._color & 0xff || (node._gradient ? node._colorEnd & 0xff : 0);
+      borderOnImage && entry!.opaque && a >= 1 ? 0 : node._color & 0xff || (node._gradient ? node._colorEnd & 0xff : 0);
     if (!isText && (fillAlpha || (node._borderWidth && !borderOnImage))) {
       if (st.fill < 0) st.fill = alloc();
       const c0 = packColor(node._color, a);
@@ -1151,15 +1078,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       writeQuad(st.fill, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
 
-    if (hasImage) {
+    if (entry) {
       if (st.image < 0) st.image = alloc();
-      const tex = entry ? entry.page.texture : dynTex!;
-      const pw = entry ? entry.page.width : dynW;
-      const ph = entry ? entry.page.height : dynH;
-      const rx = entry ? entry.rect.x : 0;
-      const ry = entry ? entry.rect.y : 0;
-      const rw = entry ? entry.rect.w : dynW;
-      const rh = entry ? entry.rect.h : dynH;
+      const p = entry.page;
+      const rc = entry.rect;
       const tint = packColor(0xffffffff, a);
       // The first and last pixel centres sample the first and last texel centres: drawn at its
       // own size (images are resized to it) the image maps 1:1, texel on pixel, with no bilinear
@@ -1170,8 +1092,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       // texels across). A resized image already has that shape: both are then the whole texture.
       let iw = w;
       let ih = h;
-      let gw = rw;
-      let gh = rh;
+      let gw = rc.w;
+      let gh = rc.h;
       if (variant) {
         iw = gw;
         ih = gh;
@@ -1192,8 +1114,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       const kx = iw > 1 ? (gw - 1) / (iw - 1) : 0;
       const ky = ih > 1 ? (gh - 1) / (ih - 1) : 0;
-      const u0 = rx + (rw - gw) / 2 + 0.5 - 0.5 * kx;
-      const v0 = ry + (rh - gh) / 2 + 0.5 - 0.5 * ky;
+      const u0 = rc.x + (rc.w - gw) / 2 + 0.5 - 0.5 * kx;
+      const v0 = rc.y + (rc.h - gh) / 2 + 0.5 - 0.5 * ky;
       const ib = borderOnImage ? node._borderWidth : 0;
       writeQuad(
         st.image,
@@ -1203,10 +1125,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         iw,
         ih,
         0,
-        u0 / pw,
-        v0 / ph,
-        (u0 + iw * kx) / pw,
-        (v0 + ih * ky) / ph,
+        u0 / p.width,
+        v0 / p.height,
+        (u0 + iw * kx) / p.width,
+        (v0 + ih * ky) / p.height,
         node._radius * s,
         ib * s,
         0,
@@ -1215,26 +1137,19 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         false,
         packColor(node._borderColor, a),
       );
-      setEntry(st.image, tex, entry);
+      setEntry(st.image, p, entry);
     } else if (st.image >= 0) {
-      if (lastDyn || nextDyn) {
-        // A dynamic texture with no pixels now: its quad is freed, so no batch binds a deleted texture.
-        release(st.image);
-        st.image = -1;
-      } else {
-        // Kept as an empty quad while its next image loads (a card a rail reuses): the image that
-        // comes, on the same atlas page, is drawn without a new draw order. Freed with the node.
-        writeQuad(st.image, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
-        slotEntry[st.image] = null;
-      }
+      // Kept as an empty quad while its next image loads (a card a rail reuses): the image that
+      // comes, on the same atlas page, is drawn without a new draw order. Freed with the node.
+      writeQuad(st.image, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
+      slotEntry[st.image] = null;
     }
 
     // Text lines.
     const t = isText ? node.textLayout : undefined;
     const lines = t ? t.lines : [];
     let keys = st.textKeys;
-    // A new layout comes with new text or font (or `resize` to another
-    // ratio clears `keysFor`): only then new keys.
+    // A new layout comes with new text or font (another ratio clears `keysFor`): only then new keys.
     if (t !== st.keysFor) {
       keys = [];
       for (let i = 0; i < lines.length; i++)
@@ -1289,7 +1204,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         false,
         0,
       );
-      setEntry(st.text[i]!, p.texture, e);
+      setEntry(st.text[i]!, p, e);
     }
     // At alpha 0 its quads stay, empty: a leaf that hides and shows again (a focus mask as the focus
     // leaves its list) keeps its place in the draw order.
@@ -1303,20 +1218,19 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     else needy.delete(node);
   }
 
-  // A quad's texture. A quad of the draw order that takes another texture goes to another batch:
-  // the order is built again. One that takes another entry on the same page (a reused card's new
-  // image or text) keeps its batch, and the entry is kept from eviction like those the last build
-  // listed.
-  function setEntry(slot: number, tex: WebGLTexture, e: Entry<WebGLTexture> | null): void {
+  // A quad's texture. A quad of the draw order that takes another page goes to another batch: the
+  // order is built again. One that takes another entry on the same page (a reused card's new image
+  // or text) keeps its batch, and the entry is kept from eviction like those the last build listed.
+  function setEntry(slot: number, page: Page<WebGLTexture>, e: Entry<WebGLTexture>): void {
     if (ordered[slot]) {
-      if (slotTex[slot] !== tex) displayDirty = true;
-      if (e && !e.inList) {
+      if (slotPage[slot] !== page) displayDirty = true;
+      if (!e.inList) {
         e.inList = true;
         e.used = frame;
         listEntries.push(e);
       }
     }
-    slotTex[slot] = tex;
+    slotPage[slot] = page;
     slotEntry[slot] = e;
   }
 
@@ -1448,10 +1362,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     release(st.fill);
     release(st.image);
     for (const s of st.text) release(s);
-    if (st.texture) {
-      st.texture._detach(node);
-      st.texture = null;
-    }
     unuse(imageUsers, st.imageKey, node);
     for (const k of st.textKeys) unuse(textUsers, k, node);
     writeLater.delete(node);
@@ -1539,7 +1449,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const st = node.draw as DrawState | undefined;
     const inLayer = !!st && !!st.layer && st.layer.layerIndex > 0;
     if (st) {
-      if (st.clip !== clip || screenResized) {
+      if (st.clip !== clip) {
         st.clip = clip;
         // In view against the new clip (a layer's quads are not culled).
         if (!inLayer) {
@@ -1786,6 +1696,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ordered.fill(0);
     for (let i = 0; i < n; i++) {
       const slot = order[i]!;
+      const page = slotPage[slot];
       const clip = orderClip[i]!;
       const e = slotEntry[slot];
       if (e) {
@@ -1794,7 +1705,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         listEntries.push(e);
       }
       const program = slotProgram[slot]!;
-      const tex = TEXTURED[program] ? slotTex[slot] || null : null;
+      const tex = TEXTURED[program] && page ? page.texture : null;
       const layer = slotLayer[slot]!;
       const o = slot * 4;
       const x0 = bounds[o]!;
@@ -1882,7 +1793,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     gl.uploadIndices(indices, indexCount);
     displayDirty = false;
-    screenResized = false;
     stats.rebuilt = true;
     if (damageOn) addDamage(0, 0, canvas.width, canvas.height);
   }
@@ -1953,6 +1863,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (lost || destroyed) return;
     const t0 = now();
     budgetEnd = t0 + uploadBudget;
+    // Before the tickers: a dynamic texture uploads its pixels in one.
+    gl.uploadBytes = 0;
     let again = false;
     for (let i = 0; i < tickers.length; i++) {
       if (!tickers[i]!(t)) tickers.splice(i--, 1);
@@ -1969,24 +1881,22 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const idle =
       !root.flags &&
       !displayDirty &&
+      !shown &&
       !movedNodes.length &&
       !ready.length &&
       !writeLater.size &&
       !preloadNow &&
-      !unrounded &&
-      !dirtyTextures.size;
+      !unrounded;
     if (idle) {
       stats.idle++;
       if (again || settling.size || readyPreloads.length) requestFrame();
       return;
     }
     frame++;
-    gl.uploadBytes = 0;
     gl.drawCalls = 0;
     written = 0;
     stats.rebuilt = false;
     uploadReady(true, quiet);
-    uploadDynamic();
     const t1 = now();
     runLayout(root);
     const t2 = now();
@@ -2046,9 +1956,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.drawCalls = gl.drawCalls;
     stats.quads = indexCount / 6;
     stats.uploadBytes = gl.uploadBytes;
-    stats.imageBytes = images.bytes + dynBytes;
+    stats.imageBytes = images.bytes;
     stats.textBytes = texts.bytes;
-    stats.textureBytes = stats.imageBytes + texts.bytes;
+    stats.textureBytes = images.bytes + texts.bytes;
     stats.pendingUploads = ready.length + pending.size;
     if (preloadQueue.size) pumpPreloads();
     stats.preloads = preloadQueue.size + readyPreloads.length + preloading;
@@ -2061,16 +1971,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.imageWorker = decoder.worker;
     sendEvents();
     for (const l of listeners) l(stats);
-    if (
-      again ||
-      ready.length ||
-      readyPreloads.length ||
-      writeLater.size ||
-      root.flags ||
-      settling.size ||
-      unrounded ||
-      dirtyTextures.size
-    )
+    if (again || ready.length || readyPreloads.length || writeLater.size || root.flags || settling.size || unrounded)
       requestFrame();
   }
 
@@ -2119,7 +2020,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     preloadQueue.clear();
     images.reset();
     texts.reset();
-    activeTextures.forEach((tex) => tex._lost(true));
     // Every quad again: a full upload of the vertex buffer.
     const all = (n: Node) => {
       n.mark(DIRTY_VISUAL | DIRTY_TRANSFORM);
@@ -2136,7 +2036,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   canvas.addEventListener("webglcontextlost", onLost, false);
   canvas.addEventListener("webglcontextrestored", onRestored, false);
 
-  const owner: NodeOwner = {
+  const owner: RendererOwner = {
+    gl,
+    screen,
+    redraw: (x, y, w, h, r) => {
+      preload *= r / ratio;
+      ratio = r;
+      shown = true;
+      addDamage(x, y, w, h);
+    },
     requestFrame,
     invalidateDisplay: () => {
       displayDirty = true;
@@ -2170,18 +2078,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const root = new Node({ w: width, h: height });
   attachRoot(root, owner);
 
-  const renderer: Renderer = {
+  return (owner.renderer = {
     root,
     canvas,
-    get width() {
-      return width;
-    },
-    get height() {
-      return height;
-    },
-    get ratio() {
-      return ratio;
-    },
+    width,
+    height,
+    ratio,
     stats,
     createNode: (props) => new Node(props),
     requestFrame,
@@ -2217,55 +2119,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         canvasText.measure,
         canvasText.capHeight,
       ),
-    resize(nextWidth: number, nextHeight: number, nextRatio?: number) {
-      if (destroyed) return;
-      const w = nextWidth > 0 ? nextWidth : width;
-      const h = nextHeight > 0 ? nextHeight : height;
-      const r = nextRatio !== undefined && nextRatio > 0 ? nextRatio : ratio;
-      const cw = Math.max(1, Math.round(w * r));
-      const ch = Math.max(1, Math.round(h * r));
-      if (w === width && h === height && r === ratio && canvas.width === cw && canvas.height === ch) return;
-      const ratioChanged = r !== ratio;
-      width = w;
-      height = h;
-      ratio = r;
-      preload = preloadMargin * ratio;
-      if (canvas.width !== cw) canvas.width = cw;
-      if (canvas.height !== ch) canvas.height = ch;
-      screen.w = cw;
-      screen.h = ch;
-      root.setSize(w, h);
-      screenResized = true;
-      displayDirty = true;
-      shown = true;
-      const visit = (n: Node) => {
-        const st = n.draw as DrawState | undefined;
-        if (ratioChanged) {
-          if (st) {
-            st.keysFor = null;
-            // Its rect is in the old ratio's pixels: culled against the screen until the order is built.
-            st.clip = null;
-          }
-          n.flags |= DIRTY_VISUAL | DIRTY_TRANSFORM | (n.children.length ? DIRTY_CHILD : 0);
-        } else if (st && (!st.inView || (st.imageKey !== null && !st.imageEntry) || st.textEntries.indexOf(null) >= 0))
-          n.mark(DIRTY_VISUAL);
-        for (const c of n.children) visit(c);
-      };
-      visit(root);
-      if (damageOn) addDamage(0, 0, cw, ch);
-      requestFrame();
-    },
     destroy() {
       destroyed = true;
       decoder.destroy();
       canvas.removeEventListener("webglcontextlost", onLost, false);
       canvas.removeEventListener("webglcontextrestored", onRestored, false);
-      activeTextures.forEach((tex) => tex._lost(false));
-      activeTextures.clear();
-      dirtyTextures.clear();
+      detachTree(root, owner);
       images.reset();
       texts.reset();
     },
-  };
-  return renderer;
+  });
 }

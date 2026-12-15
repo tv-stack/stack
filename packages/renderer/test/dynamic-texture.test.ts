@@ -1,6 +1,8 @@
 import { createSignal, flush as flushSolid } from "solid-js";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createDynamicTexture, type DynamicTextureSource } from "@tv-stack/renderer";
+import * as root from "@tv-stack/renderer";
+import { createDynamicTexture, type DynamicTextureSource } from "@tv-stack/renderer/dynamic-texture";
+import { resize } from "@tv-stack/renderer/resize";
 import { createElement, effect, render, setProp } from "@tv-stack/renderer/solid";
 import type { JSX as RendererJSX } from "@tv-stack/renderer/solid/jsx-runtime";
 import { fakeImages, fakeRenderer } from "./fake-gl";
@@ -351,6 +353,21 @@ describe("DynamicTexture", () => {
     expect(drawn()).toHaveLength(1);
   });
 
+  test("a texture nobody updates is uploaded again after a context loss", () => {
+    const { renderer, drawn, gl } = fakeRenderer();
+    const tex = createDynamicTexture(fakeCanvas(640, 360));
+    renderer.root.insert(renderer.createNode({ w: 640, h: 360, texture: tex }));
+    renderer.flush();
+    gl.loseContext();
+    gl.restoreContext();
+    renderer.flush();
+    expect(gl.createdTextures).toHaveLength(2);
+    expect(gl.deletedTextures).toHaveLength(0);
+    expect(gl.drawTextures).toEqual([gl.createdTextures[1]]);
+    expect(drawn()).toHaveLength(1);
+    expect(renderer.stats.imageBytes).toBe(640 * 360 * 4);
+  });
+
   test("texture takes precedence over src and falling back to src works when texture is cleared", async () => {
     fakeImages({ "a.png": [400, 200] });
     const { renderer, drawn, gl, settle } = fakeRenderer();
@@ -569,7 +586,7 @@ describe("DynamicTexture", () => {
     fakeImages({ "a.png": [100, 100] });
     const { renderer, gl, drawn, settle } = fakeRenderer();
     const tex = createDynamicTexture(fakeCanvas(100, 100));
-    const card = renderer.createNode({ w: 100, h: 100, texture: tex });
+    const card = renderer.createNode({ x: 20, y: 20, w: 100, h: 100, texture: tex });
     renderer.root.insert(card);
     renderer.root.insert(renderer.createNode({ x: 200, w: 50, h: 50, color: 0xff0000ff }));
     renderer.flush();
@@ -642,7 +659,119 @@ describe("DynamicTexture", () => {
   });
 });
 
-describe("renderer.resize", () => {
+describe("without the opt-in imports", () => {
+  test("neither feature is in the root entry, and using one is a type error", () => {
+    expect(Object.keys(root).filter((k) => /dynamic|resize/i.test(k))).toEqual([]);
+    const { renderer } = fakeRenderer();
+    // @ts-expect-error: `resize(renderer, ...)` of "@tv-stack/renderer/resize"
+    expect(() => renderer.resize(800, 600)).toThrow(TypeError);
+    // @ts-expect-error: a canvas is drawn through `createDynamicTexture`
+    renderer.root.insert(renderer.createNode({ w: 10, h: 10, texture: fakeCanvas(10, 10) }));
+    expect(() => renderer.flush()).toThrow(TypeError);
+  });
+});
+
+describe("DynamicTexture on the renderer's own hooks", () => {
+  test("a texture of a node taken out just before renderer.destroy() is freed and works in another renderer", () => {
+    const r1 = fakeRenderer();
+    const tex = createDynamicTexture(fakeCanvas(100, 100));
+    const node = r1.renderer.createNode({ w: 100, h: 100, texture: tex });
+    r1.renderer.root.insert(node);
+    r1.renderer.flush();
+    r1.renderer.root.remove(node);
+    r1.renderer.destroy();
+    expect(r1.gl.liveTextures.size).toBe(0);
+
+    const r2 = fakeRenderer();
+    r2.renderer.root.insert(r2.renderer.createNode({ w: 100, h: 100, texture: tex }));
+    r2.renderer.flush();
+    expect(r2.drawn()).toHaveLength(1);
+    // The first renderer's context coming back changes nothing in the second.
+    r1.gl.restoreContext();
+    expect(r2.gl.liveTextures.size).toBe(1);
+  });
+
+  test("a destroyed texture is taken off its nodes, which draw their src", async () => {
+    fakeImages({ "a.png": [100, 100] });
+    const { renderer, drawn, gl, settle } = fakeRenderer();
+    const tex = createDynamicTexture(fakeCanvas(100, 100));
+    const node = renderer.createNode({ w: 100, h: 100, src: "a.png", texture: tex });
+    renderer.root.insert(node);
+    renderer.flush();
+    tex.destroy();
+    expect(node.texture).toBeNull();
+    await settle();
+    expect(drawn()).toHaveLength(1);
+    expect(gl.drawTextures).not.toContain(gl.deletedTextures[0]);
+  });
+
+  test("new pixels draw a frame only when a node with them is on the screen, and damage follows its layer", () => {
+    const { renderer, gl, scissors } = fakeRenderer({ damage: true });
+    const tex = createDynamicTexture(fakeCanvas(100, 100));
+    const layer = renderer.createNode({ x: 200, y: 100, w: 400, h: 200, layer: true });
+    const node = renderer.createNode({ x: 10, y: 10, w: 100, h: 100, texture: tex });
+    layer.insert(node);
+    renderer.root.insert(layer);
+    renderer.flush();
+    renderer.flush();
+
+    tex.update();
+    renderer.flush();
+    expect(gl.texSubImage2D).toHaveLength(1);
+    // The quad is at 210, 110 to 310, 210: all of it, and little more.
+    const [x, y, w, h] = scissors()[0]!;
+    expect([x <= 210 && x >= 208, y <= 110 && y >= 108, x + w >= 310, y + h >= 210]).toEqual([true, true, true, true]);
+    expect([x + w <= 313, y + h <= 213]).toEqual([true, true]);
+
+    // Frames drawn for new pixels, after `change` is drawn (twice: a layer settles on whole pixels).
+    const frames = (change: () => void) => {
+      change();
+      renderer.flush();
+      renderer.flush();
+      const before = renderer.stats.frames;
+      tex.update();
+      renderer.flush();
+      return renderer.stats.frames - before;
+    };
+    expect(frames(() => (layer.hidden = true))).toBe(0);
+    expect(frames(() => layer.set({ hidden: false, alpha: 0 }))).toBe(0);
+    expect(frames(() => layer.set({ alpha: 1, x: 5000 }))).toBe(0);
+    expect(frames(() => layer.set({ x: 200 }))).toBe(1);
+    expect(gl.texSubImage2D).toHaveLength(5);
+  });
+
+  test("two textures updated in one frame redraw both places", () => {
+    const { renderer, scissors } = fakeRenderer({ damage: true });
+    const a = createDynamicTexture(fakeCanvas(100, 100));
+    const b = createDynamicTexture(fakeCanvas(100, 100));
+    renderer.root.insert(renderer.createNode({ w: 100, h: 100, texture: a }));
+    renderer.root.insert(renderer.createNode({ x: 300, w: 100, h: 100, texture: b }));
+    renderer.flush();
+    a.update();
+    b.update();
+    renderer.flush();
+    expect(scissors()[0]).toEqual([0, 0, 401, 101]);
+  });
+
+  test("stats count the textures on top of the atlases, and not once they are gone", async () => {
+    fakeImages({ "a.png": [100, 100] });
+    const { renderer, settle } = fakeRenderer();
+    renderer.root.insert(renderer.createNode({ w: 100, h: 100, src: "a.png" }));
+    await settle();
+    const before = { ...renderer.stats };
+    const node = renderer.createNode({ x: 200, w: 100, h: 100, texture: createDynamicTexture(fakeCanvas(64, 32)) });
+    renderer.root.insert(node);
+    renderer.flush();
+    const bytes = 64 * 32 * 4;
+    expect({ ...renderer.stats }.imageBytes).toBe(before.imageBytes + bytes);
+    expect({ ...renderer.stats }.textureBytes).toBe(before.textureBytes + bytes);
+    node.texture = null;
+    renderer.flush();
+    expect(renderer.stats.imageBytes).toBe(before.imageBytes);
+  });
+});
+
+describe("resize", () => {
   test("updates viewport, canvas backing store, root bounds, layout, and preserves GL textures", async () => {
     fakeImages({ "a.png": [400, 200] });
     const { renderer, drawn, gl, settle } = fakeRenderer({ width: 1280, height: 720, ratio: 1 });
@@ -672,7 +801,7 @@ describe("renderer.resize", () => {
     expect(liveBefore).toBe(2); // 1 atlas page + 1 dynamic texture
 
     // Resize stage to 1600x900 (same ratio): preserves all existing GL textures!
-    renderer.resize(1600, 900);
+    resize(renderer, 1600, 900);
     renderer.flush();
 
     expect(renderer.width).toBe(1600);
@@ -711,7 +840,7 @@ describe("renderer.resize", () => {
     expect(offsets().slice(0, 2)).toEqual([50, 40]);
 
     // Switch DPR from 1 to 2 at the same stage size.
-    renderer.resize(1000, 600, 2);
+    resize(renderer, 1000, 600, 2);
     renderer.flush();
 
     expect(renderer.width).toBe(1000);
@@ -737,11 +866,11 @@ describe("renderer.resize", () => {
 
     expect(drawn()).toHaveLength(1);
 
-    renderer.resize(1400, 600);
+    resize(renderer, 1400, 600);
     renderer.flush();
     expect(drawn()).toHaveLength(2);
 
-    renderer.resize(800, 600);
+    resize(renderer, 800, 600);
     renderer.flush();
     expect(drawn()).toHaveLength(1);
   });
@@ -752,13 +881,13 @@ describe("renderer.resize", () => {
     renderer.flush();
 
     const framesBefore = renderer.stats.frames;
-    renderer.resize(1280, 720);
-    renderer.resize(1280, 720, 1);
+    resize(renderer, 1280, 720);
+    resize(renderer, 1280, 720, 1);
     renderer.flush();
     expect(renderer.stats.frames).toBe(framesBefore);
 
     renderer.destroy();
-    renderer.resize(800, 600, 2);
+    resize(renderer, 800, 600, 2);
     expect(renderer.width).toBe(1280);
     expect(renderer.height).toBe(720);
     expect(renderer.ratio).toBe(1);
@@ -772,7 +901,7 @@ describe("renderer.resize", () => {
     expect(gl.resolution).toEqual([1280, 720]);
 
     // No node is modified; resize alone must trigger a draw with the new backing store, viewport, and u_res.
-    renderer.resize(1600, 900);
+    resize(renderer, 1600, 900);
     renderer.flush();
     expect(renderer.canvas.width).toBe(1600);
     expect(renderer.canvas.height).toBe(900);
@@ -791,7 +920,7 @@ describe("renderer.resize", () => {
     expect(calls.at(-1)).toMatchObject({ width: 200, height: 100 });
     expect(rasters.some((r) => r.text === "Live" && r.font.indexOf("24px") >= 0)).toBe(true);
 
-    renderer.resize(1000, 600, 2);
+    resize(renderer, 1000, 600, 2);
     await settle();
 
     expect(calls.at(-1)).toMatchObject({ width: 400, height: 200 });
@@ -810,13 +939,13 @@ describe("renderer.resize", () => {
     expect(calls.some((c) => c.width === 600 && c.height === 450)).toBe(true);
 
     // Drop to 1x (drops the 2x variant while keeping the 2x base image in the atlas cache).
-    renderer.resize(1200, 800, 1);
+    resize(renderer, 1200, 800, 1);
     await settle();
     calls.length = 0;
 
     // Return to 2x: 2x base is already cached so only the resize frame writes `card`.
     // Without clearing stale 1x `st.clip`, `card` looks out of view and never requests 600x450 again.
-    renderer.resize(1200, 800, 2);
+    resize(renderer, 1200, 800, 2);
     await settle();
     expect(calls.some((c) => c.width === 600 && c.height === 450)).toBe(true);
   });
@@ -830,7 +959,7 @@ describe("renderer.resize", () => {
 
     // Clear text and change ratio before the next frame.
     label.text = null;
-    renderer.resize(800, 600, 2);
+    resize(renderer, 800, 600, 2);
     renderer.flush();
 
     // Advance past keepFrames (2) so `texts.trim(frame)` evicts the old 1x "Old" entry during frame 4.
@@ -850,7 +979,7 @@ describe("renderer.resize", () => {
     renderer.flush();
 
     gl.loseContext();
-    renderer.resize(1920, 1080, 1.5);
+    resize(renderer, 1920, 1080, 1.5);
     expect(renderer.width).toBe(1920);
     expect(renderer.height).toBe(1080);
     expect(renderer.ratio).toBe(1.5);
