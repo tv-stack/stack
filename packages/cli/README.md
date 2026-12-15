@@ -10,7 +10,8 @@ tvOS has no WebView, so `tvs` builds and runs the app's NativeScript project the
 It is a **devDependency**: `tvs.config.ts` and the `tvs` binary run in Node. Nothing of this
 package goes into the app's bundle (the size check fails if a module of it does).
 
-Docs: https://tv-stack.github.io/cli/ (Vietnamese: https://tv-stack.github.io/vi/cli/).
+Docs: https://tv-stack.github.io/cli/ and the desktop guide https://tv-stack.github.io/cli/desktop
+(Vietnamese: https://tv-stack.github.io/vi/cli/, https://tv-stack.github.io/vi/cli/desktop).
 
 ## Install
 

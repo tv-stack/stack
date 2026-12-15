@@ -389,7 +389,8 @@ for the loader. See the `stack-testing` skill.
 - The docs website is the long form of the READMEs, one page per topic, in English and
   Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/,
   https://tv-stack.github.io/hot-update/, https://tv-stack.github.io/api/ and
-  https://tv-stack.github.io/player/ and https://tv-stack.github.io/cli/ (Vietnamese under `/vi/`:
+  https://tv-stack.github.io/player/ and https://tv-stack.github.io/cli/ (with the desktop guide at
+  https://tv-stack.github.io/cli/desktop) (Vietnamese under `/vi/`:
   `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`, `/vi/player/`, `/vi/cli/`).
   It is **not built in this repository**: its pages are Markdown in the
   `tv-stack/tv-stack.github.io` repository (`docs/en/<name>/` and `docs/vi/<name>/`), built by that
