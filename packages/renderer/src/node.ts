@@ -578,7 +578,6 @@ export class Node {
     if (v === undefined) v = null;
     if (v !== this._texture) {
       this._texture = v;
-      if (this.owner) this.owner.invalidateDisplay();
       this.mark(DIRTY_VISUAL);
     }
   }

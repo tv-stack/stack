@@ -57,8 +57,8 @@ function sourceDims(source: DynamicTextureSource, out: [number, number]): boolea
  * `node.texture = tex` and call `tex.update()` (or `tex.invalidate()`) whenever the source's pixels
  * change: same-size frames upload in place with `texSubImage2D` without rebuilding the draw order
  * or rewriting node quads. The WebGL texture is deleted automatically when the last attached node
- * leaves the tree, when `tex.source` is set to `null`, or when `tex.destroy()` or
- * `renderer.destroy()` is called.
+ * is freed (in the frame after it leaves the tree), when `tex.source` is set to `null`, or when
+ * `tex.destroy()` or `renderer.destroy()` is called.
  */
 export class DynamicTexture {
   declare _source: DynamicTextureSource | null;
@@ -73,7 +73,7 @@ export class DynamicTexture {
   declare _users: Set<Node>;
 
   constructor(source: DynamicTextureSource | null = null) {
-    this._source = source === undefined ? null : source;
+    this._source = source;
     this._uploadedSource = null;
     this._width = 0;
     this._height = 0;
@@ -137,18 +137,15 @@ export class DynamicTexture {
     if (this._host) this._host.onDetach(this);
     this._host = null;
     if (this._users.size) {
-      this._users.forEach((n) => {
-        n.mark(DIRTY_VISUAL);
-        if (n.owner) n.owner.invalidateDisplay();
-      });
+      this._users.forEach((n) => n.mark(DIRTY_VISUAL));
       this._users.clear();
     }
   }
 
   /** @internal */
-  _releaseGl(): void {
+  _releaseGl(del = true): void {
     if (this._glTexture !== null) {
-      if (this._host) this._host.gl.deleteTexture(this._glTexture);
+      if (del && this._host) this._host.gl.deleteTexture(this._glTexture);
       this._glTexture = null;
     }
     this._uploadedSource = null;
@@ -163,16 +160,11 @@ export class DynamicTexture {
   /** @internal */
   _attach(host: DynamicTextureHost, node: Node): void {
     if (this._destroyed) return;
-    if (this._host && this._host !== host) {
-      this._releaseGl();
-      this._host.onDetach(this);
-    }
+    if (this._host && this._host !== host)
+      throw new Error("This DynamicTexture is drawn by another renderer: create one for each renderer.");
     this._host = host;
     this._users.add(node);
-    if (this._dirty || (this._source !== null && this._glTexture === null)) {
-      this._dirty = true;
-      host.markDirty(this);
-    }
+    if (this._source !== null && this._glTexture === null) this._dirty = true;
   }
 
   /** @internal */
@@ -187,17 +179,7 @@ export class DynamicTexture {
 
   /** @internal Called on WebGL context restore (`keepHost: true`) or `renderer.destroy()` (`keepHost: false`). */
   _lost(keepHost: boolean): void {
-    if (this._glTexture !== null) {
-      if (!keepHost && this._host) this._host.gl.deleteTexture(this._glTexture);
-      this._glTexture = null;
-    }
-    this._uploadedSource = null;
-    if (this._bytes) {
-      if (this._host) this._host.onBytes(-this._bytes);
-      this._bytes = 0;
-    }
-    this._width = 0;
-    this._height = 0;
+    this._releaseGl(!keepHost);
     if (keepHost) {
       if (this._source !== null) {
         this._dirty = true;

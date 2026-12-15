@@ -125,7 +125,7 @@ Every property is a setter that marks what it changes; `node.set(props)` sets se
 | `color`, `colorEnd`, `gradient`                                                       | Fill, or a `vertical`/`horizontal` gradient; the text color of a text node; the tint of an image.                                                                                                                                                                                                                             |
 | `radius`, `border: { width, color }`, `shadow: { color, blur, spread, x, y }`         | Rounded corners, an inside border, a blurred shadow.                                                                                                                                                                                                                                                                          |
 | `src`                                                                                 | Image URL, drawn over the fill, decoded at the box size (see `resizeImages`).                                                                                                                                                                                                                                                 |
-| `texture`                                                                             | Live {@link DynamicTexture} (canvas, bitmap, video), drawn over the fill; takes precedence over `src` (below).                                                                                                                                                                                                                |
+| `texture`                                                                             | Live `DynamicTexture` (canvas, bitmap, video), drawn over the fill; takes precedence over `src` (below).                                                                                                                                                                                                                      |
 | `fit`                                                                                 | How the image fills the box: `fill` (default) stretches it, `contain` draws all of it at its own shape in the middle (the fill and border show around it), `cover` fills the box with the middle of the image.                                                                                                                |
 | `onLoad(node, { width, height })`, `onError(node, error)`                             | The image is in and drawn (with the file's own size), or did not load: once per `src`, after the frame.                                                                                                                                                                                                                       |
 | `onLayout(node, { x, y, w, h })`                                                      | After the frame in which the node's place in its parent (layout included) or its size changed.                                                                                                                                                                                                                                |
@@ -189,11 +189,16 @@ tex.update(); // or tex.invalidate(), or tex.update(nextBitmap)
   quad. Unready sources (a `<video>` with `readyState < 2`, or a 0x0 canvas) are skipped safely
   without GL errors until ready.
 - **Automatic GPU cleanup and context restore.** One `DynamicTexture` may be shared across multiple
-  nodes (one upload, batched draw calls). Its WebGL texture is deleted automatically when the last
-  bound node leaves the tree, when `tex.source` becomes `null`, or when `tex.destroy()` or
+  nodes (one upload, batched draw calls). Its WebGL texture is deleted automatically in the
+  next frame after the last bound node leaves the tree (a node put back before that frame keeps
+  it), when `tex.source` becomes `null`, or when `tex.destroy()` or
   `renderer.destroy()` is called; re-inserting a node or recovering from `webglcontextlost`
-  recreates and re-uploads from `tex.source`. `DynamicTexture` is tree-shaken out of apps that do
-  not import it.
+  recreates and re-uploads from `tex.source`.
+- **One renderer at a time.** A WebGL texture belongs to one context, so drawing a `DynamicTexture`
+  in a second renderer while a node of the first still has it throws in the second one's frame.
+  Create one for each renderer, or let the first draw a frame without it (or destroy it) first.
+- **Size.** The class itself (`src/texture.ts`) is only in apps that import it. The part inside the
+  renderer (the `texture` prop, uploads, batching) and `resize()` are in every app that draws with it.
 
 ### Layers
 

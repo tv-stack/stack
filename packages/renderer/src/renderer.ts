@@ -193,8 +193,8 @@ interface DrawState {
   imageEntry: Entry<WebGLTexture> | null;
   texture: DynamicTexture | null;
   textKeys: string[];
-  /** The text layout the keys were made for (made again only when it changes). */
-  keysFor: TextLayout | undefined;
+  /** The text layout the keys were made for (made again only when it changes; null: make them again). */
+  keysFor: TextLayout | null | undefined;
   textEntries: (Entry<WebGLTexture> | null)[];
   inView: boolean;
   /** The layer the node's quads are in (null: the screen). */
@@ -1025,18 +1025,28 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const fit = fitOf(node._fit);
     const lastDyn = st.texture;
     const nextDyn = node._texture && !node._texture.destroyed ? node._texture : null;
-    if (st.texture !== nextDyn) {
-      if (st.texture) st.texture._detach(node);
-      st.texture = nextDyn;
+    if (lastDyn !== nextDyn) {
+      if (lastDyn) lastDyn._detach(node);
+      st.texture = null;
       if (nextDyn) {
-        activeTextures.add(nextDyn);
+        if (nextDyn._host && nextDyn._host !== dynHost) {
+          // `_attach` throws in the middle of this walk: the next frame walks the whole tree again.
+          node.flags |= DIRTY_VISUAL;
+          first = displayDirty = true;
+        }
         nextDyn._attach(dynHost, node);
+        activeTextures.add(nextDyn);
       }
+      st.texture = nextDyn;
     }
     if (nextDyn !== null) {
       if (nextDyn._dirty) {
         dirtyTextures.delete(nextDyn);
-        nextDyn._sync();
+        // Made here: nodes that had it before it had pixels are written again (in the next frame).
+        if (nextDyn._sync() === 2)
+          nextDyn._users.forEach((n) => {
+            if (n !== node) n.mark(DIRTY_VISUAL);
+          });
       }
       if (w > 0 && h > 0 && nextDyn._glTexture !== null && nextDyn._width > 0 && nextDyn._height > 0) {
         dynTex = nextDyn._glTexture;
@@ -1206,7 +1216,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       setEntry(st.image, tex, entry);
     } else if (st.image >= 0) {
       if (lastDyn || nextDyn) {
-        // Dynamic texture cleared or destroyed: drop its slot so no batch binds a deleted texture.
+        // A dynamic texture with no pixels now: its quad is freed, so no batch binds a deleted texture.
         release(st.image);
         st.image = -1;
       } else {
@@ -1221,7 +1231,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const t = isText ? node.textLayout : undefined;
     const lines = t ? t.lines : [];
     let keys = st.textKeys;
-    // A new layout comes with new text or font (the ratio never changes): only then new keys.
+    // A new layout comes with new text or font (or `resize` to another
+    // ratio clears `keysFor`): only then new keys.
     if (t !== st.keysFor) {
       keys = [];
       for (let i = 0; i < lines.length; i++)
@@ -2101,7 +2112,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     images.reset();
     texts.reset();
     activeTextures.forEach((tex) => tex._lost(true));
-    dynBytes = 0;
     // Every quad again: a full upload of the vertex buffer.
     const all = (n: Node) => {
       n.mark(DIRTY_VISUAL | DIRTY_TRANSFORM);
@@ -2223,15 +2233,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const visit = (n: Node) => {
         const st = n.draw as DrawState | undefined;
         if (ratioChanged) {
-          if (st) st.keysFor = undefined;
+          if (st) {
+            st.keysFor = null;
+            // Its rect is in the old ratio's pixels: culled against the screen until the order is built.
+            st.clip = null;
+          }
           n.flags |= DIRTY_VISUAL | DIRTY_TRANSFORM | (n.children.length ? DIRTY_CHILD : 0);
         } else if (st && (!st.inView || (st.imageKey !== null && !st.imageEntry) || st.textEntries.indexOf(null) >= 0))
           n.mark(DIRTY_VISUAL);
         for (const c of n.children) visit(c);
       };
       visit(root);
-      if (!ratioChanged && needy.size) needy.forEach((n) => n.mark(DIRTY_VISUAL));
-      if (liveClips.length) clipsMoved = true;
       if (damageOn) addDamage(0, 0, cw, ch);
       requestFrame();
     },
@@ -2243,7 +2255,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       activeTextures.forEach((tex) => tex._lost(false));
       activeTextures.clear();
       dirtyTextures.clear();
-      dynBytes = 0;
       images.reset();
       texts.reset();
     },

@@ -153,16 +153,19 @@ create its canvas through `document`.
   `node.texture`): standalone WebGL1 NPOT-safe textures (`LINEAR`, `CLAMP_TO_EDGE`, no mipmaps) for
   `HTMLCanvasElement`, `OffscreenCanvas`, `ImageBitmap`, `HTMLVideoElement` and `HTMLImageElement`.
   `src/renderer.ts` and `src/node.ts` only import `DynamicTexture` as a type, so `src/texture.ts`
-  tree-shakes out of apps that do not import it. Same-size updates (`tex.update()` /
+  tree-shakes out of apps that do not import it (the renderer's side of it and `resize()` do not). Same-size updates (`tex.update()` /
   `tex.invalidate()`) run `uploadDynamic` -> `texSubImage2D` in place before `update()` with zero
   quad rewrites or draw-order rebuilds; dimension changes reallocate with 6-arg `texImage2D` and
   mark user nodes `DIRTY_VISUAL`. `slotTex` holds the `WebGLTexture` directly so dynamic textures
   share batching, `fit`, `radius`, `border` and layers with atlas images. GL textures are deleted
-  when the last user node detaches (`freeNode`), when `source` becomes `null`, or on `destroy()`.
+  when the last user node detaches (`freeNode`, in the frame after it left the tree), when `source`
+  becomes `null`, or on `destroy()`; a quad whose dynamic texture has no pixels is freed, not kept
+  empty like an atlas image's, so no batch binds a deleted texture. A texture first uploaded in
+  `writeNode` marks its other users. One renderer at a time: `_attach` throws for a second one.
 - Live resize (`renderer.resize(width, height, ratio?)`): updates stage `width`/`height`, optional
   `ratio`, `canvas.width`/`canvas.height`, `screen`, `preload` and `root.setSize` without deleting
   existing GL textures; `GLBackend.draw` updates `gl.viewport` and `u_res`. A `ratio` change clears
-  each node's `keysFor` and marks every node `DIRTY_VISUAL | DIRTY_TRANSFORM` so quads, layers and
+  each node's `keysFor` (to `null`) and `clip` (the old ratio's pixels) and marks every node `DIRTY_VISUAL | DIRTY_TRANSFORM` so quads, layers and
   text re-rasterize at the new ratio; a size-only change refreshes `st.inView` (`screenResized`) and
   marks previously culled or unloaded nodes `DIRTY_VISUAL`.
 

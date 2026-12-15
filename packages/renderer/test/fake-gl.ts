@@ -199,6 +199,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
               if (!t) return;
               stats.deletedTextures.push(t);
               stats.liveTextures.delete(t);
+              // As WebGL does: a deleted texture is no longer bound.
+              if (boundTexture === t) boundTexture = null;
             };
           case "bindTexture":
             return (_target: number, t: object | null) => {
