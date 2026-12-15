@@ -27,6 +27,7 @@ import {
   DIRTY_VISUAL,
   Node,
   attachRoot,
+  detachTree,
   type Layout,
   type NodeOwner,
   type NodeProps,
@@ -668,8 +669,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   function touchUsers(map: Map<string, Set<Node>>, key: string): void {
     const set = map.get(key);
+    // Written again: the draw order is built again if their quads change (`writeNode`).
     if (set) set.forEach((n) => n.mark(DIRTY_VISUAL));
-    displayDirty = true;
   }
 
   function requestImage(
@@ -857,6 +858,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return k + st.text.length * 1e6;
   }
 
+  function emptyText(st: DrawState, i: number, x: number, y: number): void {
+    const slot = st.text[i]!;
+    if (slot < 0) return;
+    writeQuad(slot, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
+    slotEntry[slot] = null;
+  }
+
   // Rewrites a node's quads from its world transform and look.
   function writeNode(node: Node): void {
     const st = state(node);
@@ -869,7 +877,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const h = node._h * s;
     const a = node.wa;
     const before = kinds(st);
-    const pageBefore = st.image >= 0 ? slotPage[st.image] : null;
     // Quads are written in their layer's space; the screen position adds the layer's offset.
     const L = st.layer ? st.layer.layerIndex : 0;
     quadLayer = L;
@@ -1106,11 +1113,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         false,
         packColor(node._borderColor, a),
       );
-      slotPage[st.image] = p;
-      slotEntry[st.image] = entry;
+      setEntry(st.image, p, entry);
     } else if (st.image >= 0) {
-      release(st.image);
-      st.image = -1;
+      // Kept as an empty quad while its next image loads (a card a rail reuses): the image that
+      // comes, on the same atlas page, is drawn without a new draw order. Freed with the node.
+      writeQuad(st.image, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
+      slotEntry[st.image] = null;
     }
 
     // Text lines.
@@ -1127,8 +1135,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       st.textKeys = keys;
       st.keysFor = t;
     }
-    while (st.text.length > lines.length) release(st.text.pop()!);
+    // Lines it no longer has, or not drawn yet, keep their quads, empty, as an image does.
     while (st.text.length < lines.length) st.text.push(-1);
+    for (let i = lines.length; i < st.text.length; i++) emptyText(st, i, x, y);
     const color = node._color & 0xff ? node._color : 0xffffffff;
     const tc = packColor(color, a);
     st.textEntries.length = lines.length;
@@ -1138,10 +1147,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       st.textEntries[i] = e;
       if (!e && !(inView || near)) waits = true;
       if (!e) {
-        if (st.text[i]! >= 0) {
-          release(st.text[i]!);
-          st.text[i] = -1;
-        }
+        emptyText(st, i, x, y);
         continue;
       }
       if (st.text[i]! < 0) st.text[i] = alloc();
@@ -1174,13 +1180,34 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         false,
         0,
       );
-      slotPage[st.text[i]!] = p;
-      slotEntry[st.text[i]!] = e;
+      setEntry(st.text[i]!, p, e);
+    }
+    // At alpha 0 its quads stay, empty: a leaf that hides and shows again (a focus mask as the focus
+    // leaves its list) keeps its place in the draw order.
+    if (a <= 0) {
+      for (const slot of [st.shadow, st.fill, st.image, ...st.text])
+        if (slot >= 0) writeQuad(slot, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
     const after = kinds(st);
-    if (after !== before || (st.image >= 0 && slotPage[st.image] !== pageBefore)) displayDirty = true;
+    if (after !== before) displayDirty = true;
     if (L > 0 && waits) needy.add(node);
     else needy.delete(node);
+  }
+
+  // A quad's texture. A quad of the draw order that takes another page goes to another batch: the
+  // order is built again. One that takes another entry on the same page (a reused card's new image
+  // or text) keeps its batch, and the entry is kept from eviction like those the last build listed.
+  function setEntry(slot: number, page: Page<WebGLTexture>, e: Entry<WebGLTexture>): void {
+    if (ordered[slot]) {
+      if (slotPage[slot] !== page) displayDirty = true;
+      if (!e.inList) {
+        e.inList = true;
+        e.used = frame;
+        listEntries.push(e);
+      }
+    }
+    slotPage[slot] = page;
+    slotEntry[slot] = e;
   }
 
   // Moves one quad by dx, dy (positions only).
@@ -1249,7 +1276,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (lines) {
       // Text snaps to whole pixels at scale 1, so its place is worked out again.
       const k = node.ws;
-      for (let i = 0; i < st.text.length; i++) {
+      for (let i = 0; i < st.text.length && i < lines.length; i++) {
         const slot = st.text[i]!;
         if (slot < 0) continue;
         const line = lines[i]!;
@@ -1391,7 +1418,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let order: number[] = [];
   let orderClip: (Scissor | null)[] = [];
   function collect(node: Node, clip: Scissor | null): void {
-    if (node._hidden || node._alpha <= 0) return;
+    // A node at alpha 0 is left out with what it holds; a leaf keeps its (empty) quads in the order.
+    if (node._hidden || (node._alpha <= 0 && node.children.length)) return;
     const st = node.draw as DrawState | undefined;
     const inLayer = !!st && !!st.layer && st.layer.layerIndex > 0;
     if (st) {
@@ -1500,6 +1528,119 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return false;
   }
 
+  // Nodes taken out of the tree since the last frame (`moved`), each followed by the parent it left.
+  const movedNodes: Node[] = [];
+
+  function inTree(node: Node): boolean {
+    for (let p: Node | null = node; p; p = p.parent) if (p === root) return true;
+    return false;
+  }
+
+  // The nearest clip and layer around `node` (itself included), or null when it is not drawn (hidden,
+  // at alpha 0, out of the tree).
+  function contextOf(node: Node): [Node | null, Node | null] | null {
+    let clip: Node | null = null;
+    let layer: Node | null = null;
+    let p: Node | null = node;
+    for (; p; p = p.parent) {
+      if (p._hidden || p._alpha <= 0) return null;
+      if (!clip && p._clip) clip = p;
+      if (!layer && p.layerIndex > 0) layer = p;
+      if (p === root) return [clip, layer];
+    }
+    return null;
+  }
+
+  // The last quad of the order drawn before `node` in the tree (from the subtrees before it, then its
+  // parents' own quads), or -1.
+  function orderBefore(node: Node): number {
+    const last = (n: Node): number => {
+      for (let i = n.children.length - 1; i >= 0; i--) {
+        const at = last(n.children[i]!);
+        if (at >= 0) return at;
+      }
+      return own(n);
+    };
+    const own = (n: Node): number => {
+      const st = n.draw as DrawState | undefined;
+      let at = -1;
+      if (st)
+        for (const s of [st.shadow, st.fill, st.image, ...st.text])
+          if (s >= 0 && ordered[s]) at = Math.max(at, orderIndex[s]!);
+      return at;
+    };
+    for (let n: Node = node; n.parent; n = n.parent) {
+      const siblings = n.parent.children;
+      for (let i = siblings.indexOf(n) - 1; i >= 0; i--) {
+        const at = last(siblings[i]!);
+        if (at >= 0) return at;
+      }
+      const at = own(n.parent);
+      if (at >= 0) return at;
+    }
+    return -1;
+  }
+
+  // Whether the draw order still holds after the moves: each moved node went between parents
+  // under the same clip and layer, and none of its quads overlaps a quad of that layer drawn between
+  // where it was and where it goes (quads drawn before or after both keep their order to it). Its
+  // quads were written this frame.
+  function movesKeepOrder(): boolean {
+    const mine = new Set<number>();
+    const slotsOf = (n: Node): boolean => {
+      const st = n.draw as DrawState | undefined;
+      if (st) {
+        for (const s of [st.shadow, st.fill, st.image, ...st.text]) {
+          if (s < 0) continue;
+          if (!ordered[s]) return false;
+          mine.add(s);
+        }
+      }
+      for (const c of n.children) if (!slotsOf(c)) return false;
+      return true;
+    };
+    for (let i = 0; i < movedNodes.length; i += 2) {
+      const node = movedNodes[i]!;
+      if (node.owner !== owner) continue;
+      const was = contextOf(movedNodes[i + 1]!);
+      const now = node.parent && contextOf(node.parent);
+      if (!was || !now || was[0] !== now[0] || was[1] !== now[1]) return false;
+      mine.clear();
+      if (!slotsOf(node)) return false;
+      if (!mine.size) continue;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const s of mine) {
+        lo = Math.min(lo, orderIndex[s]!);
+        hi = Math.max(hi, orderIndex[s]!);
+      }
+      const to = orderBefore(node) + 0.5;
+      lo = Math.min(lo, to);
+      hi = Math.max(hi, to);
+      const layer = now[1] ? now[1].layerIndex : 0;
+      for (let k = 0; k < batchCount; k++) {
+        const b = batches[k]!;
+        if (b.layer !== layer) continue;
+        for (const t of b.slots) {
+          if (mine.has(t) || orderIndex[t]! < lo || orderIndex[t]! > hi) continue;
+          const o = t * 4;
+          if (bounds[o + 2]! <= 0 || bounds[o + 3]! <= 0) continue;
+          for (const s of mine) {
+            const q = s * 4;
+            if (
+              bounds[q]! < bounds[o]! + bounds[o + 2]! &&
+              bounds[o]! < bounds[q]! + bounds[q + 2]! &&
+              bounds[q + 1]! < bounds[o + 1]! + bounds[o + 3]! &&
+              bounds[o + 1]! < bounds[q + 1]! + bounds[q + 3]!
+            )
+              return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
   function rebuild(): void {
     order = [];
     orderClip = [];
@@ -1550,8 +1691,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       orderBounds[o + 1] = y0;
       orderBounds[o + 2] = x1 - x0;
       orderBounds[o + 3] = y1 - y0;
-      // An empty quad draws nothing.
-      if (x1 <= x0 || y1 <= y0) continue;
+      // An empty quad draws nothing, but takes its place in a batch of its kind like any other: a look
+      // that comes back (a fill or a ring that was cleared, a leaf at alpha 0 shown again) is drawn
+      // without building the order again.
       let target: Batch | undefined;
       for (let k = batchCount - 1; k >= 0 && k >= batchCount - LOOKBACK; k--) {
         const b = batches[k]!;
@@ -1704,7 +1846,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (again) lastAnimated = t0;
     const quiet = t0 - lastAnimated >= PRELOAD_QUIET;
     const preloadNow = readyPreloads.length > 0 && quiet;
-    const idle = !root.flags && !displayDirty && !ready.length && !writeLater.size && !preloadNow && !unrounded;
+    const idle =
+      !root.flags &&
+      !displayDirty &&
+      !movedNodes.length &&
+      !ready.length &&
+      !writeLater.size &&
+      !preloadNow &&
+      !unrounded;
     if (idle) {
       stats.idle++;
       if (again || settling.size || readyPreloads.length) requestFrame();
@@ -1745,6 +1894,18 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     images.trim(frame);
     texts.trim(frame);
     const t3 = now();
+    if (movedNodes.length) {
+      // Taken out and not put back: let go now. Put back: moved, the order holds or is built again.
+      let kept = true;
+      for (let i = 0; i < movedNodes.length; i += 2) {
+        const node = movedNodes[i]!;
+        if (node.owner !== owner || node.parent) continue;
+        detachTree(node, owner);
+        kept = false;
+      }
+      if (!kept || (!displayDirty && !movesKeepOrder())) displayDirty = true;
+      movedNodes.length = 0;
+    }
     if (displayDirty) rebuild();
     else if (clipsMoved) moveClips();
     clipsMoved = false;
@@ -1789,7 +1950,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const box: Layout = { x: n._x + n._lx, y: n._y + n._ly, w: n._w, h: n._h };
       const st = n.draw as DrawState | undefined;
       // An earlier callback may have taken it out of the tree.
-      if (!st) continue;
+      if (!st || !inTree(n)) continue;
       const key = box.x + " " + box.y + " " + box.w + " " + box.h;
       if (st.box !== key && n.onLayout) n.onLayout(n, box);
       st.box = key;
@@ -1851,6 +2012,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     },
     attach: () => {},
     detach: freeNode,
+    moved: (node, from) => {
+      movedNodes.push(node, from);
+      requestFrame();
+    },
     measureText: (node) =>
       node._text === null
         ? undefined
