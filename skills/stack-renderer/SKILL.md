@@ -26,8 +26,10 @@ create its canvas through `document`.
   still (`exact` unchanged) or was just placed is rounded, and `unrounded` keeps one more frame
   coming to round a layer that stopped between pixels (`roundLayers`). On a TV every presented frame costs (below), so keep new changes going through
   `see()` or setting `shown`.
+- The walks of every frame (`update`, `collect`, the batches of `rebuild`) use indexed `for` loops:
+  `for...of` runs far slower on the TVs' old engines (Chromium 53 on webOS 4.5).
 - Order: tickers (animations) → uploads of decoded images (within `uploadBudget` ms, at least
-  one) → `runLayout` (dirty containers only, deepest first) → `update` (world transforms down the
+  one; a decoded image no node draws any more, as a reused card took another `src`, is closed, not uploaded) → `runLayout` (dirty containers only, deepest first) → `update` (world transforms down the
   dirty paths; `writeNode` for nodes whose look changed; `shiftNode` for nodes that only moved,
   which adds the move to the positions of their quads; a layer that only moved updates its
   offset and stops there) → atlas `trim` → `rebuild` (only when the
