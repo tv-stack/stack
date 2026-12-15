@@ -838,7 +838,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     while (ready.length && (force || now() < budgetEnd)) {
       const p = ready.shift()!;
       pending.delete(p.key);
-      if (p.variant && !variantUsers.has(p.key) && !imageUsers.has(p.key)) {
+      // No node draws it any more (a reused card took another image before this one came, a node
+      // was dropped): not uploaded. A node that asks for it again has it decoded again.
+      if (!variantUsers.has(p.key) && !imageUsers.has(p.key)) {
         p.decoded!.close();
         continue;
       }
@@ -912,7 +914,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // Which quads a node has, to see when its draw order entry changes.
   function kinds(st: DrawState): number {
     let k = (st.shadow >= 0 ? 1 : 0) + (st.fill >= 0 ? 2 : 0) + (st.image >= 0 ? 4 : 0);
-    for (const t of st.text) k = k * 2 + (t >= 0 ? 1 : 0);
+    for (let i = 0; i < st.text.length; i++) k = k * 2 + (st.text[i]! >= 0 ? 1 : 0);
     return k + st.text.length * 1e6;
   }
 
@@ -1520,7 +1522,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const childForce = isLayer ? relayer || (moved && (node.ws !== ows || node.wa !== owa)) : moved || relayer;
     if (childForce || full || f & DIRTY_CHILD) {
       const inner = isLayer ? node : layer;
-      for (const c of node.children) update(c, node, childForce, inner, full);
+      // Indexed loops in the walks of every frame: an old engine (Chromium 53 on a TV) runs `for...of` far slower.
+      const children = node.children;
+      for (let i = 0; i < children.length; i++) update(children[i]!, node, childForce, inner, full);
     }
   }
 
@@ -1548,7 +1552,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         if (st.shadow >= 0) push(st.shadow, clip);
         if (st.fill >= 0) push(st.fill, clip);
         if (st.image >= 0) push(st.image, clip);
-        for (const s of st.text) if (s >= 0) push(s, clip);
+        for (let i = 0; i < st.text.length; i++) if (st.text[i]! >= 0) push(st.text[i]!, clip);
       }
     }
     if (node._clip) {
@@ -1562,7 +1566,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       clip = rect;
     }
-    for (const c of node.children) collect(c, clip);
+    const children = node.children;
+    for (let i = 0; i < children.length; i++) collect(children[i]!, clip);
   }
   // A clip node's scissor on the screen, cut to the clip around it; in a layer, the layer's offset
   // is added.
@@ -1627,8 +1632,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (b.layer !== layer) return true;
     const box = b.box;
     if (x1 <= box[0]! || x0 >= box[2]! || y1 <= box[1]! || y0 >= box[3]!) return false;
-    for (const s of b.slots) {
-      const o = s * 4;
+    const slots = b.slots;
+    for (let i = 0; i < slots.length; i++) {
+      const o = slots[i]! * 4;
       if (
         x1 > bounds[o]! &&
         x0 < bounds[o]! + bounds[o + 2]! &&
@@ -1849,7 +1855,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       b.start = at;
       const c = b.scissor;
       if (c) hash = (hash * 31 + c.x * 7 + c.y * 5 + c.w * 3 + c.h) | 0;
-      for (const slot of b.slots) {
+      const slots = b.slots;
+      for (let j = 0; j < slots.length; j++) {
+        const slot = slots[j]!;
         slotBatch[slot] = k;
         const q = slot * 4;
         const x = bounds[q]! + offsets[b.layer * 2]!;

@@ -111,6 +111,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
   scissors(): ([number, number, number, number] | null)[];
   /** Recorded WebGL calls and context loss triggers. */
   gl: FakeGLStats;
+  /** The size (width, height) of every source uploaded into a texture page so far. */
+  uploads(): [number, number][];
 } {
   let vertices: Float32Array = new Float32Array(0);
   let offsets: number[] = [];
@@ -120,6 +122,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
   let scissor: [number, number, number, number] | null = null;
   let scissorOn = false;
   let callScissors: ([number, number, number, number] | null)[] = [];
+  const uploads: [number, number][] = [];
   const names = new Map<string, number>();
   const revNames = new Map<number, string>();
   const listeners = new Map<string, Set<(e: Event) => void>>();
@@ -220,6 +223,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
           case "texSubImage2D":
             return (...args: unknown[]) => {
               stats.texSubImage2D.push({ texture: boundTexture, args });
+              const source = args[6] as { width: number; height: number };
+              uploads.push([source.width, source.height]);
             };
           case "bufferData":
             return (target: number, data: unknown) => {
@@ -322,6 +327,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
     },
     offsets: () => offsets,
     scissors: () => callScissors,
+    uploads: () => uploads,
     async settle() {
       for (let i = 0; i < 5; i++) {
         renderer.flush();
