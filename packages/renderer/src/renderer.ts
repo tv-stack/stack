@@ -807,7 +807,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     while (ready.length && (force || now() < budgetEnd)) {
       const p = ready.shift()!;
       pending.delete(p.key);
-      if (p.variant && !variantUsers.has(p.key) && !imageUsers.has(p.key)) {
+      // No node draws it any more (a reused card took another image before this one came, a node
+      // was dropped): not uploaded. A node that asks for it again has it decoded again.
+      if (!variantUsers.has(p.key) && !imageUsers.has(p.key)) {
         p.decoded!.close();
         continue;
       }
