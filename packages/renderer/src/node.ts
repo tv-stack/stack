@@ -52,6 +52,13 @@ export interface NodeOwner {
   attach(node: Node): void;
   /** A node left it: free its quads and textures. */
   detach(node: Node): void;
+  /**
+   * A node with no layer and no clip in it was taken out of `from`, and keeps its owner and its
+   * quads until the next frame. Then the owner lets it go (`detachTree`) if it is still out of the
+   * tree, or, put back by then, checks whether its draw order still holds. Without it, a node taken
+   * out is let go at once.
+   */
+  moved?(node: Node, from: Node): void;
   /** Lays out a text node's lines (sync), or `undefined` when text is not available. */
   measureText(node: Node): TextLayout | undefined;
 }
@@ -316,6 +323,8 @@ export class Node {
   /** Adds a child at the end, or before `before`. A node in another parent is moved. */
   insert(child: Node, before?: Node | null): Node {
     if (child.parent) child.parent.remove(child);
+    // Taken out of another renderer's tree in this frame: that one lets it go now.
+    if (child.owner && child.owner !== this.owner) detachTree(child, child.owner);
     const i = before ? this.children.indexOf(before) : -1;
     if (i < 0) this.children.push(child);
     else this.children.splice(i, 0, child);
@@ -325,8 +334,9 @@ export class Node {
     child.mark(DIRTY_TRANSFORM);
     this.markLayout();
     // Its quads join the draw order when they are written (a node with none changes nothing).
+    // A node taken out of this tree in this frame (`moved`) is still attached: it keeps its quads.
     if (this.owner) {
-      attachTree(child, this.owner);
+      if (child.owner !== this.owner) attachTree(child, this.owner);
       this.owner.requestFrame();
     }
     return child;
@@ -340,8 +350,13 @@ export class Node {
     child.parent = null;
     this.markLayout();
     if (this.owner) {
-      detachTree(child, this.owner);
-      this.owner.invalidateDisplay();
+      // Nothing in it is a layer or a clip: it keeps its quads until the next frame, so put back in
+      // the tree by then (a card a rail moves to another place) it is only moved.
+      if (this.owner.moved && plain(child)) this.owner.moved(child, this);
+      else {
+        detachTree(child, this.owner);
+        this.owner.invalidateDisplay();
+      }
       this.owner.requestFrame();
     }
   }
@@ -445,8 +460,8 @@ export class Node {
   }
   set alpha(v: number) {
     if (v !== this._alpha) {
-      // Nodes at alpha 0 are left out of the draw order.
-      if ((v <= 0 || this._alpha <= 0) && this.owner) this.owner.invalidateDisplay();
+      // Nodes at alpha 0 are left out of the draw order with their children; a leaf stays in it, empty.
+      if ((v <= 0 || this._alpha <= 0) && this.owner && this.children.length) this.owner.invalidateDisplay();
       this._alpha = v;
       this.mark(DIRTY_ALPHA);
     }
@@ -547,7 +562,7 @@ export class Node {
     if (v === undefined) v = null;
     if (v !== this._src) {
       this._src = v;
-      if (this.owner) this.owner.invalidateDisplay();
+      // Its quads are written again; the draw order is built again only when they change.
       this.mark(DIRTY_VISUAL);
     }
   }
@@ -630,7 +645,7 @@ export class Node {
 
   /** Lays the text out now (sync), so its size is known before the parent's layout runs. */
   textChanged(): void {
-    if (this.owner) this.owner.invalidateDisplay();
+    // As `src`: the draw order is built again only when its quads change.
     this.mark(DIRTY_TEXT);
     this.measure();
   }
@@ -721,6 +736,13 @@ export class Node {
   }
 }
 
+/** Whether nothing in `node` is a layer or a clip: what a move may keep the quads of. */
+function plain(node: Node): boolean {
+  if (node._layer || node._clip) return false;
+  for (const c of node.children) if (!plain(c)) return false;
+  return true;
+}
+
 function attachTree(node: Node, owner: NodeOwner): void {
   node.owner = owner;
   owner.attach(node);
@@ -728,7 +750,8 @@ function attachTree(node: Node, owner: NodeOwner): void {
   for (const c of node.children) attachTree(c, owner);
 }
 
-function detachTree(node: Node, owner: NodeOwner): void {
+/** Takes a node and what it holds out of their owner: it frees their quads and textures. */
+export function detachTree(node: Node, owner: NodeOwner): void {
   owner.detach(node);
   node.owner = undefined;
   // The owner freed its quads: when it comes back, every node of it is written again, not only

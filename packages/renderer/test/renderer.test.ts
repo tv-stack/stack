@@ -434,6 +434,118 @@ describe("a subtree that leaves the tree and comes back", () => {
   });
 });
 
+describe("what builds the draw order again", () => {
+  const counted = (r: ReturnType<typeof fakeRenderer>) => {
+    let rebuilds = 0;
+    r.renderer.onFrame((s) => {
+      if (s.rebuilt) rebuilds++;
+    });
+    return () => rebuilds;
+  };
+
+  test("a node given another image, loaded or not, draws it without a new order", async () => {
+    fakeImages({ "a.png": [100, 100], "b.png": [100, 100], "c.png": [100, 100] });
+    const r = fakeRenderer();
+    const a = r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, src: "a.png" });
+    const b = r.renderer.createNode({ x: 200, y: 0, w: 100, h: 100, src: "b.png" });
+    r.renderer.root.insert(a);
+    r.renderer.root.insert(b);
+    await r.settle();
+    const rebuilds = counted(r);
+    const uvOfB = imageQuad(r.quads().filter((q) => q.x0 === 200)).u0;
+    // A card a rail reuses: it takes the other card's image.
+    a.src = "b.png";
+    r.renderer.flush();
+    expect(rebuilds()).toBe(0);
+    expect(r.drawn().find((q) => q.x0 === 0)!.u0).toBe(uvOfB);
+    // An image not loaded yet: its quad waits empty, and the image is drawn in it once it comes.
+    a.src = "c.png";
+    r.renderer.flush();
+    expect(r.drawn().filter((q) => q.x0 === 0)).toEqual([]);
+    await r.settle();
+    expect(r.drawn().filter((q) => q.x0 === 0)).toHaveLength(1);
+    expect(rebuilds()).toBe(0);
+  });
+
+  test("a leaf at alpha 0 draws nothing and is drawn again without a new order", () => {
+    const r = fakeRenderer();
+    const page = r.renderer.createNode({ x: 0, y: 0, w: 1000, h: 1000 });
+    page.insert(r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, color: 0xff0000ff }));
+    const ring = r.renderer.createNode({ x: 300, y: 0, w: 100, h: 100, color: 0x00ff00ff });
+    page.insert(ring);
+    r.renderer.root.insert(page);
+    r.renderer.flush();
+    const rebuilds = counted(r);
+    const before = r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1]);
+    ring.alpha = 0;
+    r.renderer.flush();
+    expect(r.drawn().map((q) => q.x0)).toEqual([0]);
+    ring.alpha = 1;
+    r.renderer.flush();
+    expect(r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1])).toEqual(before);
+    expect(rebuilds()).toBe(0);
+    // A parent at alpha 0 still leaves its children out: the order is built again.
+    page.alpha = 0;
+    r.renderer.flush();
+    expect(r.drawn()).toEqual([]);
+    expect(rebuilds()).toBe(1);
+  });
+
+  test("a card moved to another place of its row keeps its quads and the order, unless it then overlaps another", () => {
+    const r = fakeRenderer();
+    const row = r.renderer.createNode({ x: 0, y: 0, w: 2000, h: 300 });
+    row.layer = true;
+    // A backdrop under every card, before and after the move.
+    row.insert(r.renderer.createNode({ x: 0, y: 0, w: 2000, h: 300, color: 0x202020ff }));
+    const places = [0, 1, 2, 3].map((i) => r.renderer.createNode({ x: i * 300, y: 0, w: 250, h: 300 }));
+    for (const p of places) row.insert(p);
+    const card = r.renderer.createNode({ x: 0, y: 0, w: 250, h: 300, color: 0xff0000ff });
+    card.insert(r.renderer.createNode({ x: 10, y: 250, w: 100, h: 40, color: 0x00ff00ff }));
+    places[0]!.insert(card);
+    places[1]!.insert(r.renderer.createNode({ x: 0, y: 0, w: 250, h: 300, color: 0x0000ffff }));
+    r.renderer.root.insert(row);
+    r.renderer.flush();
+    const rebuilds = counted(r);
+    // A rail reuses it for its fourth place.
+    places[3]!.insert(card);
+    r.renderer.flush();
+    expect(rebuilds()).toBe(0);
+    expect(r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1])).toEqual(
+      expect.arrayContaining([
+        [900, 0, 1150, 300],
+        [910, 250, 1010, 290],
+      ]),
+    );
+    expect(r.drawn()).toHaveLength(4);
+    // Onto the card of the second place: which is drawn on top matters, the order is built again.
+    places[1]!.insert(card);
+    r.renderer.flush();
+    expect(rebuilds()).toBe(1);
+  });
+
+  test("a fill that turns transparent and comes back draws without a new order", () => {
+    const r = fakeRenderer();
+    const box = r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, color: 0xff0000ff });
+    r.renderer.root.insert(box);
+    r.renderer.flush();
+    const rebuilds = counted(r);
+    box.color = 0x00000000;
+    r.renderer.flush();
+    expect(r.drawn()).toEqual([]);
+    // The order is built while it is empty (another node comes): it keeps its place in it.
+    r.renderer.root.insert(r.renderer.createNode({ x: 200, y: 0, w: 50, h: 50, color: 0x00ff00ff }));
+    r.renderer.flush();
+    expect(rebuilds()).toBe(1);
+    box.color = 0x0000ffff;
+    r.renderer.flush();
+    expect(r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1])).toEqual([
+      [0, 0, 100, 100],
+      [200, 0, 250, 50],
+    ]);
+    expect(rebuilds()).toBe(1);
+  });
+});
+
 describe("clips in translate layers", () => {
   // A home screen: a page layer with rails, each a clip around a layer of cards. `rebuild` builds
   // the draw order again every frame (the old way), to compare with.
