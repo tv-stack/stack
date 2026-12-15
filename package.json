@@ -26,6 +26,7 @@
     "@solidjs/web": "^2.0.5",
     "@tv-stack/focus": "workspace:*",
     "@tv-stack/hot-update": "workspace:*",
+    "@tv-stack/nativescript": "workspace:*",
     "@tv-stack/renderer": "workspace:*",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",

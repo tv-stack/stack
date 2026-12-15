@@ -37,6 +37,8 @@ Present the review in this order:
 
 - [ ] `pnpm size` passes. A changed `scripts/size-baseline.json` is explained in the PR body.
 - [ ] A new opt-in subpath has a size app and is in `OPT_IN`.
+- [ ] No web app or package root imports `@tv-stack/nativescript` (the size check's `NATIVESCRIPT`);
+      its root entry imports nothing of NativeScript.
 
 ### Module Federation and the host
 

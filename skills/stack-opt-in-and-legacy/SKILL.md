@@ -38,6 +38,9 @@ and gzips it.
   `scripts/size-baseline.json`. An opt-in part that grows fails like a plain app; a new app has no
   baseline until `--write`.
 
+- **No app** holds a module of `@tv-stack/nativescript` (`NATIVESCRIPT`): it is the Apple TV host,
+  imported only by an app's `nativescript/` project, never by a web build.
+
 Adding an opt-in subpath:
 
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
@@ -65,7 +68,8 @@ preset is generic by default: an app opts in to the TV output with
   code avoids built-ins newer than Chromium 68 altogether.
 
 `pnpm legacy` (`scripts/legacy-check.mjs`, after `pnpm build`) reads every `.js` in
-`packages/*/dist` (but `NODE_ONLY` modules: `dist/vite.js`, `dist/node.js`, `dist/node/`) and
+`packages/*/dist` (but `NODE_ONLY` modules: `dist/vite.js`, `dist/node.js`, `dist/node/`,
+`dist/webpack.js`, `dist/webpack-loader.js`) and
 `examples/*/dist` (the host's `dist/builtin/` included: the built-in copy of the mini app):
 
 - parses it as ES2020 and rejects optional chaining and `??` (the ES2020 parser rejects top-level

@@ -9,6 +9,11 @@ Read `AGENTS.md`, then `packages/renderer/README.md` and `packages/focus/README.
 the renderer is a steady 60 fps on TV hardware: every change is judged by what it costs per frame
 on a slow CPU, and by the benchmark.
 
+The renderer also runs on Apple TV through `@tv-stack/nativescript` (see the `stack-nativescript`
+skill): there `document.createElement("canvas")` returns a native WebGL view and image workers
+from `blob:` are refused, so a change must keep the main-thread fallback of the image decoder and
+create its canvas through `document`.
+
 ## How a frame works (`packages/renderer/src/renderer.ts`)
 
 - Nothing changed, nothing happens: `renderFrame` returns before any GL call when no node is

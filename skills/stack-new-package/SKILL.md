@@ -63,7 +63,10 @@ Then:
    See the `stack-opt-in-and-legacy` skill.
 4. If the package has Node-only modules (a Vite plugin, release tooling), name the subpath `vite`
    or `node` and put helper modules in `src/node/`: `NODE_ONLY` in `scripts/legacy-check.mjs`
-   skips `dist/vite.js`, `dist/node.js` and `dist/node/`. Another name needs a change there.
+   skips `dist/vite.js`, `dist/node.js`, `dist/node/`, `dist/webpack.js` and
+   `dist/webpack-loader.js` (`@tv-stack/nativescript`'s webpack helper). Another name needs a
+   change there. A Node subpath that a CommonJS config file `require()`s (as `webpack.config.js`
+   does) needs a `default` condition next to `import` in its export.
 5. Write `README.md` (what it is, install, usage of each entry point, options, rules, what is
    tested on old engines, limits, and last the License section, copied from another package's
    README) and add one row to the table in the root `README.md`. Give it
