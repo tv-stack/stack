@@ -103,6 +103,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
   quads(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
   /** The quads the last drawn frame drew (by its draw calls), in draw order, as `quads` gives them. */
   drawn(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
+  /** The second vertex buffer (`/subpixel`), as last uploaded. */
+  extra(): Float32Array;
   /** Waits for the decodes and draws the frames they ask for. */
   settle(): Promise<void>;
   /** The translate layers' offsets (canvas pixels) of the last frame drawn: x, y of layer 1, then layer 2, … */
@@ -115,6 +117,10 @@ export function fakeRenderer(options: RendererOptions = {}): {
   uploads(): [number, number][];
 } {
   let vertices: Float32Array = new Float32Array(0);
+  let extra: Float32Array = new Float32Array(0);
+  // The vertex buffer bound, and the one the first attribute reads.
+  let boundBuffer: unknown = null;
+  let mainBuffer: unknown = null;
   let offsets: number[] = [];
   let indices: Uint16Array | Uint32Array = new Uint16Array(0);
   // The draw calls of the last frame drawn: first index and index count of each.
@@ -142,6 +148,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
     drawTextures: [],
     loseContext() {
       contextLost = true;
+      extra = new Float32Array(0);
       const set = listeners.get("webglcontextlost");
       if (set) set.forEach((fn) => fn({ preventDefault() {} } as Event));
     },
@@ -226,8 +233,20 @@ export function fakeRenderer(options: RendererOptions = {}): {
               const source = args[6] as { width: number; height: number };
               uploads.push([source.width, source.height]);
             };
+          case "bindBuffer":
+            return (target: number, buffer: unknown) => {
+              if (target === names.get("ARRAY_BUFFER")) boundBuffer = buffer;
+            };
+          case "vertexAttribPointer":
+            return (index: number) => {
+              if (index === 0) mainBuffer = boundBuffer;
+            };
           case "bufferData":
             return (target: number, data: unknown) => {
+              if (target === names.get("ARRAY_BUFFER") && boundBuffer !== mainBuffer) {
+                extra = data as Float32Array;
+                return;
+              }
               if (target === names.get("ARRAY_BUFFER") && data instanceof Float32Array) {
                 vertices = data;
                 stats.vertexUploads++;
@@ -325,6 +344,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
         }
       return out;
     },
+    extra: () => extra,
     offsets: () => offsets,
     scissors: () => callScissors,
     uploads: () => uploads,

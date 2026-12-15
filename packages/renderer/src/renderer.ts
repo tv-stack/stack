@@ -86,11 +86,33 @@ export interface RendererOptions {
    * size it is decoded at from a resizing server.
    */
   imageDecoder?: ImageDecoder;
+  /**
+   * `subpixel` from `@tv-stack/renderer/subpixel`: draws everything at its exact place, to a
+   * fraction of a canvas pixel, with antialiased edges, so slow motion is even (video, motion
+   * graphics). Default: none (text on whole pixels, straight edges with no antialiasing).
+   */
+  subpixel?: SubpixelBackend;
   /** Tries a WebGL2 context first (32-bit indices without an extension). Default `false`. */
   webgl2?: boolean;
   /** Extra context attributes. */
   contextAttributes?: WebGLContextAttributes;
 }
+
+/** @internal What `@tv-stack/renderer/subpixel` is: the WebGL backend with what its drawing needs. */
+export type SubpixelBackend = new (...args: ConstructorParameters<typeof GLBackend>) => GLBackend & {
+  /** Before the vertices are uploaded: what its shaders need of the quads written and of the draw order. */
+  prepare(
+    data: Float32Array,
+    dirty: number[],
+    pages: (Page<WebGLTexture> | null)[],
+    entries: (Entry<WebGLTexture> | null)[],
+    batches: Batch[],
+    count: number,
+    offsets: Float32Array,
+  ): void;
+  /** A text node's new layout: takes the fractions its alignment adds out of it. */
+  text(node: Node, layout: TextLayout, ratio: number): TextLayout;
+};
 
 /** Counters of the last frame and totals, for overlays and benchmarks. */
 export interface RendererStats {
@@ -298,7 +320,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   if (options.contextAttributes)
     for (const k in options.contextAttributes)
       (attributes as Record<string, unknown>)[k] = (options.contextAttributes as Record<string, unknown>)[k];
-  const gl = new GLBackend(canvas, attributes, !!options.webgl2);
+  const gl = new (options.subpixel || GLBackend)(canvas, attributes, !!options.webgl2);
+  // The backend again when it draws between pixels (`subpixel`), else null.
+  const sub = options.subpixel ? (gl as InstanceType<SubpixelBackend>) : null;
   const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
@@ -405,7 +429,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       ox = outer.ox;
       oy = outer.oy;
     }
-    const still = node.ox === ox + node.wx && node.oy === oy + node.wy;
+    // With `subpixel` everything is drawn where it is, moving or not.
+    const still = !sub && node.ox === ox + node.wx && node.oy === oy + node.wy;
     node.ox = ox + node.wx;
     node.oy = oy + node.wy;
     const i = node.layerIndex;
@@ -418,7 +443,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // after one stopped between pixels works its origin out again (`unrounded`), and rounds it.
     offsets[i * 2] = still ? Math.round(x) : x;
     offsets[i * 2 + 1] = still ? Math.round(y) : y;
-    if (!still && (x % 1 || y % 1)) unrounded = true;
+    if (!still && !sub && (x % 1 || y % 1)) unrounded = true;
   }
   const layerStamp: number[] = [];
   for (let i = 0; i < MAX_LAYERS; i++) layerStamp.push(0);
@@ -511,6 +536,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     borderColor: number,
   ): void {
     let o = slot * QUAD_FLOATS;
+    // Room for the pixels its edges cover in part.
+    if (sub && w > 0) pad++;
     const x0 = x - pad;
     const y0 = y - pad;
     const x1 = x + w + pad;
@@ -1025,7 +1052,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         }
         if (v) {
           entry = v;
-          variant = true;
+          variant = !sub;
         } else if (st.variantKey === null) {
           st.writtenPass = pass;
           settling.add(node);
@@ -1180,7 +1207,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const k = node.ws;
       let lx = x + line.x * s - k;
       let ly = y + line.y * s;
-      if (k === 1) {
+      if (k === 1 && !sub) {
         lx = Math.round(lx);
         ly = Math.round(ly);
       }
@@ -1424,8 +1451,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (node.onLayout && f & (DIRTY_TRANSFORM | DIRTY_SIZE)) laidOut.push(node);
     if (f & (DIRTY_VISUAL | DIRTY_TEXT)) writeNode(node);
     else if (moved) {
-      // Only moved (same scale and alpha): shift the quads instead of writing them again.
-      if (node.ws !== ows || node.wa !== owa || !shiftNode(node, (node.wx - owx) * ratio, (node.wy - owy) * ratio))
+      // Only moved (same scale and alpha): shift the quads instead of writing them again. With
+      // `subpixel` they are written: shifts add up, and a frame must not depend on the ones before.
+      if (
+        sub ||
+        node.ws !== ows ||
+        node.wa !== owa ||
+        !shiftNode(node, (node.wx - owx) * ratio, (node.wy - owy) * ratio)
+      )
         writeNode(node);
     }
     // A layer that only moved leaves its children as they are: the GPU moves them.
@@ -1484,11 +1517,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function clipRect(node: Node, layer: Node | null, parent: Scissor | null): Scissor {
     const r = ratio * node.ws;
     const box = {
-      x: Math.floor(node.wx * ratio + (layer ? layer.ox * ratio : 0)),
-      y: Math.floor(node.wy * ratio + (layer ? layer.oy * ratio : 0)),
-      w: Math.ceil(node._w * r),
-      h: Math.ceil(node._h * r),
+      x: node.wx * ratio + (layer ? layer.ox * ratio : 0),
+      y: node.wy * ratio + (layer ? layer.oy * ratio : 0),
+      w: node._w * r,
+      h: node._h * r,
     };
+    if (!sub) {
+      box.x = Math.floor(box.x);
+      box.y = Math.floor(box.y);
+      box.w = Math.ceil(box.w);
+      box.h = Math.ceil(box.h);
+    }
     return parent ? intersect(parent, box) : box;
   }
   function slotIn(slot: number, c: Scissor): boolean {
@@ -1787,7 +1826,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       b.count = at - b.start;
     }
     indexCount = at;
-    if (hash !== shownHash) {
+    if (sub || hash !== shownHash) {
       shownHash = hash;
       shown = true;
     }
@@ -1941,6 +1980,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (displayDirty) rebuild();
     else if (clipsMoved) moveClips();
     clipsMoved = false;
+    if (sub) sub.prepare(data, dirtySlots, slotPage, slotEntry, batches, batchCount, offsets);
     flushVertices();
     for (let i = 0; !shown && i < offsets.length; i++) if (offsets[i] !== drawnOffsets[i]) shown = true;
     if (shown && (damage || !damageOn || stats.rebuilt)) {
@@ -2056,23 +2096,24 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       movedNodes.push(node, from);
       requestFrame();
     },
-    measureText: (node) =>
-      node._text === null
-        ? undefined
-        : layoutText(
-            node._text,
-            {
-              fontSize: node._fontSize,
-              fontFamily: node._fontFamily,
-              fontWeight: node._fontWeight,
-              lineHeight: node._lineHeight,
-              maxLines: node._maxLines,
-              maxWidth: node._userW ? node._w : 0,
-              align: node._textAlign,
-            },
-            canvasText.measure,
-            canvasText.capHeight,
-          ),
+    measureText: (node) => {
+      if (node._text === null) return undefined;
+      const t = layoutText(
+        node._text,
+        {
+          fontSize: node._fontSize,
+          fontFamily: node._fontFamily,
+          fontWeight: node._fontWeight,
+          lineHeight: node._lineHeight,
+          maxLines: node._maxLines,
+          maxWidth: node._userW ? node._w : 0,
+          align: node._textAlign,
+        },
+        canvasText.measure,
+        canvasText.capHeight,
+      );
+      return sub ? sub.text(node, t, ratio) : t;
+    },
   };
 
   const root = new Node({ w: width, h: height });

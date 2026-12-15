@@ -173,6 +173,15 @@ browser by the benchmark example (see the `stack-renderer` skill). The bench's m
 `results/mixed.json`) and that the content area draws something after every Up and Down (`blank` 0:
 a column of the frame's pixels is read back; `bench` exits with 1 otherwise).
 
+## The subpixel check
+
+`scripts/subpixel-check.mjs` (`pnpm subpixel:check`, after `pnpm build`; in CI) bundles the built
+renderer, draws scenes with `/subpixel` in headless Chrome and reads their pixels: the steps of text,
+boxes, images, clips and layers at 0.3 px a frame, the same picture as without the option on whole
+pixels, text at rest, seams, and a frame played to against the same one drawn first. `--cost` prints frame
+times. `packages/renderer/test/subpixel.test.ts` tests what goes to the GPU (`extra()` of `fake-gl.ts` is
+its second vertex buffer).
+
 ## The example check
 
 `scripts/example-check.mjs` serves `examples/hello` and `examples/host` with `vite preview`

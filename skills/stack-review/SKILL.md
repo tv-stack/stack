@@ -70,7 +70,7 @@ Present the review in this order:
 
 - [ ] Each new behavior has a test that names it; errors assert `code` and the message.
 - [ ] `pnpm test`, `pnpm typecheck` pass; `pnpm example:check` passes when the example or the
-      preset changed.
+      preset changed, `pnpm subpixel:check` when the renderer did.
 
 ### Docs and guidance
 
