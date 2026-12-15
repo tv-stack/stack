@@ -14,6 +14,9 @@ opt-in subpath with optional peers. `packages/renderer` shows a nested subpath
 (`@tv-stack/focus`, imported only as a type). `packages/player` shows interchangeable parts
 (providers) as sibling subpaths that never import each other, one plain size app per part, and
 tests that need a DOM (`// @vitest-environment happy-dom`, `happy-dom` in its devDependencies).
+`packages/cli` is a tool, not a library: a devDependency of apps with a tiny root entry (types and
+`defineConfig`), everything else in `./node` with a `bin/`; it has no size app, and the size check
+instead fails when any app holds a module of it.
 
 The scope: `@tv-stack/<name>` for a package made for TV apps; `@js-stack/<name>` for one that works
 in any JavaScript project (browsers, Node 18+, Deno, Bun, workers) and whose root entry imports no

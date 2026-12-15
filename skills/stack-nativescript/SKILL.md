@@ -68,6 +68,10 @@ On a Mac with Xcode and the tvOS platform, from that folder (not run in this rep
 LC_ALL=en_US.UTF-8 pnpm exec ns run tvos --emulator --no-hmr
 ```
 
+`tvs build tvos` and `tvs run tvos` of `@tv-stack/cli` run the same commands from an app's root
+(its `tvs.config.ts`, `tvos.project` default `nativescript`); keep the two in step (see the
+`stack-cli` skill).
+
 ## Tests
 
 `packages/nativescript/test/`: `fake-host.ts` stands in for the polyfill's globals (a window

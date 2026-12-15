@@ -14,6 +14,8 @@
 //   YouTube one; the player apps hold nothing of the other packages, and the other apps nothing of
 //   the player. No app holds anything of @tv-stack/nativescript (the Apple TV host, imported only
 //   by an app's nativescript/ project).
+//   No app holds anything of @tv-stack/cli (a devDependency: tvs.config.ts and the tvs binary run
+//   in Node, never in the app).
 // - Every other app shows what one subpath costs on top of the plain app its first comment names
 //   (`// vs: plain-remote`), or plain-host.
 // - Every app, plain or not, has a budget: its size in scripts/size-baseline.json plus noise. An
@@ -72,6 +74,9 @@ for (const file of apps) {
   // @tv-stack/nativescript is for an app's nativescript/ project only: nothing of it in a web app.
   const host = r.modules.filter((m) => NATIVESCRIPT.test(m));
   if (host.length) errors.push(`${name} contains @tv-stack/nativescript:\n    ${host.join("\n    ")}`);
+  const cli = r.modules.filter((m) => /\/cli\/dist\//.test(m));
+  if (cli.length)
+    errors.push(`${name} contains @tv-stack/cli, which must never ship in an app:\n    ${cli.join("\n    ")}`);
   if (name.startsWith("plain-")) {
     const leaked = r.modules.filter(
       (m) =>
