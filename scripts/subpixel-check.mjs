@@ -14,7 +14,7 @@ const CHROME = [
   "/usr/bin/chromium",
 ].find((p) => p && existsSync(p));
 /** The most the step of a frame may deviate (RMS, pixels). */
-const DEVIATION = 0.05;
+const DEVIATION = 0.02;
 
 const entry = "\0subpixel-check";
 const bundle = await rolldown({
@@ -193,6 +193,7 @@ const whole = await page.evaluate(async () => {
     r.add({ x: 10, y: 80, w: 60, h: 60, src: "photo" });
     r.add({ x: 80, y: 80, w: 60, h: 60, src: "photo", radius: 12, border: { width: 3, color: "#ff8800" } });
     r.add({ x: 150, y: 80, w: 60, h: 60, color: "#ff0000", colorEnd: "#0000ff88", gradient: "vertical" });
+    r.add({ x: 150, y: 150, w: 60, h: 8, color: "#00ff00", colorEnd: "#ff00ff", gradient: "horizontal" });
     r.add({ x: 220, y: 80, w: 60, h: 60, color: "#00aa00", radius: 60 });
     r.add({ x: 300, y: 80, w: 60, h: 60, color: "#ffffff", shadow: { color: "#000000cc", blur: 12, y: 4 } });
     const clip = r.add({ x: 380, y: 80, w: 50, h: 50, clip: true });
@@ -325,6 +326,31 @@ for (const name in seams)
     seams[name] <= (name === "half transparent boxes" ? 8 : 2),
     `no seam between ${name}: off by ${seams[name]} of 255 at most`,
   );
+
+// --- a gradient between pixels: each pixel inside has the color of its place ---
+const gradient = await page.evaluate(async () => {
+  let worst = 0;
+  for (const f of [0, 0.2, 0.5, 0.8])
+    for (const down of [false, true]) {
+      const r = make(true, 120, 120);
+      r.add({
+        x: 10 + f,
+        y: 10 + f,
+        w: 100,
+        h: 100,
+        color: "#000000",
+        colorEnd: "#ffffff",
+        gradient: down ? "vertical" : "horizontal",
+      });
+      await r.settle();
+      const px = r.pixels();
+      for (let p = 11; p < 110; p++)
+        worst = Math.max(worst, Math.abs(px[(down ? p * 120 + 60 : 60 * 120 + p) * 4] - 2.55 * (p + 0.5 - 10 - f)));
+      r.renderer.destroy();
+    }
+  return worst;
+});
+check(gradient < 1, `a gradient between pixels: off by ${gradient.toFixed(2)} of 255 at most`);
 
 // --- a frame is a function of the scene ---
 const pure = await page.evaluate(async () => {

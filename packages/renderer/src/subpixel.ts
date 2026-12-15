@@ -20,7 +20,7 @@ import {
 import type { RendererOwner } from "./renderer";
 
 // A second vertex buffer, in slot order as the first: per vertex, where the texels start and the texels
-// per pixel (4), the size of a texel (2) and the share of a gradient in a pixel (1), the color of the
+// per pixel (4), the size of a texel (2) and the share of a gradient in a pixel (1; negative: top to bottom), the color of the
 // opposite corner (4 bytes), then the joins (see `join`): the spans of the left and right edges, of the
 // top and bottom ones, and how opaque the quad joined there is (left, top, right, bottom).
 const FLOATS = 20;
@@ -63,15 +63,20 @@ varying vec4 v_spanX;
 varying vec4 v_spanY;
 varying vec4 v_joined;
 void main() {
-  vec2 pos = a_pos + u_offset[int(a_params.w + 0.5)];
+  vec2 exact = a_pos + u_offset[int(a_params.w + 0.5)];
+  // The corners go on whole pixels: a GPU moves them to a fraction of its own (1/16 in software), which
+  // would move all the rest. The place in the quad says where the edges are.
+  vec2 pos = floor(exact + 0.5);
+  vec2 moved = pos - exact;
   gl_Position = vec4(pos.x / u_res.x * 2.0 - 1.0, 1.0 - pos.y / u_res.y * 2.0, 0.0, 1.0);
-  v_at = vec4(a_local, pos);
+  v_at = vec4(a_local + moved, pos);
   v_size = vec4(a_size, a_texel.xy);
   v_map = a_map;
   v_params = a_params.xyz;
   v_color = vec4(a_color.rgb * a_color.a, a_color.a);
-  // The corner is a pixel outside the box: the gradient goes on as far.
-  v_color += (v_color - vec4(a_other.rgb * a_other.a, a_other.a)) * a_texel.z;
+  // The corner is about a pixel outside the box: the gradient goes on as far.
+  vec2 beyond = 1.0 + moved * sign(a_local - a_size * 0.5);
+  v_color += (v_color - vec4(a_other.rgb * a_other.a, a_other.a)) * (a_texel.z > 0.0 ? beyond.x * a_texel.z : -beyond.y * a_texel.z);
   v_border = vec4(a_border.rgb * a_border.a, a_border.a);
   v_spanX = a_spanX;
   v_spanY = a_spanY;
@@ -277,7 +282,7 @@ class SubpixelRenderer extends GLBackend {
         const first = slot * QUAD;
         const c0 = colors[o + 12]!;
         const c1 = colors[o + QUAD_FLOATS - 2]!;
-        const fade = c0 === c1 ? 0 : 1 / (colors[o + VERTEX_FLOATS + 12] === c1 ? w : h);
+        const fade = c0 === c1 ? 0 : 1 / (colors[o + VERTEX_FLOATS + 12] === c1 ? w : -h);
         let u = 0;
         let v = 0;
         let kx = 0;

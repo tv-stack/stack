@@ -92,8 +92,8 @@
     "gzip": 18436
   },
   "subpixel": {
-    "min": 55295,
-    "gzip": 20961
+    "min": 55671,
+    "gzip": 21136
   },
   "virtual": {
     "min": 53139,

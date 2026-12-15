@@ -180,6 +180,8 @@ create its canvas through `document`.
   how much of each pixel a quad, its clip and its corners cover, a second vertex buffer with what they
   need (`LAYOUT`), `join` (boxes that share an edge between two pixels: the one drawn first covers more,
   by how opaque the other is, so nothing under them shows) and `attach` (alignment adds no fraction).
+  - The vertex shader puts each corner on a whole pixel and the place in the quad says where the edges
+    are: a software GPU moves corners to 1/16 of a pixel, which made steps 0.025 px uneven in CI.
   - Rules: nothing in it may depend on an earlier frame (no "moving" or "still" state: snapping text when
     it stops would be a jump, and a video seeks to any frame). On whole pixels it draws exactly what the
     default does. The default must not change: `capture --diff` at 0 pixels, `plain-renderer` in its budget.

@@ -406,11 +406,11 @@ Everything at 0.3 px a frame, how far each frame's step is from 0.3 px (RMS, in 
 
 | What moves              | Without | With  |
 | ----------------------- | ------- | ----- |
-| Text                    | 0.46 px | 0.008 |
-| Box                     | 0.46 px | 0.003 |
-| Image                   | 0.23 px | 0.003 |
-| Box, radius 8           | 0.16 px | 0.003 |
-| Image, radius 8         | 0.06 px | 0.003 |
+| Text                    | 0.46 px | 0.006 |
+| Box                     | 0.46 px | 0.002 |
+| Image                   | 0.23 px | 0.002 |
+| Box, radius 8           | 0.16 px | 0.002 |
+| Image, radius 8         | 0.06 px | 0.002 |
 | A clip over a still box | 0.45 px | 0.002 |
 
 - **Text at rest.** The rule is the place, not the motion: text is always drawn exactly where it is. On
@@ -430,8 +430,8 @@ Everything at 0.3 px a frame, how far each frame's step is from 0.3 px (RMS, in 
   pixel can be off by 3%. Boxes with rounded corners are not joined. A box exactly over another one of
   the same size lets a little of the lower one show in the antialiased edge pixels.
 - **Cost.** 300 cards (a box, an image, a text) all moving, on a laptop (Chrome, 1920x1080): 1.3 ms of
-  JavaScript a frame against 0.8 ms, 2.1 ms against 1.3 ms with the GPU's work. One card of 300 moving:
-  0.06 ms against 0.02 ms, and 0.8 ms against 0.45 ms. About 3 KB gzip to an app that imports it.
+  JavaScript a frame against 0.8 ms, 2.3 ms against 1.5 ms with the GPU's work. One card of 300 moving:
+  0.06 ms against 0.02 ms, and 0.8 ms against 0.6 ms. About 3 KB gzip to an app that imports it.
 - An animation of `/animation` ends when a quarter pixel is left, which is then one step. For exact
   frames, set the places yourself for each frame and call `flush()`.
 
