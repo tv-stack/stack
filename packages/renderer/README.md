@@ -162,7 +162,10 @@ that scrolls up and down, a rail's content (the virtual list's content is a laye
   0). Once it holds still for a frame it is drawn on whole canvas pixels, so its text is sharp.
 - 63 layers can be active at once (the GPU's uniform space); a layer past that acts as a plain
   node. Layers nest.
-- A clip inside a moving layer rebuilds the draw order while it moves (its scissor moves).
+- A clip inside a layer (a rail's viewport on a page that scrolls) keeps its place in the draw
+  order while the layer moves: only its scissor follows, worked out again in place each frame, as
+  when the clip node itself moves or changes size. A clip outside layers that moves builds the
+  draw order again, because what it culls changes.
 
 ### Layout
 
@@ -513,6 +516,13 @@ runs, the build before and after (measured with the scaled focused card the benc
   resize, not the browser's; that area average is softer than Chrome's (variance of the
   Laplacian 132-178 against 139-192 on the cards, 112 against 158 on the focused one). Use it
   with a server whose resize is as sharp as the browser's.
+- **A clip in a layer moves its scissor, not the draw order:** a rail's clip on a page that
+  scrolls (or a clip around a rail's layer while the rail scrolls) used to build the draw order
+  again every frame of the move, index upload included. Its scissor is now worked out again in
+  place. A page of 6 clipped rails of 16 cards (288 quads), on the fake GL of the tests, Apple M2:
+  25.6 → 10.4 µs per frame scrolling down, 25.3 → 9.8 scrolling a rail, and 2,000 → 0 rebuilds in
+  2,000 frames. The captures above, and the mixed scene's (`scene=mixed&rows=30`): 0 pixels
+  differ in each of the 9. 148 bytes gzip.
 - **Already done before:** the context is made with `alpha`, `depth`, `stencil` and `antialias`
   off (edges are anti-aliased in the shader); the fill under an opaque image is not drawn; nodes
   outside a clip or the screen (outside layers) are left out of the draw order.

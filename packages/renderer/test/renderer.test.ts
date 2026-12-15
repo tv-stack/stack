@@ -433,3 +433,88 @@ describe("a subtree that leaves the tree and comes back", () => {
     }
   });
 });
+
+describe("clips in translate layers", () => {
+  // A home screen: a page layer with rails, each a clip around a layer of cards. `rebuild` builds
+  // the draw order again every frame (the old way), to compare with.
+  const scene = (rebuild = false) => {
+    const r = fakeRenderer();
+    const page = r.renderer.createNode({ x: 0, y: 0, w: 1920, h: 2000 });
+    page.layer = true;
+    const rails: {
+      clip: ReturnType<typeof r.renderer.createNode>;
+      content: ReturnType<typeof r.renderer.createNode>;
+    }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const clip = r.renderer.createNode({ x: 100, y: 50 + i * 300, w: 1700, h: 260, clip: true });
+      const content = r.renderer.createNode({ x: 0, y: 0, w: 4000, h: 260 });
+      content.layer = true;
+      for (let c = 0; c < 12; c++)
+        content.insert(r.renderer.createNode({ x: c * 320, y: 0, w: 300, h: 260, color: 0x336699ff + c }));
+      clip.insert(content);
+      page.insert(clip);
+      rails.push({ clip, content });
+    }
+    r.renderer.root.insert(page);
+    r.renderer.flush();
+    let rebuilds = 0;
+    r.renderer.onFrame((s) => {
+      if (s.rebuilt) rebuilds++;
+    });
+    const flush = () => {
+      if (rebuild) page.owner!.invalidateDisplay();
+      r.renderer.flush();
+    };
+    return { ...r, page, rails, flush, rebuilds: () => rebuilds };
+  };
+
+  test("a page layer that scrolls moves the rails' scissors without building the draw order again", () => {
+    const { page, flush, rebuilds, scissors } = scene();
+    for (let i = 1; i <= 30; i++) {
+      page.y = -10 * i;
+      flush();
+    }
+    expect(rebuilds()).toBe(0);
+    // The first rail's scissor where the page put it: 50 - 300.
+    expect(scissors()).toContainEqual([100, -250, 1700, 260]);
+    expect(scissors()).toContainEqual([100, 50, 1700, 260]);
+  });
+
+  test("a rail's layer that scrolls builds no draw order and keeps its scissor", () => {
+    const { rails, flush, rebuilds, scissors } = scene();
+    const before = scissors().slice();
+    for (let i = 1; i <= 30; i++) {
+      rails[1]!.content.x = -12 * i;
+      flush();
+    }
+    expect(rebuilds()).toBe(0);
+    expect(scissors()).toEqual(before);
+  });
+
+  test("a clip node in a layer that moves or grows moves its scissor without a rebuild", () => {
+    const { rails, flush, rebuilds, scissors } = scene();
+    rails[2]!.clip.x = 140;
+    rails[2]!.clip.w = 1600;
+    flush();
+    expect(rebuilds()).toBe(0);
+    expect(scissors()).toContainEqual([140, 650, 1600, 260]);
+  });
+
+  test("draws the same quads with the same scissors as a draw order built every frame", () => {
+    const a = scene();
+    const b = scene(true);
+    for (let i = 1; i <= 24; i++) {
+      for (const s of [a, b]) {
+        s.page.y = -13.5 * i;
+        s.rails[i % 4]!.content.x = -21.25 * i;
+        if (i === 12) s.rails[3]!.clip.h = 200;
+        s.flush();
+      }
+      expect(a.drawn()).toEqual(b.drawn());
+      expect(a.scissors()).toEqual(b.scissors());
+      expect(a.offsets()).toEqual(b.offsets());
+    }
+    expect(a.rebuilds()).toBe(0);
+    expect(b.rebuilds()).toBe(24);
+  });
+});
