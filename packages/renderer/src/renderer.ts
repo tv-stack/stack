@@ -169,6 +169,13 @@ export interface Renderer {
   destroy(): void;
 }
 
+/** The scissor of a clip node in a translate layer, worked out again in place when it moves. */
+interface LiveClip extends Scissor {
+  node: Node;
+  /** The clip around it (its scissor is cut to it). */
+  parent: Scissor | null;
+}
+
 interface DrawState {
   shadow: number;
   fill: number;
@@ -339,8 +346,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const layerNodes: (Node | null)[] = [];
   for (let i = 0; i < MAX_LAYERS; i++) layerNodes.push(null);
   let layersMoved = false;
-  // Layers that hold a clip: moving one moves a scissor, so the draw order is built again.
-  let clipInLayer = false;
+  // The clips of nodes in a layer, parents first: a layer's move moves their scissors, which are
+  // worked out again in place (the batches hold them) instead of building the draw order again.
+  let liveClips: LiveClip[] = [];
+  // A clip node in a layer moved or changed size: its scissor (and those under it) follow.
+  let clipsMoved = false;
   // The layer of the quads being written.
   let quadLayer = 0;
   // Nodes in a layer that wait for a texture until they come near the screen.
@@ -1348,7 +1358,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         node.wy = node._y;
         node.wa = node._alpha;
       }
-      if (node._clip) displayDirty = true;
+    }
+    if (node._clip && (moved || f & DIRTY_SIZE)) {
+      // A clip in a layer is a live scissor; one on the screen culls what it holds again.
+      if (layer && layer.layerIndex > 0) clipsMoved = true;
+      else displayDirty = true;
     }
     const isLayer = node.layerIndex > 0;
     if (isLayer && (moved || relayer)) {
@@ -1398,24 +1412,29 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
     }
     if (node._clip) {
-      const r = ratio * node.ws;
-      // The scissor is on the screen: a clip in a layer adds the layer's offset.
-      let ox = 0;
-      let oy = 0;
-      if (inLayer) {
-        clipInLayer = true;
-        ox = st!.layer!.ox * ratio;
-        oy = st!.layer!.oy * ratio;
+      const layer = inLayer ? st!.layer : null;
+      const rect = clipRect(node, layer, clip);
+      if (layer) {
+        const live = rect as LiveClip;
+        live.node = node;
+        live.parent = clip;
+        liveClips.push(live);
       }
-      const box = {
-        x: Math.floor(node.wx * ratio + ox),
-        y: Math.floor(node.wy * ratio + oy),
-        w: Math.ceil(node._w * r),
-        h: Math.ceil(node._h * r),
-      };
-      clip = clip ? intersect(clip, box) : box;
+      clip = rect;
     }
     for (const c of node.children) collect(c, clip);
+  }
+  // A clip node's scissor on the screen, cut to the clip around it; in a layer, the layer's offset
+  // is added.
+  function clipRect(node: Node, layer: Node | null, parent: Scissor | null): Scissor {
+    const r = ratio * node.ws;
+    const box = {
+      x: Math.floor(node.wx * ratio + (layer ? layer.ox * ratio : 0)),
+      y: Math.floor(node.wy * ratio + (layer ? layer.oy * ratio : 0)),
+      w: Math.ceil(node._w * r),
+      h: Math.ceil(node._h * r),
+    };
+    return parent ? intersect(parent, box) : box;
   }
   function slotIn(slot: number, c: Scissor): boolean {
     if (slot < 0) return false;
@@ -1433,8 +1452,35 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   const LOOKBACK = 32;
+  // A live clip (in a layer) is only the same as itself: its rect changes without a new order.
   const sameClip = (a: Scissor | null, b: Scissor | null) =>
-    a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+    a === b ||
+    (!!a &&
+      !!b &&
+      !(a as LiveClip).node &&
+      !(b as LiveClip).node &&
+      a.x === b.x &&
+      a.y === b.y &&
+      a.w === b.w &&
+      a.h === b.h);
+
+  // The scissors of the clips in layers, where their layers and nodes are now, without building
+  // the draw order again (the batches hold the same objects). Only after a rebuild in an earlier
+  // frame: every node of `liveClips` is still in the tree, in a layer.
+  function moveClips(): void {
+    let changed = false;
+    for (const c of liveClips) {
+      const b = clipRect(c.node, (c.node.draw as DrawState).layer, c.parent);
+      if (b.x !== c.x || b.y !== c.y || b.w !== c.w || b.h !== c.h) {
+        Object.assign(c, b);
+        changed = true;
+      }
+    }
+    if (changed) {
+      shown = true;
+      if (damageOn) addDamage(0, 0, canvas.width, canvas.height);
+    }
+  }
 
   // Whether a quad (x0, y0, x1, y1 in its layer) may overlap a quad of batch `b`.
   function overlaps(b: Batch, layer: number, x0: number, y0: number, x1: number, y1: number): boolean {
@@ -1457,7 +1503,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function rebuild(): void {
     order = [];
     orderClip = [];
-    clipInLayer = false;
+    liveClips = [];
     collect(root, null);
     const n = order.length;
     const need = n * 6;
@@ -1693,13 +1739,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       // What waited in a layer for a texture may be near now (every 4th frame of a move: the
       // preload margin is far wider than 4 frames of scrolling).
       if (needy.size && (frame % 4 === 0 || !again)) needy.forEach(nearNow);
-      if (clipInLayer) displayDirty = true;
+      if (liveClips.length) clipsMoved = true;
       if (damageOn) addDamage(0, 0, canvas.width, canvas.height);
     }
     images.trim(frame);
     texts.trim(frame);
     const t3 = now();
     if (displayDirty) rebuild();
+    else if (clipsMoved) moveClips();
+    clipsMoved = false;
     flushVertices();
     for (let i = 0; !shown && i < offsets.length; i++) if (offsets[i] !== drawnOffsets[i]) shown = true;
     if (shown && (damage || !damageOn || stats.rebuilt)) {

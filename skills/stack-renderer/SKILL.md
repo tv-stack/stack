@@ -47,6 +47,13 @@ create its canvas through `document`.
   may be bigger, never smaller): `GLBackend.draw` skips a batch whose box plus its layer's offset
   is wholly off the screen (the rails a page scrolled away), which halves the bench's draw calls.
   A new way to move a quad must keep calling `outgrown`, or a batch on the screen goes missing.
+- Clips in a layer are **live** (`LiveClip`: the scissor object with its node and parent clip,
+  listed in `liveClips` by `collect`, parents first): a move of a layer, or of the clip node
+  itself (`clipsMoved`), works their rects out again in place (`moveClips`, the same rounding as
+  `collect`) instead of a `rebuild`; batches hold the same objects, so `sameClip` matches a live
+  clip only to itself. A clip outside layers that moves still rebuilds (it culls the quads under
+  it). Tests: "clips in translate layers" in `test/renderer.test.ts` (`scissors()` of
+  `fake-gl.ts`, and a scene that rebuilds every frame drawing the same).
 - Dirty flags (`src/node.ts`): `TRANSFORM`, `ALPHA`, `VISUAL`, `TEXT`, `SIZE`, `LAYOUT`, and
   `CHILD` up the path to the root. A setter that changes the look marks `VISUAL`; a size change
   marks the parent's layout. Changing what is drawn at all (alpha to or from 0, hidden, remove)

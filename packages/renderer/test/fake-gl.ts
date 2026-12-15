@@ -90,12 +90,17 @@ export function fakeRenderer(options: RendererOptions = {}): {
   settle(): Promise<void>;
   /** The translate layers' offsets (canvas pixels) of the last frame drawn: x, y of layer 1, then layer 2, … */
   offsets(): number[];
+  /** The scissor of each draw call of the last frame drawn (x, y, w, h from the top left; null: none). */
+  scissors(): ([number, number, number, number] | null)[];
 } {
   let vertices: Float32Array = new Float32Array(0);
   let offsets: number[] = [];
   let indices: Uint16Array | Uint32Array = new Uint16Array(0);
   // The draw calls of the last frame drawn: first index and index count of each.
   let calls: number[] = [];
+  let scissor: [number, number, number, number] | null = null;
+  let scissorOn = false;
+  let callScissors: ([number, number, number, number] | null)[] = [];
   const names = new Map<string, number>();
   const gl = new Proxy(
     {},
@@ -133,10 +138,21 @@ export function fakeRenderer(options: RendererOptions = {}): {
           case "clear":
             return () => {
               calls = [];
+              callScissors = [];
+            };
+          case "enable":
+          case "disable":
+            return (cap: number) => {
+              if (cap === names.get("SCISSOR_TEST")) scissorOn = name === "enable";
+            };
+          case "scissor":
+            return (x: number, y: number, w: number, h: number) => {
+              scissor = [x, canvas.height - y - h, w, h];
             };
           case "drawElements":
             return (_mode: number, count: number, _type: number, offset: number) => {
               calls.push(offset / indices.BYTES_PER_ELEMENT, count);
+              callScissors.push(scissorOn ? scissor : null);
             };
           default:
             return () => ({});
@@ -190,6 +206,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
       return out;
     },
     offsets: () => offsets,
+    scissors: () => callScissors,
     async settle() {
       for (let i = 0; i < 5; i++) {
         renderer.flush();
