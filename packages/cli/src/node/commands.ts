@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { delimiter, join } from "node:path";
 import { TvsError } from "./errors";
-import { CONFIG_FILES, findConfig } from "./load-config";
+import { CONFIG_FILES, type ResolvedConfig, findConfig } from "./load-config";
 import type { Device, Platform, PlatformContext } from "./platform";
 import { type Host, findTool, runTool } from "./runner";
 
@@ -60,8 +60,8 @@ export default defineConfig({
     // "auto": ares-package when it is installed, else the built-in packer.
     packager: "auto",
   },
-  // Apple TV (experimental): the folder of a NativeScript app with tvOS support.
-  tvos: { project: "tvos" },
+  // Apple TV (experimental): the NativeScript project beside src/ (see @tv-stack/nativescript).
+  tvos: { project: "nativescript" },
 });
 `;
 }
@@ -125,14 +125,14 @@ export interface DoctorReport {
   ready: boolean;
 }
 
-/** Looks for every platform's tools. */
-export async function doctor(host: Host, platforms: Platform[]): Promise<DoctorReport[]> {
+/** Looks for every platform's tools (`app`: the config, when there is one, for project-local tools). */
+export async function doctor(host: Host, platforms: Platform[], app?: ResolvedConfig): Promise<DoctorReport[]> {
   const reports: DoctorReport[] = [];
   for (const p of platforms) {
     const unavailable = p.unavailable?.(host);
     const tools: DoctorTool[] = [];
     if (!unavailable) {
-      for (const t of p.tools(host)) {
+      for (const t of p.tools(host, app)) {
         const path = findTool(t, host);
         const problem = path && t.verify ? await t.verify(path, host) : undefined;
         tools.push({ name: t.name, role: t.role, path, hint: t.hint, ...(problem ? { problem } : {}) });

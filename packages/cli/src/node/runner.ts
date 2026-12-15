@@ -91,6 +91,11 @@ export interface ToolSpec {
   /** How to get it, shown when it is missing. */
   hint: string;
   /**
+   * Finds the tool in place of the usual search (`env`, the `PATH`, `homePaths`): for a tool that
+   * must be the project's own, such as the NativeScript CLI in `nativescript/node_modules/.bin`.
+   */
+  find?: (host: Host) => string | undefined;
+  /**
    * A deeper check for `tvs doctor`, once the file is found: resolves with what is wrong (such as
    * the xcodebuild shim of the Command Line Tools without Xcode), or `undefined`.
    */
@@ -113,6 +118,7 @@ export interface Host {
 
 /** The full path of a tool, or `undefined` when it is not installed. */
 export function findTool(spec: ToolSpec, host: Host): string | undefined {
+  if (spec.find) return spec.find(host);
   const fromEnv = spec.env && host.env[spec.env];
   if (fromEnv) return fromEnv;
   const onPath = host.runner.which(spec.name, host.env);
@@ -131,7 +137,8 @@ export function requireTool(spec: ToolSpec, host: Host): string {
   const path = findTool(spec, host);
   if (!path) {
     const where = spec.env ? ` (or set ${spec.env} to its full path)` : "";
-    throw new TvsError("TOOL_MISSING", `${spec.name} was not found on the PATH${where}. ${spec.hint}`);
+    const place = spec.find ? "" : ` on the PATH${where}`;
+    throw new TvsError("TOOL_MISSING", `${spec.name} was not found${place}. ${spec.hint}`);
   }
   return path;
 }

@@ -2,8 +2,8 @@
 
 `tvs`, the one CLI for tv-stack apps on TVs: it builds the web app, packages it for Samsung Tizen
 (a signed `.wgt`) and LG webOS (an `.ipk`), installs and starts it on a TV, lists devices and
-checks the SDK tools. Apple TV is experimental: tvOS has no WebView, so `tvs` builds and runs a
-NativeScript app there.
+checks the SDK tools. Apple TV is experimental: tvOS has no WebView, so `tvs` builds and runs the
+app's NativeScript project there (`@tv-stack/nativescript`, from the same `src/`).
 
 It is a **devDependency**: `tvs.config.ts` and the `tvs` binary run in Node. Nothing of this
 package goes into the app's bundle (the size check fails if a module of it does).
@@ -49,7 +49,7 @@ export default defineConfig({
   web: { command: "vite build", dir: "dist" },
   tizen: { packageId: "AbCdE12345", profile: "my-tv" },
   webos: { packager: "auto" },
-  tvos: { project: "tvos" },
+  tvos: { project: "nativescript" },
 });
 ```
 
@@ -94,7 +94,8 @@ the file `tvs.config.js`.
 | `packager`              | `"auto"`              | `"ares"` (`ares-package`), `"builtin"` (in JavaScript, no SDK) or `"auto"` (ares when installed).   |
 | `appinfo`               | `{}`                  | More `appinfo.json` fields; they override the generated ones.                                       |
 
-`tvos`: `project` (default `"tvos"`): the folder of the NativeScript app that runs on Apple TV.
+`tvos`: `project` (default `"nativescript"`): the folder of the NativeScript project beside `src/`
+that runs the app on Apple TV (see [`@tv-stack/nativescript`](../nativescript/README.md)).
 
 `tvs` checks the whole config before it runs anything and lists every problem at once.
 
@@ -137,21 +138,35 @@ Tools: the webOS CLI (`npm install -g @webos-tools/cli`): `ares-package` (option
 
 ### Apple TV (experimental)
 
-tvOS has no WebView, so a web build cannot run there. `tvs` builds and runs a **NativeScript**
-app instead (JavaScript on V8 with native UIKit views), in the folder `tvos.project`:
+tvOS has no WebView, so the web build cannot run there. The app runs instead in a small
+NativeScript project beside its `src/`, booted by
+[`@tv-stack/nativescript`](../nativescript/README.md), whose webpack build compiles the same `src/`
+(`examples/renderer-bench/nativescript/` is one). `tvs` runs that project's own NativeScript CLI:
 
-- `tvs build tvos` runs `ns build tvos` there; `tvs run tvos` runs `ns run tvos --emulator
---no-watch` (the Apple TV simulator) or `ns run tvos --device <id> --no-watch`. `tvs install tvos`
-  is not offered: the NativeScript CLI installs as part of a run.
+```text
+app/
+  src/              the app, shared with the web build
+  nativescript/     tvos.project (default): nativescript.config.ts, app/app.ts, webpack.config.js
+  tvs.config.ts
+```
+
+- `tvs build tvos` runs `pnpm exec ns build tvos` in `nativescript/` (into
+  `platforms/tvos/build/`). There is no web build first.
+- `tvs run tvos` runs `pnpm exec ns run tvos --emulator --no-hmr` (a booted Apple TV simulator), or
+  `pnpm exec ns run tvos --device <id> --no-hmr`. `tvs install tvos` is not offered: the
+  NativeScript CLI installs as part of a run.
+- Both run with `LC_ALL=en_US.UTF-8`: the NativeScript CLI merges xcconfig files with Ruby's
+  `xcodeproj` gem (`gem install --user-install xcodeproj`), which fails without a UTF-8 locale.
+- The NativeScript CLI is the project's own (`nativescript/node_modules/.bin/ns`, from
+  `nativescript` `9.2.0-tvos.0` in its devDependencies; run `pnpm install` there). A global `ns` is
+  not used: the stable CLI (9.1.2) has no `tvos` platform. NativeScript's tvOS support ships on the
+  `tvos` npm tag only.
+- It needs macOS, Xcode selected with `xcode-select`, and its tvOS platform (`xcodebuild
+-downloadPlatform tvOS`). `tvs doctor` checks `pnpm`, the project's `ns`, `xcodebuild` (Xcode's,
+  not the Command Line Tools' shim) and `xcrun`.
 - `tvs devices` lists the Apple TV simulators (`xcrun simctl list devices available`).
-- It needs macOS, Xcode with the tvOS platform, and the NativeScript CLI with tvOS support. That
-  support is new upstream (merged in September 2026) and ships on the `tvos` npm tag only:
-  `npm install -g nativescript@tvos`, `@nativescript/tvos` (9.1.0) and `@nativescript/core@tvos`
-  in the project. The stable `nativescript` CLI (9.1.2) has no `tvos` platform yet.
-- What `tvs` does not do yet: the web app does not run on Apple TV. The app's UI there is the
-  NativeScript app's; drawing `@tv-stack/renderer` into it (planned as `@tv-stack/shell`) is not
-  built. The NativeScript CLI's own limits apply (on a network-paired Apple TV: no HMR, debugger or
-  console streaming).
+- The NativeScript CLI's limits apply: on a network-paired Apple TV, no HMR, debugger or console
+  streaming.
 
 ### Another platform
 
@@ -182,10 +197,16 @@ to get the tool), `TOOL_FAILED` (with the end of the tool's output and a hint wh
   signed, installed and started the app on a Samsung TV (UA43TU8000). `tvs doctor` and `tvs
 devices` against the installed SDKs.
 - Not tested: the built-in `.ipk` and `tvs run webos` on an LG TV or emulator, and the Apple TV
-  commands with a real `ns` and Xcode.
+  commands with Xcode (tested with the tools mocked only).
 
 ## Limits
 
 - No signing for webOS (webOS apps are not signed by the developer) and no store upload.
 - `tvs run` does not watch files or reload; use the web dev server for that.
 - Windows: the SDKs' `.bat` and `.cmd` tools run through a shell; not tested there.
+
+## License
+
+Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
+meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

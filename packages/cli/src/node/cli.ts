@@ -27,22 +27,23 @@ export const USAGE = `tvs: build, package, install and run tv-stack apps on TVs.
   tvs build <tizen|webos|tvos|all> [--skip-web] [--profile <name>] [--packager <auto|ares|builtin>]
       Runs the web build (web.command, default "vite build"), then packages: Tizen .wgt signed
       with a Tizen Studio certificate profile, webOS .ipk (ares-package, or the built-in packer).
-      tvos builds the NativeScript app in tvos.project (experimental). all = tizen and webos.
+      tvos (experimental): pnpm exec ns build tvos in the NativeScript project beside src/
+      (tvos.project, default nativescript/), no web build first. all = tizen and webos.
 
   tvs install <tizen|webos> [--device <name>]
       Installs the package tvs build made. Tizen: sdb + tizen (--device <serial or TV IP>);
       webOS: ares-install (--device <ares device name>, default: the ares default device).
 
   tvs run <tizen|webos|tvos> [--device <name>] [--no-build]
-      Builds (unless --no-build), installs and starts the app. tvos: ns run tvos on an Apple TV
-      simulator, or --device <udid>.
+      Builds (unless --no-build), installs and starts the app. tvos: pnpm exec ns run tvos
+      --emulator --no-hmr (an Apple TV simulator), or --device <udid>.
 
   tvs devices
       Lists the devices each SDK sees (sdb devices, ares-setup-device --list, Apple TV simulators).
 
   tvs doctor
-      Checks which SDK tools are installed (tizen, sdb, ares-*, ns, xcodebuild, xcrun) and says
-      how to get the missing ones.
+      Checks which SDK tools are installed (tizen, sdb, ares-*, pnpm, the project's ns,
+      xcodebuild, xcrun) and says how to get the missing ones.
 
 Options: --config <file> (default: tvs.config.ts in this folder). Signing passwords are never asked
 for or stored: they stay in the SDK's own certificate profile. Tool paths: TIZEN_CLI, SDB.`;
@@ -142,7 +143,9 @@ async function route(argv: string[], options: MainOptions, log: (line: string) =
       return 0;
     }
     case "doctor": {
-      const reports = await doctor(host, Object.values(platforms));
+      // The config, when there is one, says where project-local tools are (tvos.project).
+      const app = await loadConfig(cwd, values.config).catch(() => undefined);
+      const reports = await doctor(host, Object.values(platforms), app);
       log(formatDoctor(reports));
       return 0;
     }

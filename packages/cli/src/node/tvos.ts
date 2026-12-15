@@ -1,18 +1,46 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { TvsError } from "./errors";
+import type { ResolvedConfig } from "./load-config";
 import type { Device, Platform, PlatformContext } from "./platform";
 import { type Host, type ToolSpec, requireTool, runTool } from "./runner";
 
 const XCODE_HINT =
-  "Install Xcode with its tvOS platform from the App Store, then: sudo xcode-select -s /Applications/Xcode.app";
+  "Install Xcode, select it (sudo xcode-select -s /Applications/Xcode.app) and add its tvOS platform: xcodebuild -downloadPlatform tvOS";
 
-/** The NativeScript CLI, the native host on Apple TV (its tvOS support ships on the `tvos` npm tag). */
-export const NS_TOOL: ToolSpec = {
-  name: "ns",
-  role: "build and run the NativeScript tvOS app",
-  hint: "Install the NativeScript CLI with tvOS support: npm install -g nativescript@tvos (the stable release has no tvOS yet).",
+/** The environment the NativeScript CLI needs: it merges xcconfig files with Ruby's xcodeproj gem, which fails without a UTF-8 locale. */
+export const NS_ENV = { LC_ALL: "en_US.UTF-8" };
+
+/** The default folder of the NativeScript project, beside `src/`. */
+export const TVOS_PROJECT = "nativescript";
+
+/** pnpm, which runs the project's own NativeScript CLI (`pnpm exec ns`). */
+export const PNPM_TOOL: ToolSpec = {
+  name: "pnpm",
+  role: "run the project's NativeScript CLI (pnpm exec ns)",
+  hint: "Install pnpm: corepack enable (or npm install -g pnpm).",
 };
+
+/** The NativeScript project of the app: `tvos.project` (default `nativescript`) in the config's folder. */
+export function tvosProjectDir(app: ResolvedConfig): string {
+  return resolve(app.root, app.config.tvos?.project ?? TVOS_PROJECT);
+}
+
+/**
+ * The project's own NativeScript CLI (`<project>/node_modules/.bin/ns`, from `nativescript@9.2.0-tvos.0`
+ * in its devDependencies): the stable CLI has no tvOS, so a global `ns` is not used.
+ */
+export function nsTool(project: string): ToolSpec {
+  return {
+    name: "ns",
+    role: `the NativeScript CLI of ${project}`,
+    hint: `Install the project's dependencies: cd ${project} && pnpm install (nativescript 9.2.0-tvos.0 in its devDependencies; see @tv-stack/nativescript).`,
+    find: (host) => {
+      const file = join(project, "node_modules", ".bin", host.os === "win32" ? "ns.cmd" : "ns");
+      return host.runner.exists(file) ? file : undefined;
+    },
+  };
+}
 
 /** xcodebuild, Xcode's build tool. */
 export const XCODEBUILD_TOOL: ToolSpec = {
@@ -29,17 +57,34 @@ export const XCODEBUILD_TOOL: ToolSpec = {
 /** xcrun, Xcode's tool runner (simulators). */
 export const XCRUN_TOOL: ToolSpec = { name: "xcrun", role: "Apple TV simulators", hint: XCODE_HINT };
 
-/** The NativeScript project of the Apple TV app: `tvos.project`, default `tvos`. */
+/** The NativeScript project of the Apple TV app, checked: it must hold `nativescript.config.ts` (or `.js`). */
 export function tvosProject(ctx: PlatformContext): string {
-  const dir = resolve(ctx.app.root, ctx.app.config.tvos?.project ?? "tvos");
+  const dir = tvosProjectDir(ctx.app);
   if (!["nativescript.config.ts", "nativescript.config.js"].some((f) => existsSync(join(dir, f)))) {
     throw new TvsError(
       "BAD_CONFIG",
-      `There is no NativeScript project in ${dir}. Apple TV has no WebView, so the app runs in a NativeScript ` +
-        "app: make one there (ns create), add @nativescript/tvos@tvos to its devDependencies, or set tvos.project to its folder.",
+      `There is no NativeScript project in ${dir}. Apple TV has no WebView, so the app runs in a ` +
+        "NativeScript project beside src/ that boots it with @tv-stack/nativescript (see its README), " +
+        "or set tvos.project to its folder.",
     );
   }
   return dir;
+}
+
+/** Runs the project's NativeScript CLI through `pnpm exec ns` in the project, with {@link NS_ENV}. */
+async function ns(ctx: PlatformContext, args: string[]): Promise<void> {
+  checkHost(ctx);
+  const project = tvosProject(ctx);
+  requireTool(XCODEBUILD_TOOL, ctx);
+  requireTool(nsTool(project), ctx);
+  const pnpm = requireTool(PNPM_TOOL, ctx);
+  await runTool({ ...ctx, env: { ...ctx.env, ...NS_ENV } }, pnpm, ["exec", "ns", ...args], {
+    label: `ns ${args.slice(0, 2).join(" ")}`,
+    cwd: project,
+    stream: true,
+    hint: () =>
+      "Check Xcode's tvOS platform (tvs doctor) and Ruby's xcodeproj gem (gem install --user-install xcodeproj).",
+  });
 }
 
 /** Reads `xcrun simctl list devices available --json`: the Apple TV simulators. */
@@ -66,24 +111,26 @@ function checkHost(host: Host): void {
 }
 
 /**
- * Apple TV, experimental: tvOS has no WebView, so the app runs in a NativeScript app (JavaScript on
- * V8 with native views) that `tvs` builds and runs with the NativeScript CLI.
+ * Apple TV, experimental: tvOS has no WebView, so the app runs in the NativeScript project beside its
+ * `src/` (booted by `@tv-stack/nativescript`, whose webpack build compiles `src/` itself: no web
+ * build first). `tvs` runs that project's NativeScript CLI.
  */
 export const tvosPlatform: Platform = {
   name: "tvos",
   title: "Apple TV (tvOS, experimental)",
   usesWebBuild: false,
   launchInstalls: true,
-  tools: () => [NS_TOOL, XCODEBUILD_TOOL, XCRUN_TOOL],
+  tools: (host, app) => [
+    PNPM_TOOL,
+    nsTool(app ? tvosProjectDir(app) : resolve(TVOS_PROJECT)),
+    XCODEBUILD_TOOL,
+    XCRUN_TOOL,
+  ],
   unavailable: (host) => (host.os === "darwin" ? undefined : "Apple TV apps build only on macOS with Xcode."),
 
   async build(ctx) {
-    checkHost(ctx);
-    const project = tvosProject(ctx);
-    requireTool(XCODEBUILD_TOOL, ctx);
-    const ns = requireTool(NS_TOOL, ctx);
-    await runTool(ctx, ns, ["build", "tvos"], { label: "ns build tvos", cwd: project, stream: true });
-    return join(project, "platforms", "tvos");
+    await ns(ctx, ["build", "tvos"]);
+    return join(tvosProject(ctx), "platforms", "tvos", "build");
   },
 
   async install() {
@@ -94,16 +141,8 @@ export const tvosPlatform: Platform = {
   },
 
   async launch(ctx, options) {
-    checkHost(ctx);
-    const project = tvosProject(ctx);
-    requireTool(XCODEBUILD_TOOL, ctx);
-    const ns = requireTool(NS_TOOL, ctx);
     const target = options.device ? ["--device", options.device] : ["--emulator"];
-    await runTool(ctx, ns, ["run", "tvos", ...target, "--no-watch"], {
-      label: "ns run tvos",
-      cwd: project,
-      stream: true,
-    });
+    await ns(ctx, ["run", "tvos", ...target, "--no-hmr"]);
   },
 
   async devices(host) {

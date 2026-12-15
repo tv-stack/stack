@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RunOptions, RunResult, ToolRunner } from "@tv-stack/cli/node";
@@ -27,7 +27,8 @@ export function fakeRunner(
       return { code: 0, stdout: "", stderr: "", ...respond(call) };
     },
     which: (name) => tools[name],
-    exists: () => false,
+    // The real file system: tests make temp folders (a project's node_modules/.bin/ns); their home is /nohome.
+    exists: existsSync,
   };
 }
 
@@ -39,7 +40,7 @@ export const ALL_TOOLS = {
   "ares-install": "/sdk/ares-install",
   "ares-launch": "/sdk/ares-launch",
   "ares-setup-device": "/sdk/ares-setup-device",
-  ns: "/sdk/ns",
+  pnpm: "/sdk/pnpm",
   xcodebuild: "/sdk/xcodebuild",
   xcrun: "/sdk/xcrun",
 };
@@ -52,6 +53,15 @@ export function makeApp(config: Record<string, unknown>, file = "tvs.config.mjs"
   writeFileSync(join(dir, "dist/app.js"), "console.log(1)");
   writeFileSync(join(dir, file), `export default ${JSON.stringify(config, null, 2)};\n`);
   return dir;
+}
+
+/** A NativeScript project with its own CLI installed, in `dir/<folder>`, as @tv-stack/nativescript lays it out. */
+export function makeNativeScriptProject(dir: string, folder = "nativescript", withCli = true): string {
+  const project = join(dir, folder);
+  mkdirSync(join(project, "node_modules/.bin"), { recursive: true });
+  writeFileSync(join(project, "nativescript.config.ts"), "export default {}");
+  if (withCli) writeFileSync(join(project, "node_modules/.bin/ns"), "");
+  return project;
 }
 
 /** A config with every platform. */

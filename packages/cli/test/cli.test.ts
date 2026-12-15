@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main, type MainOptions } from "@tv-stack/cli/node";
-import { ALL_TOOLS, CONFIG, type Call, fakeRunner, makeApp, output } from "./fixtures";
+import { ALL_TOOLS, CONFIG, type Call, fakeRunner, makeApp, makeNativeScriptProject, output } from "./fixtures";
 
 const SDB_ONE = "List of devices attached\n192.168.0.5:26101\tdevice\tUA43TU8000\n";
 
@@ -277,31 +277,46 @@ describe("tvs", () => {
     expect(r.errors[0]).toContain("no WebView");
   });
 
-  it("build and run tvos call the NativeScript CLI in the project, without the web build", async () => {
-    const dir = makeApp({ ...CONFIG, tvos: { project: "apple" } });
-    mkdirSync(join(dir, "apple"));
-    writeFileSync(join(dir, "apple/nativescript.config.ts"), "export default {}");
+  it("build and run tvos run the project's NativeScript CLI in nativescript/, without the web build", async () => {
+    const dir = makeApp(CONFIG);
+    const project = makeNativeScriptProject(dir);
     const runner = fakeRunner(ALL_TOOLS);
     expect((await tvs(["build", "tvos"], { runner, cwd: dir })).code).toBe(0);
     expect((await tvs(["run", "tvos"], { runner, cwd: dir })).code).toBe(0);
     expect((await tvs(["run", "tvos", "--device", "UDID-1"], { runner, cwd: dir })).code).toBe(0);
+    // No `vite build`: the project's webpack build compiles src/ itself.
     expect(commands(runner.calls)).toEqual([
-      "/sdk/ns build tvos",
-      "/sdk/ns run tvos --emulator --no-watch",
-      "/sdk/ns run tvos --device UDID-1 --no-watch",
+      "/sdk/pnpm exec ns build tvos",
+      "/sdk/pnpm exec ns run tvos --emulator --no-hmr",
+      "/sdk/pnpm exec ns run tvos --device UDID-1 --no-hmr",
     ]);
-    expect(runner.calls.every((c) => c.options.cwd === join(dir, "apple"))).toBe(true);
+    for (const c of runner.calls) {
+      expect(c.options.cwd).toBe(project);
+      expect(c.options.env?.LC_ALL).toBe("en_US.UTF-8");
+      expect(c.options.stream).toBe(true);
+    }
     const install = await tvs(["install", "tvos"], { runner, cwd: dir });
     expect(install.errors[0]).toContain("use tvs run tvos");
   });
 
-  it("tvos without the NativeScript CLI says which one to install", async () => {
+  it("tvos takes another project folder from tvos.project", async () => {
+    const dir = makeApp({ ...CONFIG, tvos: { project: "apple" } });
+    const project = makeNativeScriptProject(dir, "apple");
+    const runner = fakeRunner(ALL_TOOLS);
+    expect((await tvs(["build", "tvos"], { runner, cwd: dir })).code).toBe(0);
+    expect(runner.calls[0].options.cwd).toBe(project);
+  });
+
+  it("tvos without the project's NativeScript CLI says to install the project", async () => {
     const dir = makeApp(CONFIG);
-    mkdirSync(join(dir, "tvos"));
-    writeFileSync(join(dir, "tvos/nativescript.config.ts"), "export default {}");
-    const { ns: _ns, ...noNs } = ALL_TOOLS;
-    const r = await tvs(["run", "tvos"], { runner: fakeRunner(noNs), cwd: dir });
-    expect(r.errors[0]).toContain("nativescript@tvos");
+    makeNativeScriptProject(dir, "nativescript", false);
+    // A global ns on the PATH is not used: the stable CLI has no tvOS.
+    const runner = fakeRunner({ ...ALL_TOOLS, ns: "/usr/local/bin/ns" });
+    const r = await tvs(["run", "tvos"], { runner, cwd: dir });
+    expect(r.code).toBe(1);
+    expect(r.errors[0]).toContain("ns was not found.");
+    expect(r.errors[0]).toContain("pnpm install");
+    expect(runner.calls).toEqual([]);
   });
 
   it("devices lists each SDK's devices and keeps going when one is missing", async () => {
@@ -343,6 +358,15 @@ describe("tvs", () => {
       "Apple TV (tvOS, experimental) (tvos): not ready\n  Apple TV apps build only on macOS",
     );
     expect(linux.lines.join("\n")).toContain("LG webOS (webos): ready");
+  });
+
+  it("doctor finds the NativeScript CLI in the config's tvos project", async () => {
+    const dir = makeApp(CONFIG);
+    const project = makeNativeScriptProject(dir);
+    const r = await tvs(["doctor"], { runner: fakeRunner(ALL_TOOLS), cwd: dir });
+    expect(r.lines.join("\n")).toContain(`ok       ns: ${join(project, "node_modules/.bin/ns")}`);
+    const bare = await tvs(["doctor"], { runner: fakeRunner(ALL_TOOLS), cwd: makeApp(CONFIG) });
+    expect(bare.lines.join("\n")).toContain("missing  ns: the NativeScript CLI of");
   });
 
   it("doctor counts webOS ready without ares-package (the built-in packer stands in)", async () => {

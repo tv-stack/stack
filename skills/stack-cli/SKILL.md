@@ -47,11 +47,14 @@ Read `AGENTS.md` (The tvs CLI) and `packages/cli/README.md` first.
    parsers in `test/generate.test.ts`.
 4. README, docs page, `AGENTS.md`, this skill.
 
-Apple TV (`tvos.ts`) is the example of a platform without the web build: it wraps the NativeScript
-CLI in the folder `tvos.project` (`ns build tvos`, `ns run tvos --emulator|--device <id>
---no-watch`). NativeScript's tvOS support ships on the `tvos` npm tag (`nativescript@tvos`,
-`@nativescript/tvos`); check that it is still so (`npm view nativescript dist-tags`) before
-changing what the docs say.
+Apple TV (`tvos.ts`) is the example of a platform without the web build: it runs the app's
+`nativescript/` project beside `src/` (the layout of `@tv-stack/nativescript`, see the
+`stack-nativescript` skill; `tvos.project` names another folder) through its own CLI:
+`pnpm exec ns build tvos` and `pnpm exec ns run tvos --emulator|--device <id> --no-hmr`, in the
+project, with `LC_ALL=en_US.UTF-8` (Ruby's `xcodeproj` gem needs a UTF-8 locale). The CLI is found
+in `<project>/node_modules/.bin/ns` (`nsTool`, a `ToolSpec` with `find`), never on the `PATH`: the
+stable `nativescript` has no tvOS, which ships on the `tvos` npm tag (check with
+`npm view nativescript dist-tags` before changing what the docs say).
 
 ## Check
 

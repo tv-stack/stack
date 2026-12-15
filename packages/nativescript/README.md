@@ -308,6 +308,9 @@ LC_ALL=en_US.UTF-8 pnpm exec ns run tvos --emulator --no-hmr
 LC_ALL=en_US.UTF-8 pnpm exec ns build tvos
 ```
 
+From the app's root, `tvs run tvos` and `tvs build tvos` of [`@tv-stack/cli`](../cli/README.md) run
+the same two commands in `nativescript/`.
+
 The CLI merges xcconfig files with Ruby's `xcodeproj` gem (`gem install --user-install
 xcodeproj`), which fails without a UTF-8 locale. In the simulator the Mac's arrows, Return and
 Escape are the remote's arrows, Select and Menu; Window > Show Apple TV Remote has the rest.

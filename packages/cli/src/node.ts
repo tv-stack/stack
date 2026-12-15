@@ -35,5 +35,16 @@ export {
   tizenProfile,
   wgtPath,
 } from "./node/tizen";
-export { NS_TOOL, parseSimctlDevices, tvosPlatform, tvosProject, XCODEBUILD_TOOL, XCRUN_TOOL } from "./node/tvos";
+export {
+  NS_ENV,
+  nsTool,
+  parseSimctlDevices,
+  PNPM_TOOL,
+  TVOS_PROJECT,
+  tvosPlatform,
+  tvosProject,
+  tvosProjectDir,
+  XCODEBUILD_TOOL,
+  XCRUN_TOOL,
+} from "./node/tvos";
 export { ARES_TOOLS, ipkPath, parseAresDevices, webosAppId, webosAppInfo, webosPlatform } from "./node/webos";

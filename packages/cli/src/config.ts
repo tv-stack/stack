@@ -62,11 +62,12 @@ export interface WebosConfig {
   appinfo?: Record<string, unknown>;
 }
 
-/** Settings for Apple TV, through a NativeScript project (experimental). */
+/** Settings for Apple TV, through a NativeScript project (experimental, see `@tv-stack/nativescript`). */
 export interface TvosConfig {
   /**
-   * The folder of the NativeScript app that runs on Apple TV (it holds `nativescript.config.ts`),
-   * relative to the config's folder. Default `"tvos"`.
+   * The folder of the NativeScript project that runs the app on Apple TV (it holds
+   * `nativescript.config.ts` and its own `node_modules` with the NativeScript CLI), relative to the
+   * config's folder. Default `"nativescript"`, beside `src/`.
    */
   project?: string;
 }

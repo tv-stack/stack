@@ -46,8 +46,8 @@ export interface Platform {
   readonly title: string;
   /** Whether it packages the web build (`tvs build` runs `web.command` first) or a project of its own. */
   readonly usesWebBuild: boolean;
-  /** The SDK tools it calls, for `tvs doctor`. */
-  tools(host: Host): ToolSpec[];
+  /** The SDK tools it calls, for `tvs doctor` (`app` when the folder has a config). */
+  tools(host: Host, app?: ResolvedConfig): ToolSpec[];
   /** Why it cannot run on this machine at all (tvOS off macOS), or `undefined`. */
   unavailable?(host: Host): string | undefined;
   /** Makes the installable package and returns its path. */
