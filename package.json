@@ -16,7 +16,8 @@
     "lint:fix": "oxlint --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "example:check": "node scripts/example-check.mjs"
+    "example:check": "node scripts/example-check.mjs",
+    "subpixel:check": "node scripts/subpixel-check.mjs"
   },
   "devDependencies": {
     "@js-stack/api": "workspace:*",

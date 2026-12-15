@@ -29,8 +29,10 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
-      # The next three read the build above.
+      # The rest read the build above.
       - run: pnpm size
       - run: pnpm legacy
+      # The pixels of @tv-stack/renderer/subpixel in headless Chrome: even steps, no seams.
+      - run: pnpm subpixel:check
       # The built example in headless Chrome (the runner's /usr/bin/google-chrome).
       - run: pnpm example:check

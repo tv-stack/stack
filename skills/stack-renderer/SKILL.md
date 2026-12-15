@@ -172,6 +172,23 @@ create its canvas through `document`.
   set to the new screen, an object no node is clipped by, so `collect` works out `inView` again. Another
   `ratio` also sets `keysFor` to `null` and marks every node `DIRTY_VISUAL | DIRTY_TRANSFORM`; a new
   size alone marks the nodes that were culled or waited for a texture.
+- `subpixel` (`src/subpixel.ts`, `@tv-stack/renderer/subpixel`, passed as the option `subpixel`) is a
+  subclass of `GLBackend`. The core calls it `sub` (null without the option). It rounds with `px`:
+  `Math`, or with the option the backend, whose `round`, `floor` and `ceil` do nothing: text, layer offsets (`layerOrigin`) and clips
+  (`clipRect`, fractional scissors) then stay where they are. It also grows each quad by a pixel (`pad`), writes a node that
+  moved instead of shifting its quads (shifts add up, and a frame must depend on the scene alone). All the rest is in the subclass: shaders that work out
+  how much of each pixel a quad, its clip and its corners cover, a second vertex buffer with what they
+  need (`LAYOUT`), `join` (boxes that share an edge between two pixels: the one drawn first covers more,
+  by how opaque the other is, so nothing under them shows) and `attach` (alignment adds no fraction).
+  - The vertex shader puts each corner on a whole pixel and the place in the quad says where the edges
+    are: a software GPU moves corners to 1/16 of a pixel, which made steps 0.025 px uneven in CI.
+  - Rules: nothing in it may depend on an earlier frame (no "moving" or "still" state: snapping text when
+    it stops would be a jump, and a video seeks to any frame). On whole pixels it draws exactly what the
+    default does. The default must not change: `capture --diff` at 0 pixels, `plain-renderer` in its budget.
+  - Tried and dropped: text rastered at quarter-pixel offsets (Chrome's canvas puts each glyph on
+    whole pixels, so a line shifted by 0.25 moves by -0.2 to 0.7), cubic filters (0.63 of the sharpness
+    at half a pixel both ways against 0.51, and the clamping moves the text by up to 0.1 px).
+  - Check: `pnpm subpixel:check` (real pixels; `--cost` for frame times), `test/subpixel.test.ts`.
 
 ## Rules
 
@@ -202,7 +219,7 @@ create its canvas through `document`.
   resolution, no lossy resize. A change meant to draw the same picture shows 0 differing pixels
   in `capture --diff` (below) before and after; explain any pixel that differs or drop the change.
 - Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url`, `dynamic-texture`,
-  `resize` or `solid`,
+  `resize`, `subpixel` or `solid`,
   and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
 - Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT and

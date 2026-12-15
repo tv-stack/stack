@@ -122,7 +122,7 @@ export interface Batch {
   scissor: Scissor | null;
 }
 
-/** The WebGL resources and calls. */
+/** The WebGL resources and calls. `@tv-stack/renderer/subpixel` extends it with its own shaders. */
 export class GLBackend {
   declare gl: WebGLRenderingContext;
   declare canvas: HTMLCanvasElement;
@@ -176,8 +176,11 @@ export class GLBackend {
     this.init();
   }
 
-  /** Makes every GL resource: at start and after a context loss. */
-  init(): void {
+  /**
+   * Makes every GL resource: at start and after a context loss. The attributes of the vertex shader get
+   * the locations 0, 1, … in the order it declares them.
+   */
+  init(source = VERTEX, head = HEAD, fragments = FRAGMENTS): void {
     const gl = this.gl;
     this.uintIndices = this.webgl2 || !!gl.getExtension("OES_element_index_uint");
     const shader = (type: number, src: string) => {
@@ -188,15 +191,15 @@ export class GLBackend {
         throw new Error("Shader: " + gl.getShaderInfoLog(s));
       return s;
     };
-    const vertex = shader(gl.VERTEX_SHADER, VERTEX);
-    const names = ["a_pos", "a_local", "a_size", "a_uv", "a_params", "a_color", "a_border"];
+    const vertex = shader(gl.VERTEX_SHADER, source);
+    const names = source.match(/a_\w+(?=;\n[au])/g)!;
     this.programs = [];
     this.uniforms = [];
     this.seen = [];
-    for (const f of FRAGMENTS) {
+    for (const f of fragments) {
       const p = gl.createProgram()!;
       gl.attachShader(p, vertex);
-      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, HEAD + f));
+      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, head + f));
       // The same attribute locations in every program: the attributes are set once.
       names.forEach((n, i) => gl.bindAttribLocation(p, i, n));
       gl.linkProgram(p);
@@ -370,9 +373,14 @@ export class GLBackend {
         gl.disable(gl.SCISSOR_TEST);
         scissorOn = false;
       }
-      gl.drawElements(gl.TRIANGLES, b.count, type, b.start * size);
-      this.drawCalls++;
+      this.drawBatch(b, s, type, size);
     }
+  }
+
+  /** Draws one batch (its program, texture and scissor `s` are set). */
+  drawBatch(b: Batch, _s: Scissor | null, type: number, size: number): void {
+    this.gl.drawElements(this.gl.TRIANGLES, b.count, type, b.start * size);
+    this.drawCalls++;
   }
 }
 

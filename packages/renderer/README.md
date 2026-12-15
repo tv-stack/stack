@@ -88,6 +88,7 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 | `imageWorker`       | `true`          | Loads, decodes and resizes images in a Web Worker (from a `blob:` URL). Falls back to the main thread where a worker cannot start (a CSP without `worker-src blob:`) or lacks `createImageBitmap`. Resizing on the main thread stalls frames in Chrome (10 dropped frames per run at 6x in the benchmark): without the worker, think about `resizeImages: false`. |
 | `imageDecoder`      | built in        | Loads and decodes the images instead of the built-in decoder (then `imageWorker` is not read). See `@tv-stack/renderer/image-url`.                                                                                                                                                                                                                                |
 | `damage`            | `false`         | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                                                                                                                                                                                                                              |
+| `subpixel`          |                 | `subpixel` from [`/subpixel`](#tv-stackrenderersubpixel): draws everything at its exact place with antialiased edges. Without it, text goes on whole canvas pixels and straight edges are not antialiased.                                                                                                                                                        |
 | `webgl2`            | `false`         | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                                                                                                                                                                                                                               |
 | `contextAttributes` |                 | Extra context attributes.                                                                                                                                                                                                                                                                                                                                         |
 
@@ -161,7 +162,8 @@ that scrolls up and down, a rail's content (the virtual list's content is a laye
   still load only when they come within `preloadMargin` of the screen.
 - A layer that moves is drawn where it is, to a fraction of a canvas pixel, so a slow scroll (a
   glide slowing down, the end of an ease) moves by even steps instead of whole-pixel ones (1, 0, 1,
-  0). Once it holds still for a frame it is drawn on whole canvas pixels, so its text is sharp.
+  0). Once it holds still for a frame it is drawn on whole canvas pixels, so its text is sharp (with
+  [`subpixel`](#tv-stackrenderersubpixel) it stays where it is).
 - 63 layers can be active at once (the GPU's uniform space); a layer past that acts as a plain
   node. Layers nest.
 - A clip inside a layer (a rail's viewport on a page that scrolls) keeps its place in the draw
@@ -383,6 +385,55 @@ is lost. When `ratio` changes, quads, layer offsets, text and images are drawn a
 ratio; when only the size changes, `root` lays out again and nodes that come into view load and draw.
 It does nothing when the size is the same or the renderer is destroyed. About 300 bytes gzip; with
 `/dynamic-texture` too, about 1.8 KB for both.
+
+### `@tv-stack/renderer/subpixel`
+
+```ts
+import { createRenderer } from "@tv-stack/renderer";
+import { subpixel } from "@tv-stack/renderer/subpixel";
+
+const renderer = createRenderer({ subpixel });
+```
+
+For video and motion graphics, where something moves by a fraction of a pixel per frame. Without it,
+text at scale 1 moves by whole pixels and the straight edges of boxes and images have no
+antialiasing, so slow motion goes 0, 1, 0, 0, 1. With it, text, boxes, images, borders, shadows, clips
+and layers are drawn where they are, to a fraction of a canvas pixel, and an edge between two pixels
+covers each by its share. On a TV app, leave it off: motion there is fast, and its shaders cost more.
+
+Everything at 0.3 px a frame, how far each frame's step is from 0.3 px (RMS, in the pixels drawn;
+`pnpm subpixel:check`):
+
+| What moves              | Without | With  |
+| ----------------------- | ------- | ----- |
+| Text                    | 0.46 px | 0.006 |
+| Box                     | 0.46 px | 0.002 |
+| Image                   | 0.23 px | 0.002 |
+| Box, radius 8           | 0.16 px | 0.002 |
+| Image, radius 8         | 0.06 px | 0.002 |
+| A clip over a still box | 0.45 px | 0.002 |
+
+- **Text at rest.** The rule is the place, not the motion: text is always drawn exactly where it is. On
+  a whole canvas pixel that is texel on pixel, the same pixels as without the option, so a title that
+  comes to rest at whole coordinates ends sharp. Nothing is snapped when motion starts or stops, so
+  there is no jump. The renderer does not know whether something moves, so each frame depends only on
+  the scene: frame N is the same reached by playing or drawn first.
+- **Centered text.** Centering would leave half pixels that only come from how wide the words are, so
+  the option takes them out: `textAlign` places each line as if it were an even number of pixels
+  wide, and a text without its own `w` or `h` gets an even size (up to a pixel more), so in the middle of
+  an even box it is on whole pixels. When the box moves or grows, the text follows exactly.
+- **Text that rests between pixels** (`x: 100.5`, an odd box, a scale) is softer: at half a pixel both
+  ways, the worst case, it keeps about half of its sharpness (the squared differences between
+  neighboring pixels). Round where it rests.
+- **Seams.** Boxes and images that share an edge between two pixels show nothing of what is under
+  them, opaque or not, also across clips and layers. Where four half-transparent boxes meet, one
+  pixel can be off by 3%. Boxes with rounded corners are not joined. A box exactly over another one of
+  the same size lets a little of the lower one show in the antialiased edge pixels.
+- **Cost.** 300 cards (a box, an image, a text) all moving, on a laptop (Chrome, 1920x1080): 1.3 ms of
+  JavaScript a frame against 0.8 ms, 2.3 ms against 1.5 ms with the GPU's work. One card of 300 moving:
+  0.06 ms against 0.02 ms, and 0.8 ms against 0.6 ms. About 3 KB gzip to an app that imports it.
+- An animation of `/animation` ends when a quarter pixel is left, which is then one step. For exact
+  frames, set the places yourself for each frame and call `flush()`.
 
 ### `@tv-stack/renderer/solid`
 
@@ -902,6 +953,8 @@ which one runs.
   done.
 - Clips are scissor rectangles: a clip inside a scaled node is clipped to its box, not to
   rounded corners.
+- Straight edges are not antialiased and text goes on whole pixels, unless the app imports
+  [`/subpixel`](#tv-stackrenderersubpixel).
 - No effects (blur of what is behind, masks, shaders per node).
 - On the Tizen TV measured, a canvas redrawn every frame shows at about 50 fps at most: scrolling
   is not 60 fps there. Frames that raster new titles, and some poster uploads, still take 25-50

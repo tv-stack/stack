@@ -86,11 +86,27 @@ export interface RendererOptions {
    * size it is decoded at from a resizing server.
    */
   imageDecoder?: ImageDecoder;
+  /**
+   * `subpixel` from `@tv-stack/renderer/subpixel`: draws everything at its exact place, to a
+   * fraction of a canvas pixel, with antialiased edges, so slow motion is even (video, motion
+   * graphics). Default: none (text on whole pixels, straight edges with no antialiasing).
+   */
+  subpixel?: SubpixelBackend;
   /** Tries a WebGL2 context first (32-bit indices without an extension). Default `false`. */
   webgl2?: boolean;
   /** Extra context attributes. */
   contextAttributes?: WebGLContextAttributes;
 }
+
+/**
+ * @internal What `@tv-stack/renderer/subpixel` is: the WebGL backend with shaders of its own. Its
+ * `round`, `floor` and `ceil` give a place back as it is.
+ */
+export type SubpixelBackend = new (...args: ConstructorParameters<typeof GLBackend>) => GLBackend &
+  Pick<Math, "round" | "floor" | "ceil"> & {
+    /** Once the renderer is made, with the texture each slot draws (the array stays the same). */
+    attach(owner: RendererOwner, entries: (Entry<WebGLTexture> | null)[]): void;
+  };
 
 /** Counters of the last frame and totals, for overlays and benchmarks. */
 export interface RendererStats {
@@ -298,7 +314,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   if (options.contextAttributes)
     for (const k in options.contextAttributes)
       (attributes as Record<string, unknown>)[k] = (options.contextAttributes as Record<string, unknown>)[k];
-  const gl = new GLBackend(canvas, attributes, !!options.webgl2);
+  const gl = new (options.subpixel || GLBackend)(canvas, attributes, !!options.webgl2);
+  // The backend again when it draws between pixels (`subpixel`), else undefined.
+  const sub = options.subpixel && (gl as InstanceType<SubpixelBackend>);
+  // Rounds to whole canvas pixels; with `subpixel`, everything stays where it is.
+  const px = sub || Math;
   const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
@@ -338,7 +358,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // Each slot's program and layer.
   const slotProgram: number[] = [];
   const slotLayer: number[] = [];
-  let slotEntry: (Entry<WebGLTexture> | null)[] = [];
+  const slotEntry: (Entry<WebGLTexture> | null)[] = [];
   let bounds = new Float32Array(cap * 4);
   // The bounds of each drawn slot when the draw order was built, and whether it is in it (empty
   // quads are, though they are not drawn): a quad that grows out of them may overlap a quad it was
@@ -416,8 +436,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // glide slowing down, the end of an ease) moves by even steps instead of whole-pixel ones (1, 0,
     // 1, 0). One that holds still is drawn on whole canvas pixels, so its text is sharp: the frame
     // after one stopped between pixels works its origin out again (`unrounded`), and rounds it.
-    offsets[i * 2] = still ? Math.round(x) : x;
-    offsets[i * 2 + 1] = still ? Math.round(y) : y;
+    offsets[i * 2] = still ? px.round(x) : x;
+    offsets[i * 2 + 1] = still ? px.round(y) : y;
     if (!still && (x % 1 || y % 1)) unrounded = true;
   }
   const layerStamp: number[] = [];
@@ -511,6 +531,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     borderColor: number,
   ): void {
     let o = slot * QUAD_FLOATS;
+    // Room for the pixels its edges cover in part.
+    if (sub && w > 0) pad++;
     const x0 = x - pad;
     const y0 = y - pad;
     const x1 = x + w + pad;
@@ -1025,7 +1047,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         }
         if (v) {
           entry = v;
-          variant = true;
+          variant = !sub;
         } else if (st.variantKey === null) {
           st.writtenPass = pass;
           settling.add(node);
@@ -1181,8 +1203,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       let lx = x + line.x * s - k;
       let ly = y + line.y * s;
       if (k === 1) {
-        lx = Math.round(lx);
-        ly = Math.round(ly);
+        lx = px.round(lx);
+        ly = px.round(ly);
       }
       writeQuad(
         st.text[i]!,
@@ -1424,8 +1446,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (node.onLayout && f & (DIRTY_TRANSFORM | DIRTY_SIZE)) laidOut.push(node);
     if (f & (DIRTY_VISUAL | DIRTY_TEXT)) writeNode(node);
     else if (moved) {
-      // Only moved (same scale and alpha): shift the quads instead of writing them again.
-      if (node.ws !== ows || node.wa !== owa || !shiftNode(node, (node.wx - owx) * ratio, (node.wy - owy) * ratio))
+      // Only moved (same scale and alpha): shift the quads instead of writing them again. With
+      // `subpixel` they are written: shifts add up, and a frame must not depend on the ones before.
+      if (
+        sub ||
+        node.ws !== ows ||
+        node.wa !== owa ||
+        !shiftNode(node, (node.wx - owx) * ratio, (node.wy - owy) * ratio)
+      )
         writeNode(node);
     }
     // A layer that only moved leaves its children as they are: the GPU moves them.
@@ -1484,10 +1512,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function clipRect(node: Node, layer: Node | null, parent: Scissor | null): Scissor {
     const r = ratio * node.ws;
     const box = {
-      x: Math.floor(node.wx * ratio + (layer ? layer.ox * ratio : 0)),
-      y: Math.floor(node.wy * ratio + (layer ? layer.oy * ratio : 0)),
-      w: Math.ceil(node._w * r),
-      h: Math.ceil(node._h * r),
+      x: px.floor(node.wx * ratio + (layer ? layer.ox * ratio : 0)),
+      y: px.floor(node.wy * ratio + (layer ? layer.oy * ratio : 0)),
+      w: px.ceil(node._w * r),
+      h: px.ceil(node._h * r),
     };
     return parent ? intersect(parent, box) : box;
   }
@@ -1787,7 +1815,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       b.count = at - b.start;
     }
     indexCount = at;
-    if (hash !== shownHash) {
+    if (sub || hash !== shownHash) {
       shownHash = hash;
       shown = true;
     }
@@ -2074,6 +2102,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
             canvasText.capHeight,
           ),
   };
+  if (sub) sub.attach(owner, slotEntry);
 
   const root = new Node({ w: width, h: height });
   attachRoot(root, owner);
