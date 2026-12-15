@@ -32,8 +32,8 @@
     "gzip": 18001
   },
   "animation": {
-    "min": 49611,
-    "gzip": 18961
+    "min": 49910,
+    "gzip": 19203
   },
   "api-auth": {
     "min": 4612,
@@ -72,8 +72,8 @@
     "gzip": 2335
   },
   "renderer-solid-nav": {
-    "min": 66810,
-    "gzip": 25470
+    "min": 67134,
+    "gzip": 25729
   },
   "renderer-solid": {
     "min": 57670,
@@ -96,7 +96,7 @@
     "gzip": 21136
   },
   "virtual": {
-    "min": 53139,
-    "gzip": 20428
+    "min": 53446,
+    "gzip": 20667
   }
 }
