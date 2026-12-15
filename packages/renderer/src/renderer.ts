@@ -98,21 +98,15 @@ export interface RendererOptions {
   contextAttributes?: WebGLContextAttributes;
 }
 
-/** @internal What `@tv-stack/renderer/subpixel` is: the WebGL backend with what its drawing needs. */
-export type SubpixelBackend = new (...args: ConstructorParameters<typeof GLBackend>) => GLBackend & {
-  /** Before the vertices are uploaded: what its shaders need of the quads written and of the draw order. */
-  prepare(
-    data: Float32Array,
-    dirty: number[],
-    pages: (Page<WebGLTexture> | null)[],
-    entries: (Entry<WebGLTexture> | null)[],
-    batches: Batch[],
-    count: number,
-    offsets: Float32Array,
-  ): void;
-  /** A text node's new layout: takes the fractions its alignment adds out of it. */
-  text(node: Node, layout: TextLayout, ratio: number): TextLayout;
-};
+/**
+ * @internal What `@tv-stack/renderer/subpixel` is: the WebGL backend with shaders of its own. Its
+ * `round`, `floor` and `ceil` give a place back as it is.
+ */
+export type SubpixelBackend = new (...args: ConstructorParameters<typeof GLBackend>) => GLBackend &
+  Pick<Math, "round" | "floor" | "ceil"> & {
+    /** Once the renderer is made, with the texture each slot draws (the array stays the same). */
+    attach(owner: RendererOwner, entries: (Entry<WebGLTexture> | null)[]): void;
+  };
 
 /** Counters of the last frame and totals, for overlays and benchmarks. */
 export interface RendererStats {
@@ -321,8 +315,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const k in options.contextAttributes)
       (attributes as Record<string, unknown>)[k] = (options.contextAttributes as Record<string, unknown>)[k];
   const gl = new (options.subpixel || GLBackend)(canvas, attributes, !!options.webgl2);
-  // The backend again when it draws between pixels (`subpixel`), else null.
-  const sub = options.subpixel ? (gl as InstanceType<SubpixelBackend>) : null;
+  // The backend again when it draws between pixels (`subpixel`), else undefined.
+  const sub = options.subpixel && (gl as InstanceType<SubpixelBackend>);
+  // Rounds to whole canvas pixels; with `subpixel`, everything stays where it is.
+  const px = sub || Math;
   const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
@@ -362,7 +358,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // Each slot's program and layer.
   const slotProgram: number[] = [];
   const slotLayer: number[] = [];
-  let slotEntry: (Entry<WebGLTexture> | null)[] = [];
+  const slotEntry: (Entry<WebGLTexture> | null)[] = [];
   let bounds = new Float32Array(cap * 4);
   // The bounds of each drawn slot when the draw order was built, and whether it is in it (empty
   // quads are, though they are not drawn): a quad that grows out of them may overlap a quad it was
@@ -429,8 +425,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       ox = outer.ox;
       oy = outer.oy;
     }
-    // With `subpixel` everything is drawn where it is, moving or not.
-    const still = !sub && node.ox === ox + node.wx && node.oy === oy + node.wy;
+    const still = node.ox === ox + node.wx && node.oy === oy + node.wy;
     node.ox = ox + node.wx;
     node.oy = oy + node.wy;
     const i = node.layerIndex;
@@ -441,9 +436,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // glide slowing down, the end of an ease) moves by even steps instead of whole-pixel ones (1, 0,
     // 1, 0). One that holds still is drawn on whole canvas pixels, so its text is sharp: the frame
     // after one stopped between pixels works its origin out again (`unrounded`), and rounds it.
-    offsets[i * 2] = still ? Math.round(x) : x;
-    offsets[i * 2 + 1] = still ? Math.round(y) : y;
-    if (!still && !sub && (x % 1 || y % 1)) unrounded = true;
+    offsets[i * 2] = still ? px.round(x) : x;
+    offsets[i * 2 + 1] = still ? px.round(y) : y;
+    if (!still && (x % 1 || y % 1)) unrounded = true;
   }
   const layerStamp: number[] = [];
   for (let i = 0; i < MAX_LAYERS; i++) layerStamp.push(0);
@@ -1207,9 +1202,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const k = node.ws;
       let lx = x + line.x * s - k;
       let ly = y + line.y * s;
-      if (k === 1 && !sub) {
-        lx = Math.round(lx);
-        ly = Math.round(ly);
+      if (k === 1) {
+        lx = px.round(lx);
+        ly = px.round(ly);
       }
       writeQuad(
         st.text[i]!,
@@ -1517,17 +1512,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function clipRect(node: Node, layer: Node | null, parent: Scissor | null): Scissor {
     const r = ratio * node.ws;
     const box = {
-      x: node.wx * ratio + (layer ? layer.ox * ratio : 0),
-      y: node.wy * ratio + (layer ? layer.oy * ratio : 0),
-      w: node._w * r,
-      h: node._h * r,
+      x: px.floor(node.wx * ratio + (layer ? layer.ox * ratio : 0)),
+      y: px.floor(node.wy * ratio + (layer ? layer.oy * ratio : 0)),
+      w: px.ceil(node._w * r),
+      h: px.ceil(node._h * r),
     };
-    if (!sub) {
-      box.x = Math.floor(box.x);
-      box.y = Math.floor(box.y);
-      box.w = Math.ceil(box.w);
-      box.h = Math.ceil(box.h);
-    }
     return parent ? intersect(parent, box) : box;
   }
   function slotIn(slot: number, c: Scissor): boolean {
@@ -1980,7 +1969,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (displayDirty) rebuild();
     else if (clipsMoved) moveClips();
     clipsMoved = false;
-    if (sub) sub.prepare(data, dirtySlots, slotPage, slotEntry, batches, batchCount, offsets);
     flushVertices();
     for (let i = 0; !shown && i < offsets.length; i++) if (offsets[i] !== drawnOffsets[i]) shown = true;
     if (shown && (damage || !damageOn || stats.rebuilt)) {
@@ -2096,25 +2084,25 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       movedNodes.push(node, from);
       requestFrame();
     },
-    measureText: (node) => {
-      if (node._text === null) return undefined;
-      const t = layoutText(
-        node._text,
-        {
-          fontSize: node._fontSize,
-          fontFamily: node._fontFamily,
-          fontWeight: node._fontWeight,
-          lineHeight: node._lineHeight,
-          maxLines: node._maxLines,
-          maxWidth: node._userW ? node._w : 0,
-          align: node._textAlign,
-        },
-        canvasText.measure,
-        canvasText.capHeight,
-      );
-      return sub ? sub.text(node, t, ratio) : t;
-    },
+    measureText: (node) =>
+      node._text === null
+        ? undefined
+        : layoutText(
+            node._text,
+            {
+              fontSize: node._fontSize,
+              fontFamily: node._fontFamily,
+              fontWeight: node._fontWeight,
+              lineHeight: node._lineHeight,
+              maxLines: node._maxLines,
+              maxWidth: node._userW ? node._w : 0,
+              align: node._textAlign,
+            },
+            canvasText.measure,
+            canvasText.capHeight,
+          ),
   };
+  if (sub) sub.attach(owner, slotEntry);
 
   const root = new Node({ w: width, h: height });
   attachRoot(root, owner);

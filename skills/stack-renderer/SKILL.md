@@ -173,14 +173,13 @@ create its canvas through `document`.
   `ratio` also sets `keysFor` to `null` and marks every node `DIRTY_VISUAL | DIRTY_TRANSFORM`; a new
   size alone marks the nodes that were culled or waited for a texture.
 - `subpixel` (`src/subpixel.ts`, `@tv-stack/renderer/subpixel`, passed as the option `subpixel`) is a
-  subclass of `GLBackend`. The core calls it `sub` (null without the option) and only asks `if (sub)`
-  where it would round: text, layer offsets (`layerOrigin`), clips (`clipRect`, fractional
-  scissors), an image at its drawn size. It also grows each quad by a pixel (`pad`), writes a node that
-  moved instead of shifting its quads (shifts add up, and a frame must depend on the scene alone), and
-  calls `sub.prepare` before the vertices go up. All the rest is in the subclass: shaders that work out
+  subclass of `GLBackend`. The core calls it `sub` (null without the option). It rounds with `px`:
+  `Math`, or with the option the backend, whose `round`, `floor` and `ceil` do nothing: text, layer offsets (`layerOrigin`) and clips
+  (`clipRect`, fractional scissors) then stay where they are. It also grows each quad by a pixel (`pad`), writes a node that
+  moved instead of shifting its quads (shifts add up, and a frame must depend on the scene alone). All the rest is in the subclass: shaders that work out
   how much of each pixel a quad, its clip and its corners cover, a second vertex buffer with what they
   need (`LAYOUT`), `join` (boxes that share an edge between two pixels: the one drawn first covers more,
-  by how opaque the other is, so nothing under them shows) and `text` (alignment adds no fraction).
+  by how opaque the other is, so nothing under them shows) and `attach` (alignment adds no fraction).
   - Rules: nothing in it may depend on an earlier frame (no "moving" or "still" state: snapping text when
     it stops would be a jump, and a video seeks to any frame). On whole pixels it draws exactly what the
     default does. The default must not change: `capture --diff` at 0 pixels, `plain-renderer` in its budget.

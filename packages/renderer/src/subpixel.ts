@@ -4,7 +4,7 @@
 // app does without it (its shaders cost more per pixel).
 //
 // Nothing here looks at an earlier frame: what is drawn depends only on where the nodes are now.
-import type { Entry, Page } from "./atlas";
+import type { Entry } from "./atlas";
 import {
   GLBackend,
   MAX_LAYERS,
@@ -17,8 +17,7 @@ import {
   type Batch,
   type Scissor,
 } from "./gl";
-import type { Node } from "./node";
-import type { TextLayout } from "./text";
+import type { RendererOwner } from "./renderer";
 
 // A second vertex buffer, in slot order as the first: per vertex, where the texels start and the texels
 // per pixel (4), the size of a texel (2) and the share of a gradient in a pixel (1), the color of the
@@ -37,10 +36,12 @@ const LAYOUT: [string, number][] = [
 /** The first float of the joins. */
 const JOINS = 8;
 
+// The first 7 attributes are those of gl.ts, in its order (`a_uv` is not read), then `LAYOUT`.
 const VERTEX = `
 attribute vec2 a_pos;
 attribute vec2 a_local;
 attribute vec2 a_size;
+attribute vec2 a_uv;
 attribute vec4 a_params;
 attribute vec4 a_color;
 attribute vec4 a_border;
@@ -183,24 +184,26 @@ class SubpixelRenderer extends GLBackend {
   /** The bytes the extra buffer has on the GPU. */
   declare extraBytes: number;
   declare clips: (WebGLUniformLocation | null)[];
+  /** The renderer's vertices, and the ranges of slots written since the last draw (from, to). */
+  declare data: Float32Array;
+  declare written: number[];
+  /** The texture each slot draws. */
+  declare entries: (Entry<WebGLTexture> | null)[];
   /** The slots with joins, and their 12 floats. */
   declare joins: Map<number, number[]>;
 
-  sources(): [string[], string, string[]] {
-    const [names] = super.sources();
-    return [names.concat(LAYOUT.map((l) => l[0])), VERTEX, FRAGMENTS.map((f) => HEAD + f)];
-  }
-
   init(): void {
-    super.init();
+    super.init(VERTEX, HEAD, FRAGMENTS);
     const gl = this.gl;
     this.clips = this.programs.map((p) => gl.getUniformLocation(p, "u_clip"));
     this.extra = this.extra || new Float32Array(0);
     this.extraBuffer = gl.createBuffer();
     this.extraBytes = 0;
     this.joins = this.joins || new Map();
+    this.data = this.data || new Float32Array(0);
+    this.written = [];
     gl.bindBuffer(gl.ARRAY_BUFFER, this.extraBuffer);
-    let at = super.sources()[0].length;
+    let at = 7;
     let offset = 0;
     for (const [name, size] of LAYOUT) {
       const color = name === "a_other";
@@ -217,16 +220,37 @@ class SubpixelRenderer extends GLBackend {
     }
   }
 
-  /** @internal */
-  prepare(
-    data: Float32Array,
-    dirty: number[],
-    pages: (Page<WebGLTexture> | null)[],
-    entries: (Entry<WebGLTexture> | null)[],
+  // Nothing goes to whole pixels.
+  round(v: number): number {
+    return v;
+  }
+  floor(v: number): number {
+    return v;
+  }
+  ceil(v: number): number {
+    return v;
+  }
+
+  uploadVertices(data: Float32Array, capacity: number, ranges: number[]): void {
+    super.uploadVertices(data, capacity, ranges);
+    this.data = data;
+    for (const v of ranges) this.written.push(v);
+  }
+
+  draw(
     batches: Batch[],
     count: number,
-    offsets: Float32Array,
+    clear: [number, number, number, number],
+    uint: boolean,
+    damage: Scissor | null,
   ): void {
+    this.prepare(batches, count);
+    super.draw(batches, count, clear, uint, damage);
+  }
+
+  /** Uploads what the shaders need of the quads written since the last draw and of the draw order. */
+  private prepare(batches: Batch[], count: number): void {
+    const { data, entries, written } = this;
     const size = (data.length / QUAD_FLOATS) * QUAD;
     if (this.extra.length < size) {
       const grown = new Float32Array(size);
@@ -242,43 +266,45 @@ class SubpixelRenderer extends GLBackend {
       lo = Math.min(lo, slot);
       hi = Math.max(hi, slot);
     };
-    for (let i = 0; i < dirty.length; i++) {
-      const slot = dirty[i]!;
-      const page = pages[slot];
-      const o = slot * QUAD_FLOATS;
-      const w = data[o + 4]!;
-      const h = data[o + 5]!;
-      if (!(w > 0 && h > 0)) continue;
-      const first = slot * QUAD;
-      const c0 = colors[o + 12]!;
-      const c1 = colors[o + QUAD_FLOATS - 2]!;
-      const fade = c0 === c1 ? 0 : 1 / (colors[o + VERTEX_FLOATS + 12] === c1 ? w : h);
-      let u = 0;
-      let v = 0;
-      let kx = 0;
-      let ky = 0;
-      if (page) {
-        // Rounded, so that they do not depend on the place in the atlas by a float's last bits.
-        u = Math.round(data[o + 6]! * page.width * 256) / 256;
-        v = Math.round(data[o + 7]! * page.height * 256) / 256;
-        const end = o + QUAD_FLOATS - 8;
-        kx = Math.round((((data[end]! - data[o + 6]!) * page.width) / w) * 65536) / 65536;
-        ky = Math.round((((data[end + 1]! - data[o + 7]!) * page.height) / h) * 65536) / 65536;
+    for (let i = 0; i < written.length; i += 2)
+      for (let slot = written[i]!; slot < written[i + 1]!; slot++) {
+        const entry = entries[slot];
+        const page = entry && entry.page;
+        const o = slot * QUAD_FLOATS;
+        const w = data[o + 4]!;
+        const h = data[o + 5]!;
+        if (!(w > 0 && h > 0)) continue;
+        const first = slot * QUAD;
+        const c0 = colors[o + 12]!;
+        const c1 = colors[o + QUAD_FLOATS - 2]!;
+        const fade = c0 === c1 ? 0 : 1 / (colors[o + VERTEX_FLOATS + 12] === c1 ? w : h);
+        let u = 0;
+        let v = 0;
+        let kx = 0;
+        let ky = 0;
+        if (page) {
+          // Rounded, so that they do not depend on the place in the atlas by a float's last bits.
+          u = Math.round(data[o + 6]! * page.width * 256) / 256;
+          v = Math.round(data[o + 7]! * page.height * 256) / 256;
+          const end = o + QUAD_FLOATS - 8;
+          kx = Math.round((((data[end]! - data[o + 6]!) * page.width) / w) * 65536) / 65536;
+          ky = Math.round((((data[end + 1]! - data[o + 7]!) * page.height) / h) * 65536) / 65536;
+        }
+        for (let i = 0; i < 4; i++) {
+          const e = first + i * FLOATS;
+          extra[e] = u;
+          extra[e + 1] = v;
+          extra[e + 2] = kx;
+          extra[e + 3] = ky;
+          extra[e + 4] = page ? 1 / page.width : 0;
+          extra[e + 5] = page ? 1 / page.height : 0;
+          extra[e + 6] = fade;
+          others[e + 7] = colors[o + (3 - i) * VERTEX_FLOATS + 12]!;
+        }
+        changed(slot);
       }
-      for (let i = 0; i < 4; i++) {
-        const e = first + i * FLOATS;
-        extra[e] = u;
-        extra[e + 1] = v;
-        extra[e + 2] = kx;
-        extra[e + 3] = ky;
-        extra[e + 4] = page ? 1 / page.width : 0;
-        extra[e + 5] = page ? 1 / page.height : 0;
-        extra[e + 6] = fade;
-        others[e + 7] = colors[o + (3 - i) * VERTEX_FLOATS + 12]!;
-      }
-      changed(slot);
-    }
-    const joins = this.join(data, entries, batches, count, offsets);
+    written.length = 0;
+    const joins = this.join(batches, count);
     const put = (slot: number, j: number[] | null) => {
       for (let e = slot * QUAD + JOINS; e < (slot + 1) * QUAD; e += FLOATS)
         for (let k = 0; k < 12; k++) extra[e + k] = j ? j[k]! : 0;
@@ -312,13 +338,8 @@ class SubpixelRenderer extends GLBackend {
    * edge they share, the box drawn first covers f / (1 - a * (1 - f)), a being how opaque the other one
    * is: with the other one drawn over it, exactly f of it and 1 - f of the other is left.
    */
-  private join(
-    data: Float32Array,
-    entries: (Entry<WebGLTexture> | null)[],
-    batches: Batch[],
-    count: number,
-    offsets: Float32Array,
-  ): Map<number, number[]> {
+  private join(batches: Batch[], count: number): Map<number, number[]> {
+    const { data, entries, offsets } = this;
     const joins = new Map<number, number[]>();
     // The edges between pixels, by the pixel they are in: ends (right, bottom) and starts (left, top).
     const ends: Map<number, Edge[]>[] = [new Map(), new Map()];
@@ -405,15 +426,22 @@ class SubpixelRenderer extends GLBackend {
    * of its own gets an even size, so centered in an even box it is on whole pixels. Its place, and
    * a size the app gives it, count in full: they may be moving.
    */
-  text(node: Node, t: TextLayout, ratio: number): TextLayout {
-    const even = (v: number, round: (v: number) => number) => (round((v * ratio) / 2) * 2) / ratio;
-    if (!node._userW) t.width = even(t.width, Math.ceil);
-    if (!node._userH) t.height = even(t.height, Math.ceil);
-    const box = node._userW && node._w > 0 ? node._w : t.width;
-    if (node._textAlign !== "left")
-      for (const l of t.lines)
-        l.x = node._textAlign === "center" ? (box - even(l.width, Math.round)) / 2 : box - even(l.width, Math.round);
-    return t;
+  attach(owner: RendererOwner, entries: (Entry<WebGLTexture> | null)[]): void {
+    this.entries = entries;
+    const measure = owner.measureText;
+    owner.measureText = (node) => {
+      const t = measure(node);
+      if (!t) return t;
+      const ratio = owner.renderer!.ratio;
+      const even = (v: number, round: (v: number) => number) => (round((v * ratio) / 2) * 2) / ratio;
+      if (!node._userW) t.width = even(t.width, Math.ceil);
+      if (!node._userH) t.height = even(t.height, Math.ceil);
+      const box = node._userW && node._w > 0 ? node._w : t.width;
+      if (node._textAlign !== "left")
+        for (const l of t.lines)
+          l.x = node._textAlign === "center" ? (box - even(l.width, Math.round)) / 2 : box - even(l.width, Math.round);
+      return t;
+    };
   }
 }
 

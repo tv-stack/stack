@@ -122,8 +122,6 @@ export interface Batch {
   scissor: Scissor | null;
 }
 
-const ATTRIBUTES = ["a_pos", "a_local", "a_size", "a_uv", "a_params", "a_color", "a_border"];
-
 /** The WebGL resources and calls. `@tv-stack/renderer/subpixel` extends it with its own shaders. */
 export class GLBackend {
   declare gl: WebGLRenderingContext;
@@ -178,13 +176,11 @@ export class GLBackend {
     this.init();
   }
 
-  /** The attributes (bound to locations 0, 1, …), the vertex shader and the fragment shader of each program. */
-  sources(): [string[], string, string[]] {
-    return [ATTRIBUTES, VERTEX, FRAGMENTS.map((f) => HEAD + f)];
-  }
-
-  /** Makes every GL resource: at start and after a context loss. */
-  init(): void {
+  /**
+   * Makes every GL resource: at start and after a context loss. The attributes of the vertex shader get
+   * the locations 0, 1, … in the order it declares them.
+   */
+  init(source = VERTEX, head = HEAD, fragments = FRAGMENTS): void {
     const gl = this.gl;
     this.uintIndices = this.webgl2 || !!gl.getExtension("OES_element_index_uint");
     const shader = (type: number, src: string) => {
@@ -195,15 +191,15 @@ export class GLBackend {
         throw new Error("Shader: " + gl.getShaderInfoLog(s));
       return s;
     };
-    const [names, vertexSource, fragments] = this.sources();
-    const vertex = shader(gl.VERTEX_SHADER, vertexSource);
+    const vertex = shader(gl.VERTEX_SHADER, source);
+    const names = source.match(/a_\w+(?=;\n[au])/g)!;
     this.programs = [];
     this.uniforms = [];
     this.seen = [];
     for (const f of fragments) {
       const p = gl.createProgram()!;
       gl.attachShader(p, vertex);
-      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, f));
+      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, head + f));
       // The same attribute locations in every program: the attributes are set once.
       names.forEach((n, i) => gl.bindAttribLocation(p, i, n));
       gl.linkProgram(p);

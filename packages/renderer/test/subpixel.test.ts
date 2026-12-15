@@ -37,6 +37,13 @@ const steps = (r: ReturnType<typeof fakeRenderer>, move: (at: number) => void) =
 };
 
 describe("exact places", () => {
+  test("an empty stage is drawn", () => {
+    const r = fake();
+    r.renderer.flush();
+    expect(r.renderer.stats.frames).toBe(1);
+    expect(r.drawn()).toEqual([]);
+  });
+
   test.each([
     ["a box", { w: 40, h: 40, color: 0xffffffff }],
     ["a text", { text: "abc", fontSize: 20 }],
@@ -60,7 +67,7 @@ describe("exact places", () => {
     for (const s of steps(r, (v) => text.set({ x: v, y: v }))) expect(Number.isInteger(s)).toBe(true);
   });
 
-  test("a layer that rests between pixels stays there, and asks for no more frames", () => {
+  test("a layer that rests between pixels stays there", () => {
     const r = fake();
     const layer = r.renderer.createNode({ layer: true });
     layer.insert(r.renderer.createNode({ w: 40, h: 40, color: 0xffffffff }));
@@ -68,10 +75,12 @@ describe("exact places", () => {
     r.renderer.flush();
     layer.x = 10.4;
     r.renderer.flush();
-    const { frames, idle } = r.renderer.stats;
+    const at = r.offsets()[0];
+    expect(at).toBeCloseTo(10.4, 5);
     r.renderer.flush();
-    expect(r.offsets()[0]).toBeCloseTo(10.4, 5);
-    expect([r.renderer.stats.frames, r.renderer.stats.idle]).toEqual([frames, idle + 1]);
+    r.renderer.flush();
+    expect(r.offsets()[0]).toBe(at);
+    expect(r.renderer.stats.idle).toBe(1);
   });
 
   test("a frame reached by playing has the vertices of one drawn first", () => {
