@@ -1,4 +1,5 @@
 import { toRgba, type Color } from "./color";
+import type { Entry } from "./atlas";
 import type { TextLayout } from "./text";
 
 /** The node changed place or scale: its world transform and everything under it. */
@@ -63,6 +64,19 @@ export interface NodeOwner {
   measureText(node: Node): TextLayout | undefined;
 }
 
+/**
+ * What a node's `texture` draws: an object that brings its own pixels and its own code, so the
+ * renderer holds none of it. `createDynamicTexture` of `@tv-stack/renderer/dynamic-texture` makes one.
+ */
+export interface NodeTexture {
+  /**
+   * @internal The node is written: what its image quad draws now, or null (nothing). The texture
+   * kept in the node's draw state (`DrawState.texture`) is asked instead of a new one, or of none, so
+   * that it can let the node go and hand over.
+   */
+  _entry(node: Node): Entry<WebGLTexture> | null;
+}
+
 /** A node's box after layout, given to `onLayout`: its place in the parent's space and its size. */
 export interface Layout {
   x: number;
@@ -102,6 +116,11 @@ export interface NodeProps {
   shadow?: Shadow | null;
   /** Image URL, drawn over the fill. */
   src?: string | null;
+  /**
+   * Live pixels (a canvas, a video) drawn over the fill in place of `src`: a texture made with
+   * `createDynamicTexture` of `@tv-stack/renderer/dynamic-texture`.
+   */
+  texture?: NodeTexture | null;
   /**
    * How the image fills the box: `fill` stretches it (the default), `contain` draws all of it at
    * its own shape, centered (the fill shows around it), `cover` fills the box with its middle.
@@ -187,6 +206,7 @@ export class Node {
   declare _shadow: Shadow | null;
   declare _shadowColor: number;
   declare _src: string | null;
+  declare _texture: NodeTexture | null;
   declare _fit: "fill" | "contain" | "cover";
   declare _text: string | null;
   declare _fontSize: number;
@@ -267,6 +287,7 @@ export class Node {
     this._shadow = null;
     this._shadowColor = 0;
     this._src = null;
+    this._texture = null;
     this._fit = "fill";
     this._text = null;
     this._fontSize = 24;
@@ -563,6 +584,17 @@ export class Node {
     if (v !== this._src) {
       this._src = v;
       // Its quads are written again; the draw order is built again only when they change.
+      this.mark(DIRTY_VISUAL);
+    }
+  }
+
+  get texture(): NodeTexture | null {
+    return this._texture;
+  }
+  set texture(v: NodeTexture | null) {
+    if (v === undefined) v = null;
+    if (v !== this._texture) {
+      this._texture = v;
       this.mark(DIRTY_VISUAL);
     }
   }

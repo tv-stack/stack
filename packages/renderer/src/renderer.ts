@@ -31,6 +31,7 @@ import {
   type Layout,
   type NodeOwner,
   type NodeProps,
+  type NodeTexture,
 } from "./node";
 import { CanvasText, layoutText, type TextLayout } from "./text";
 
@@ -177,16 +178,19 @@ interface LiveClip extends Scissor {
   parent: Scissor | null;
 }
 
-interface DrawState {
+/** @internal What the renderer keeps of a node (`node.draw`). */
+export interface DrawState {
   shadow: number;
   fill: number;
   image: number;
   text: number[];
   imageKey: string | null;
   imageEntry: Entry<WebGLTexture> | null;
+  /** The `texture` that draws the node, kept here by the texture itself. */
+  texture?: NodeTexture | null;
   textKeys: string[];
-  /** The text layout the keys were made for (made again only when it changes). */
-  keysFor: TextLayout | undefined;
+  /** The text layout the keys were made for (made again only when it changes; null: make them again). */
+  keysFor: TextLayout | null | undefined;
   textEntries: (Entry<WebGLTexture> | null)[];
   inView: boolean;
   /** The layer the node's quads are in (null: the screen). */
@@ -245,6 +249,23 @@ function cover(box: number[], x0: number, y0: number, x1: number, y1: number): v
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+/**
+ * @internal The renderer as its opt-in parts see it (`/dynamic-texture`, `/resize`), the owner of its
+ * nodes (`renderer.root.owner`). Small and general on purpose: what only one of them needs is in that
+ * part, which may wrap a method (`detach`) to hear of it.
+ */
+export interface RendererOwner extends NodeOwner {
+  renderer?: Renderer;
+  gl: GLBackend;
+  /** The whole canvas, what nodes outside any clip are culled against. */
+  screen: Scissor;
+  /**
+   * The next frame draws this part of the screen (canvas pixels) again, though no quad changed: other
+   * pixels in a texture, another canvas size. `ratio` is the pixel ratio from now on.
+   */
+  redraw(x: number, y: number, w: number, h: number, ratio: number): void;
+}
+
 const raf: (cb: (t: number) => void) => unknown =
   typeof requestAnimationFrame === "function"
     ? (cb) => requestAnimationFrame(cb)
@@ -259,7 +280,7 @@ const raf: (cb: (t: number) => void) => unknown =
 export function createRenderer(options: RendererOptions = {}): Renderer {
   const width = options.width || 1920;
   const height = options.height || 1080;
-  const ratio = options.ratio || 1;
+  let ratio = options.ratio || 1;
   const canvas = options.canvas || document.createElement("canvas");
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
@@ -283,7 +304,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
   const decoder = options.imageDecoder || createImageDecoder(options.imageWorker !== false);
-  const preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
+  let preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
   const clearRgba = toRgba(options.clearColor === undefined ? 0x000000ff : options.clearColor);
   const clear: [number, number, number, number] = [
     (clearRgba >>> 24) / 255,
@@ -961,10 +982,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
 
     // Image (looked up first: the border goes on the top quad).
-    let entry: Entry<WebGLTexture> | null = null;
+    const tex = st.texture || node._texture;
+    let entry: Entry<WebGLTexture> | null = tex ? tex._entry(node) : null;
     let variant = false;
     const fit = fitOf(node._fit);
-    if (node._src !== null && w > 0 && h > 0) {
+    if (!node._texture && node._src !== null && w > 0 && h > 0) {
       const [key, dw, dh] = imageKeyFor(node._src, node._w, node._h, fit);
       if (key !== st.imageKey) {
         unuse(imageUsers, st.imageKey, node);
@@ -1127,7 +1149,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const t = isText ? node.textLayout : undefined;
     const lines = t ? t.lines : [];
     let keys = st.textKeys;
-    // A new layout comes with new text or font (the ratio never changes): only then new keys.
+    // A new layout comes with new text or font (another ratio clears `keysFor`): only then new keys.
     if (t !== st.keysFor) {
       keys = [];
       for (let i = 0; i < lines.length; i++)
@@ -1841,6 +1863,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (lost || destroyed) return;
     const t0 = now();
     budgetEnd = t0 + uploadBudget;
+    // Before the tickers: a dynamic texture uploads its pixels in one.
+    gl.uploadBytes = 0;
     let again = false;
     for (let i = 0; i < tickers.length; i++) {
       if (!tickers[i]!(t)) tickers.splice(i--, 1);
@@ -1857,6 +1881,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const idle =
       !root.flags &&
       !displayDirty &&
+      !shown &&
       !movedNodes.length &&
       !ready.length &&
       !writeLater.size &&
@@ -1868,7 +1893,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       return;
     }
     frame++;
-    gl.uploadBytes = 0;
     gl.drawCalls = 0;
     written = 0;
     stats.rebuilt = false;
@@ -2012,7 +2036,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   canvas.addEventListener("webglcontextlost", onLost, false);
   canvas.addEventListener("webglcontextrestored", onRestored, false);
 
-  const owner: NodeOwner = {
+  const owner: RendererOwner = {
+    gl,
+    screen,
+    redraw: (x, y, w, h, r) => {
+      preload *= r / ratio;
+      ratio = r;
+      shown = true;
+      addDamage(x, y, w, h);
+    },
     requestFrame,
     invalidateDisplay: () => {
       displayDirty = true;
@@ -2046,7 +2078,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const root = new Node({ w: width, h: height });
   attachRoot(root, owner);
 
-  const renderer: Renderer = {
+  return (owner.renderer = {
     root,
     canvas,
     width,
@@ -2092,9 +2124,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       decoder.destroy();
       canvas.removeEventListener("webglcontextlost", onLost, false);
       canvas.removeEventListener("webglcontextrestored", onRestored, false);
+      detachTree(root, owner);
       images.reset();
       texts.reset();
     },
-  };
-  return renderer;
+  });
 }

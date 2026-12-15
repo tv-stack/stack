@@ -149,8 +149,29 @@ create its canvas through `document`.
 - Transforms are translate plus uniform scale only, so clips stay scissor rectangles. Do not add
   rotation without a plan for clips, culling and batching bounds (a rotated quad's box), the
   `shiftNode` fast path and the vertex format (a 15th float per vertex, or a packed one).
-- Textures are described on the CPU (image URL and size, text line and font), so a lost context
-  is rebuilt from the tree (`webglcontextrestored`).
+- Textures are described on the CPU (image URL and size, text line and font, or a `DynamicTexture`'s
+  `source`), so a lost context is rebuilt from the tree (`webglcontextrestored`).
+- Opt-in parts that reach inside (`src/dynamic-texture.ts`, `src/resize.ts`) use `RendererOwner`
+  (`renderer.root.owner`): the renderer, its `GLBackend`, the `screen` rect, `redraw(x, y, w, h, ratio)`
+  (draw a part of the screen again though no quad changed; also sets the pixel ratio) and `DrawState`
+  (`node.draw`). Keep these hooks few and general. What one part alone needs goes in that part: it may
+  wrap an owner's method (`detach`, also called with the root by `renderer.destroy()`), add a ticker, or
+  listen to the canvas. The core imports nothing of them, not even a type.
+- Dynamic textures (`createDynamicTexture`, `@tv-stack/renderer/dynamic-texture`): `node.texture` is a
+  `NodeTexture`, an object `writeNode` asks for an `Entry` to draw (`_entry`). A `DynamicTexture` answers
+  with an entry on a `Page` of its own, so batches, `fit`, `radius`, `border` and layers treat it like
+  an atlas image. It is `LINEAR`, `CLAMP_TO_EDGE`, with no mipmaps (any size in WebGL1). `update()`
+  queues a one-time ticker: the same size uploads with `texSubImage2D` and calls `redraw` (no quad
+  written, no new order); another size uses `texImage2D` and marks its nodes `DIRTY_VISUAL`. The GL
+  texture is deleted when its last node is freed or takes another texture, when `source` is `null`, or
+  on `destroy()`: then the page's `texture` is `null` and the order is built again, so the quad kept
+  empty in it binds nothing deleted. A texture first uploaded in `_entry` marks its other nodes. One
+  renderer at a time: `_entry` throws for a second one, after marking that whole tree to be walked again.
+- `resize(renderer, width, height, ratio?)` (`@tv-stack/renderer/resize`): sets the canvas, `screen`,
+  `renderer.width`/`height`/`ratio` and `root.setSize`, and deletes no GL texture. Each node's `clip` is
+  set to the new screen, an object no node is clipped by, so `collect` works out `inView` again. Another
+  `ratio` also sets `keysFor` to `null` and marks every node `DIRTY_VISUAL | DIRTY_TRANSFORM`; a new
+  size alone marks the nodes that were culled or waited for a texture.
 
 ## Rules
 
@@ -180,7 +201,8 @@ create its canvas through `document`.
 - The owner's rule is no quality loss: no RGB565, no compressed textures, no lower render
   resolution, no lossy resize. A change meant to draw the same picture shows 0 differing pixels
   in `capture --diff` (below) before and after; explain any pixel that differs or drop the change.
-- Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url` or `solid`,
+- Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url`, `dynamic-texture`,
+  `resize` or `solid`,
   and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
 - Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT and
