@@ -39,8 +39,13 @@ create its canvas through `document`.
   new program for a slot rebuilds the draw order. The index buffer gives the draw order.
 - `rebuild` batches by program, texture (one per batch, unit 0), clip and layer: a quad joins the
   latest batch with its key unless a batch after it overlaps the quad (same layer, by bounds;
-  quads of other layers never pass each other), looking back 32 batches. Empty quads are left
-  out. The bounds each quad had then are kept (`orderBounds`): a quad that grows out of them
+  quads of other layers never pass each other), looking back 32 batches. Empty quads are batched
+  like the others, so a look that comes back (a fill, a ring, an image that waits for its file, a
+  text line, a leaf at alpha 0: all kept as empty quads) draws without a rebuild. A quad given
+  another texture on the same atlas page keeps its batch (`setEntry`). A node
+  with no clip or layer in it, moved to another parent within a frame (`NodeOwner.moved`), keeps its
+  quads; the frame rebuilds only if `movesKeepOrder` finds a quad of its layer that it overlaps
+  drawn between its old and new place (`orderBefore`). The bounds each quad had then are kept (`orderBounds`): a quad that grows out of them
   (`outgrown`) is checked against the quads it was batched past (`orderIndex`, `slotBatch`), and
   only an overlap rebuilds the order, so a focus scale animation does not rebuild every frame.
   A batch's `box` covers its quads (`outgrown` grows it when a quad moves without a rebuild; it

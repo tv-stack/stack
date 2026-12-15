@@ -247,11 +247,11 @@ describe("DynamicTexture", () => {
     expect(gl.deletedTextures).toHaveLength(0);
     expect(drawn()).toHaveLength(1);
 
-    // Removing last node deletes the WebGL texture immediately.
+    // Removing last node deletes the WebGL texture when the frame detaches it.
     renderer.root.remove(b);
+    renderer.flush();
     expect(gl.liveTextures.size).toBe(0);
     expect(gl.deletedTextures).toHaveLength(1);
-    renderer.flush();
     expect(renderer.stats.imageBytes).toBe(0);
     expect(drawn()).toHaveLength(0);
 
@@ -381,6 +381,7 @@ describe("DynamicTexture", () => {
     expect(next.width).toBe(800);
 
     dispose();
+    renderer.flush();
     expect(gl.liveTextures.size).toBe(0);
   });
 });

@@ -136,7 +136,7 @@ Every property is a setter that marks what it changes; `node.set(props)` sets se
 | `layer`                                                                               | A translate layer (below).                                                                                                                                                                                                                                                                                                    |
 
 Tree: `insert(child, before?)`, `remove(child)`, `clear()`. A node removed keeps its children and
-properties and can be inserted again, here or under another parent: all of it is drawn again. A text node's size comes from its text
+properties and can be inserted again, here or under another parent: all of it is drawn again. A node with no clip or layer in it, taken out and put back in before the next frame (a card a rail reuses, moved to another place), keeps its quads, and keeps the draw order when nothing it overlaps is drawn between where it was and where it goes. A text node's size comes from its text
 (`measure()` is sync). `screenRect()` gives the node's box on the stage.
 
 **Images: fit, events.** With `fit: "contain"` or `"cover"` the worker reads the file's size from
@@ -458,7 +458,7 @@ item of a virtual list exist so a page comes back to it.
 They never change how an item looks: its focus style is its own. The default focus style is a
 border and a background (or text) color, with no scale: the frame of a key press then writes only
 the quads of the two items, with no draw order to build again (a border, shadow or fill that comes
-and goes keeps its quad, empty while it is off). After a rest (50 ms with nothing animated), a
+and goes keeps its quad, empty while it is off; so do an image that waits for its next file, a text line not drawn yet, and a leaf at alpha 0). After a rest (50 ms with nothing animated), a
 virtual list's new item made off the screen is written in the frame after, so it does not slow
 the frame that shows the focus; while keys are held it is written at once.
 
