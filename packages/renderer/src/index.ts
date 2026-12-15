@@ -21,5 +21,7 @@ export type { AtlasRect, Entry, Page, TextureBackend, TextureCacheOptions } from
 export { layoutText, cssFont } from "./text";
 export type { CapHeightFn, MeasureFn, TextLayout, TextLine, TextStyle } from "./text";
 export type { Decoded, ImageDecoder } from "./images";
+export { DynamicTexture, createDynamicTexture } from "./texture";
+export type { DynamicTextureSource } from "./texture";
 export { toRgba } from "./color";
 export type { Color } from "./color";

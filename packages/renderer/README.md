@@ -94,7 +94,14 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `createNode(props)`,
 `requestFrame()`, `addTicker(tick)` (runs before each frame while it returns `true`),
 `onFrame(listener)`, `flush()` (draw now), `measureText(text, style)` (sync),
-`preload(src, w, h, fit?)` (below), `destroy()`.
+`preload(src, w, h, fit?)` (below), `resize(width, height, ratio?)` (below), `destroy()`.
+
+**Resizing.** `renderer.resize(width, height, ratio?)` updates the stage dimensions (`width`,
+`height`), optional pixel ratio (`ratio`, keeping the current one when omitted), canvas backing
+store, WebGL viewport and `root` size at runtime without losing existing WebGL textures or state.
+When `ratio` changes, quads, layer offsets and text lines redraw at the new pixel ratio; when only
+`width` or `height` changes, existing textures stay untouched, `root` lays out again, and newly
+visible nodes load and draw.
 
 **Preloading.** `renderer.preload(src, w, h, fit?)` loads an image before a node draws it, at the
 size the node will have (`w` x `h` stage pixels, and the node's `fit`: the same texture the node
@@ -118,6 +125,7 @@ Every property is a setter that marks what it changes; `node.set(props)` sets se
 | `color`, `colorEnd`, `gradient`                                                       | Fill, or a `vertical`/`horizontal` gradient; the text color of a text node; the tint of an image.                                                                                                                                                                                                                             |
 | `radius`, `border: { width, color }`, `shadow: { color, blur, spread, x, y }`         | Rounded corners, an inside border, a blurred shadow.                                                                                                                                                                                                                                                                          |
 | `src`                                                                                 | Image URL, drawn over the fill, decoded at the box size (see `resizeImages`).                                                                                                                                                                                                                                                 |
+| `texture`                                                                             | Live {@link DynamicTexture} (canvas, bitmap, video), drawn over the fill; takes precedence over `src` (below).                                                                                                                                                                                                                |
 | `fit`                                                                                 | How the image fills the box: `fill` (default) stretches it, `contain` draws all of it at its own shape in the middle (the fill and border show around it), `cover` fills the box with the middle of the image.                                                                                                                |
 | `onLoad(node, { width, height })`, `onError(node, error)`                             | The image is in and drawn (with the file's own size), or did not load: once per `src`, after the frame.                                                                                                                                                                                                                       |
 | `onLayout(node, { x, y, w, h })`                                                      | After the frame in which the node's place in its parent (layout included) or its size changed.                                                                                                                                                                                                                                |
@@ -146,6 +154,46 @@ loaded it. The size is the file's own (from its bytes; for another format, the d
 where their row or column put them), `w` or `h` changed: once per change (a scale or a move of a
 parent is not one), and after the node's first frame. A frame that only moves things on the GPU
 (a layer) calls none.
+
+### Dynamic textures
+
+`createDynamicTexture(source?)` (or `new DynamicTexture(source?)`) creates a live WebGL1 texture
+backed directly by a local pixel source (`HTMLCanvasElement`, `OffscreenCanvas`, `ImageBitmap`,
+`HTMLVideoElement` or `HTMLImageElement`) without URL loading or image probing. Bind it to any node
+with `node.texture = tex` (or `<view texture={tex} />` in `@tv-stack/renderer/solid`):
+
+```ts
+import { createDynamicTexture, createRenderer } from "@tv-stack/renderer";
+
+const renderer = createRenderer({ target: document.body });
+const canvas = document.createElement("canvas");
+canvas.width = 1280;
+canvas.height = 720;
+
+const tex = createDynamicTexture(canvas);
+const preview = renderer.createNode({ x: 80, y: 60, w: 960, h: 540, texture: tex, fit: "contain", radius: 8 });
+renderer.root.insert(preview);
+
+// Every frame (30-60 fps): redraw the source canvas and mark the texture dirty.
+tex.update(); // or tex.invalidate(), or tex.update(nextBitmap)
+```
+
+- **Zero draw-order rebuilds at 30-60 fps.** When `tex.update()` / `tex.invalidate()` runs and the
+  source dimensions did not change, the renderer uploads pixels in place via `texSubImage2D`
+  without rewriting quads, uploading vertices, or rebuilding the draw order. When dimensions change,
+  storage is reallocated via WebGL1 `texImage2D` and the bound nodes' UVs and `fit` geometry update
+  automatically.
+- **WebGL1 NPOT-safe.** Dynamic textures use `LINEAR` filtering and `CLAMP_TO_EDGE` wrapping with
+  no mipmaps, so arbitrary non-power-of-two sizes work on WebGL1 / legacy TV engines.
+- **Unready and `null` sources.** Setting `source` to `null` deletes the GPU texture and clears the
+  quad. Unready sources (a `<video>` with `readyState < 2`, or a 0x0 canvas) are skipped safely
+  without GL errors until ready.
+- **Automatic GPU cleanup and context restore.** One `DynamicTexture` may be shared across multiple
+  nodes (one upload, batched draw calls). Its WebGL texture is deleted automatically when the last
+  bound node leaves the tree, when `tex.source` becomes `null`, or when `tex.destroy()` or
+  `renderer.destroy()` is called; re-inserting a node or recovering from `webglcontextlost`
+  recreates and re-uploads from `tex.source`. `DynamicTexture` is tree-shaken out of apps that do
+  not import it.
 
 ### Layers
 

@@ -242,14 +242,16 @@ export class GLBackend {
     this.bound = null;
   }
 
-  /** A texture of `w` x `h`: RGBA, or one alpha byte per texel (text). Not filled. */
+  /** A texture of `w` x `h`: RGBA, or one alpha byte per texel (text). Not filled; 0x0 leaves storage unallocated. */
   createTexture(w: number, h: number, alpha: boolean): WebGLTexture {
     const gl = this.gl;
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     this.bound = t;
-    const format = alpha ? gl.ALPHA : gl.RGBA;
-    gl.texImage2D(gl.TEXTURE_2D, 0, format, w, h, 0, format, gl.UNSIGNED_BYTE, null);
+    if (w > 0 && h > 0) {
+      const format = alpha ? gl.ALPHA : gl.RGBA;
+      gl.texImage2D(gl.TEXTURE_2D, 0, format, w, h, 0, format, gl.UNSIGNED_BYTE, null);
+    }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -269,6 +271,15 @@ export class GLBackend {
     this.bound = t;
     const format = alpha ? gl.ALPHA : gl.RGBA;
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, format, gl.UNSIGNED_BYTE, source);
+    this.uploadBytes += bytes;
+  }
+
+  /** Allocates (or resizes) a texture's storage and uploads the whole RGBA `source` in one WebGL1 call. */
+  uploadImage(t: WebGLTexture, source: TexImageSource, bytes: number): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    this.bound = t;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     this.uploadBytes += bytes;
   }
 

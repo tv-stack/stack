@@ -1,5 +1,6 @@
 import { toRgba, type Color } from "./color";
 import type { TextLayout } from "./text";
+import type { DynamicTexture } from "./texture";
 
 /** The node changed place or scale: its world transform and everything under it. */
 export const DIRTY_TRANSFORM = 1;
@@ -95,6 +96,8 @@ export interface NodeProps {
   shadow?: Shadow | null;
   /** Image URL, drawn over the fill. */
   src?: string | null;
+  /** Live dynamic WebGL texture (canvas, bitmap, video), drawn over the fill; takes precedence over `src`. */
+  texture?: DynamicTexture | null;
   /**
    * How the image fills the box: `fill` stretches it (the default), `contain` draws all of it at
    * its own shape, centered (the fill shows around it), `cover` fills the box with its middle.
@@ -180,6 +183,7 @@ export class Node {
   declare _shadow: Shadow | null;
   declare _shadowColor: number;
   declare _src: string | null;
+  declare _texture: DynamicTexture | null;
   declare _fit: "fill" | "contain" | "cover";
   declare _text: string | null;
   declare _fontSize: number;
@@ -260,6 +264,7 @@ export class Node {
     this._shadow = null;
     this._shadowColor = 0;
     this._src = null;
+    this._texture = null;
     this._fit = "fill";
     this._text = null;
     this._fontSize = 24;
@@ -547,6 +552,17 @@ export class Node {
     if (v === undefined) v = null;
     if (v !== this._src) {
       this._src = v;
+      if (this.owner) this.owner.invalidateDisplay();
+      this.mark(DIRTY_VISUAL);
+    }
+  }
+  get texture(): DynamicTexture | null {
+    return this._texture;
+  }
+  set texture(v: DynamicTexture | null) {
+    if (v === undefined) v = null;
+    if (v !== this._texture) {
+      this._texture = v;
       if (this.owner) this.owner.invalidateDisplay();
       this.mark(DIRTY_VISUAL);
     }

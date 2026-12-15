@@ -142,8 +142,24 @@ create its canvas through `document`.
 - Transforms are translate plus uniform scale only, so clips stay scissor rectangles. Do not add
   rotation without a plan for clips, culling and batching bounds (a rotated quad's box), the
   `shiftNode` fast path and the vertex format (a 15th float per vertex, or a packed one).
-- Textures are described on the CPU (image URL and size, text line and font), so a lost context
-  is rebuilt from the tree (`webglcontextrestored`).
+- Textures are described on the CPU (image URL and size, text line and font, or a `DynamicTexture`'s
+  `source`), so a lost context is rebuilt from the tree (`webglcontextrestored`).
+- Dynamic textures (`createDynamicTexture`/`DynamicTexture` in `src/texture.ts`, bound via
+  `node.texture`): standalone WebGL1 NPOT-safe textures (`LINEAR`, `CLAMP_TO_EDGE`, no mipmaps) for
+  `HTMLCanvasElement`, `OffscreenCanvas`, `ImageBitmap`, `HTMLVideoElement` and `HTMLImageElement`.
+  `src/renderer.ts` and `src/node.ts` only import `DynamicTexture` as a type, so `src/texture.ts`
+  tree-shakes out of apps that do not import it. Same-size updates (`tex.update()` /
+  `tex.invalidate()`) run `uploadDynamic` -> `texSubImage2D` in place before `update()` with zero
+  quad rewrites or draw-order rebuilds; dimension changes reallocate with 6-arg `texImage2D` and
+  mark user nodes `DIRTY_VISUAL`. `slotTex` holds the `WebGLTexture` directly so dynamic textures
+  share batching, `fit`, `radius`, `border` and layers with atlas images. GL textures are deleted
+  when the last user node detaches (`freeNode`), when `source` becomes `null`, or on `destroy()`.
+- Live resize (`renderer.resize(width, height, ratio?)`): updates stage `width`/`height`, optional
+  `ratio`, `canvas.width`/`canvas.height`, `screen`, `preload` and `root.setSize` without deleting
+  existing GL textures; `GLBackend.draw` updates `gl.viewport` and `u_res`. A `ratio` change clears
+  each node's `keysFor` and marks every node `DIRTY_VISUAL | DIRTY_TRANSFORM` so quads, layers and
+  text re-rasterize at the new ratio; a size-only change refreshes `st.inView` (`screenResized`) and
+  marks previously culled or unloaded nodes `DIRTY_VISUAL`.
 
 ## Rules
 
