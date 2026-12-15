@@ -92,6 +92,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
   offsets(): number[];
   /** The scissor of each draw call of the last frame drawn (x, y, w, h from the top left; null: none). */
   scissors(): ([number, number, number, number] | null)[];
+  /** The size (width, height) of every source uploaded into a texture page so far. */
+  uploads(): [number, number][];
 } {
   let vertices: Float32Array = new Float32Array(0);
   let offsets: number[] = [];
@@ -101,6 +103,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
   let scissor: [number, number, number, number] | null = null;
   let scissorOn = false;
   let callScissors: ([number, number, number, number] | null)[] = [];
+  const uploads: [number, number][] = [];
   const names = new Map<string, number>();
   const gl = new Proxy(
     {},
@@ -148,6 +151,11 @@ export function fakeRenderer(options: RendererOptions = {}): {
           case "scissor":
             return (x: number, y: number, w: number, h: number) => {
               scissor = [x, canvas.height - y - h, w, h];
+            };
+          case "texSubImage2D":
+            return (...args: unknown[]) => {
+              const source = args[6] as { width: number; height: number };
+              uploads.push([source.width, source.height]);
             };
           case "drawElements":
             return (_mode: number, count: number, _type: number, offset: number) => {
@@ -207,6 +215,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
     },
     offsets: () => offsets,
     scissors: () => callScissors,
+    uploads: () => uploads,
     async settle() {
       for (let i = 0; i < 5; i++) {
         renderer.flush();

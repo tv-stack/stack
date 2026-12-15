@@ -467,6 +467,21 @@ describe("what builds the draw order again", () => {
     expect(rebuilds()).toBe(0);
   });
 
+  test("an image that comes after its node took another one is not uploaded", async () => {
+    fakeImages({ "a.png": [100, 100], "b.png": [50, 50] });
+    const r = fakeRenderer();
+    const a = r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, src: "a.png" });
+    r.renderer.root.insert(a);
+    r.renderer.flush();
+    // A card a rail reuses moves on before its image comes.
+    a.src = "b.png";
+    r.renderer.flush();
+    await r.settle();
+    // Uploaded: b.png alone (both are decoded at the node's size).
+    expect(r.uploads()).toHaveLength(1);
+    expect(r.drawn().filter((q) => q.u1 > 0)).toHaveLength(1);
+  });
+
   test("a leaf at alpha 0 draws nothing and is drawn again without a new order", () => {
     const r = fakeRenderer();
     const page = r.renderer.createNode({ x: 0, y: 0, w: 1000, h: 1000 });
