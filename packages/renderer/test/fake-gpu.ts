@@ -104,6 +104,14 @@ export interface FakeDevice {
   draws: number;
   submits: number;
   writes: number;
+  /** Render bundles recorded. */
+  bundles: number;
+  /** Textures that live. */
+  textures: number;
+  /** The size of each image copied to a texture. */
+  copies: number[][];
+  /** The scissor rects of the last render pass. */
+  scissors: number[][];
   lose(reason?: string): void;
 }
 
@@ -122,6 +130,10 @@ function device(gpu: FakeGPU): GPUDevice {
     draws: 0,
     submits: 0,
     writes: 0,
+    bundles: 0,
+    textures: 0,
+    copies: [] as number[][],
+    scissors: [] as number[][],
     lose(reason = "unknown") {
       resolve({ reason, message: "lost" });
     },
@@ -130,7 +142,7 @@ function device(gpu: FakeGPU): GPUDevice {
     queue: {
       writeBuffer: () => void d.writes++,
       submit: () => void d.submits++,
-      copyExternalImageToTexture: () => {},
+      copyExternalImageToTexture: (_s: unknown, _t: unknown, size: number[]) => void d.copies.push(size),
     },
     createShaderModule: () => ({}),
     createBindGroupLayout: () => ({}),
@@ -139,24 +151,26 @@ function device(gpu: FakeGPU): GPUDevice {
     createBindGroup: () => ({}),
     createSampler: () => ({}),
     createBuffer: (desc: { size: number }) => ({ size: desc.size, destroy() {} }),
-    createTexture: () => ({ createView: () => ({}), destroy() {} }),
+    createTexture: () => {
+      d.textures++;
+      return { createView: () => ({}), destroy: () => void d.textures-- };
+    },
     createRenderBundleEncoder: () => ({
       setBindGroup() {},
       setVertexBuffer() {},
       setPipeline() {},
       draw: () => void d.draws++,
-      finish: () => ({}),
+      finish: () => ({ id: ++d.bundles }),
     }),
     createCommandEncoder: () => ({
-      beginRenderPass: () => ({
-        setBindGroup() {},
-        setVertexBuffer() {},
-        setPipeline() {},
-        setScissorRect() {},
-        draw: () => void d.draws++,
-        executeBundles() {},
-        end() {},
-      }),
+      beginRenderPass: () => {
+        d.scissors = [];
+        return {
+          setScissorRect: (...rect: number[]) => void d.scissors.push(rect),
+          executeBundles() {},
+          end() {},
+        };
+      },
       finish: () => ({}),
     }),
   };

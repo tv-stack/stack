@@ -3,3 +3,5 @@ dist/
 node_modules/
 .__mf__temp/
 @mf-types/
+examples/renderer-bench/nativescript/platforms/
+examples/renderer-bench/nativescript/hooks/

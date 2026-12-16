@@ -79,22 +79,95 @@ export function fakeImages(files: Record<string, [number, number] | null>): Bitm
   return calls;
 }
 
+/** GL calls recorded by {@link fakeRenderer}. */
+export interface FakeGLStats {
+  createdTextures: object[];
+  deletedTextures: object[];
+  liveTextures: Set<object>;
+  texImage2D: { texture: object | null; args: unknown[] }[];
+  texSubImage2D: { texture: object | null; args: unknown[] }[];
+  texParams: Map<object, Record<string, string>>;
+  viewport: [number, number, number, number] | null;
+  resolution: [number, number] | null;
+  vertexUploads: number;
+  indexUploads: number;
+  drawTextures: (object | null)[];
+  loseContext(): void;
+  restoreContext(): void;
+}
+
 /** A renderer on a fake WebGL canvas; `quads()` reads what the vertex buffer holds. */
 export function fakeRenderer(options: RendererOptions = {}): {
   renderer: Renderer;
   /** Non-empty quads: position (x0, y0, x1, y1, canvas pixels) and texture coordinates (texels of a 2048 page). */
   quads(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
+  /** The quads the last drawn frame drew (by its draw calls), in draw order, as `quads` gives them. */
+  drawn(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
+  /** The second vertex buffer (`/subpixel`), as last uploaded. */
+  extra(): Float32Array;
   /** Waits for the decodes and draws the frames they ask for. */
   settle(): Promise<void>;
+  /** The translate layers' offsets (canvas pixels) of the last frame drawn: x, y of layer 1, then layer 2, … */
+  offsets(): number[];
+  /** The scissor of each draw call of the last frame drawn (x, y, w, h from the top left; null: none). */
+  scissors(): ([number, number, number, number] | null)[];
+  /** Recorded WebGL calls and context loss triggers. */
+  gl: FakeGLStats;
+  /** The size (width, height) of every source uploaded into a texture page so far. */
+  uploads(): [number, number][];
 } {
   let vertices: Float32Array = new Float32Array(0);
+  let extra: Float32Array = new Float32Array(0);
+  // The vertex buffer bound, and the one the first attribute reads.
+  let boundBuffer: unknown = null;
+  let mainBuffer: unknown = null;
+  let offsets: number[] = [];
+  let indices: Uint16Array | Uint32Array = new Uint16Array(0);
+  // The draw calls of the last frame drawn: first index and index count of each.
+  let calls: number[] = [];
+  let scissor: [number, number, number, number] | null = null;
+  let scissorOn = false;
+  let callScissors: ([number, number, number, number] | null)[] = [];
+  const uploads: [number, number][] = [];
   const names = new Map<string, number>();
+  const revNames = new Map<number, string>();
+  const listeners = new Map<string, Set<(e: Event) => void>>();
+  let boundTexture: object | null = null;
+  let contextLost = false;
+  const stats: FakeGLStats = {
+    createdTextures: [],
+    deletedTextures: [],
+    liveTextures: new Set(),
+    texImage2D: [],
+    texSubImage2D: [],
+    texParams: new Map(),
+    viewport: null,
+    resolution: null,
+    vertexUploads: 0,
+    indexUploads: 0,
+    drawTextures: [],
+    loseContext() {
+      contextLost = true;
+      extra = new Float32Array(0);
+      const set = listeners.get("webglcontextlost");
+      if (set) set.forEach((fn) => fn({ preventDefault() {} } as Event));
+    },
+    restoreContext() {
+      contextLost = false;
+      const set = listeners.get("webglcontextrestored");
+      if (set) set.forEach((fn) => fn({} as Event));
+    },
+  };
   const gl = new Proxy(
     {},
     {
       get(_t, name: string) {
         if (/^[A-Z0-9_]+$/.test(name)) {
-          if (!names.has(name)) names.set(name, names.size + 1);
+          if (!names.has(name)) {
+            const id = names.size + 1;
+            names.set(name, id);
+            revNames.set(id, name);
+          }
           return names.get(name);
         }
         switch (name) {
@@ -106,12 +179,111 @@ export function fakeRenderer(options: RendererOptions = {}): {
           case "getProgramParameter":
             return () => true;
           case "isContextLost":
-            return () => false;
+            return () => contextLost;
           case "getAttribLocation":
             return () => 0;
+          case "getUniformLocation":
+            return (_p: unknown, uname: string) => ({ uname });
+          case "uniform2f":
+            return (loc: { uname?: string } | null, x: number, y: number) => {
+              if (loc && loc.uname === "u_res") stats.resolution = [x, y];
+            };
+          case "uniform2fv":
+            return (_location: unknown, data: Float32Array) => {
+              if (data.length > 2) offsets = [...data.subarray(2)];
+            };
+          case "viewport":
+            return (x: number, y: number, w: number, h: number) => {
+              stats.viewport = [x, y, w, h];
+            };
+          case "createTexture":
+            return () => {
+              const t = { id: stats.createdTextures.length + 1 };
+              stats.createdTextures.push(t);
+              stats.liveTextures.add(t);
+              stats.texParams.set(t, {});
+              return t;
+            };
+          case "deleteTexture":
+            return (t: object | null) => {
+              if (!t) return;
+              stats.deletedTextures.push(t);
+              stats.liveTextures.delete(t);
+              // As WebGL does: a deleted texture is no longer bound.
+              if (boundTexture === t) boundTexture = null;
+            };
+          case "bindTexture":
+            return (_target: number, t: object | null) => {
+              boundTexture = t;
+            };
+          case "texParameteri":
+            return (_target: number, pname: number, param: number) => {
+              if (boundTexture) {
+                const map = stats.texParams.get(boundTexture);
+                if (map) map[revNames.get(pname) || String(pname)] = revNames.get(param) || String(param);
+              }
+            };
+          case "texImage2D":
+            return (...args: unknown[]) => {
+              stats.texImage2D.push({ texture: boundTexture, args });
+            };
+          case "texSubImage2D":
+            return (...args: unknown[]) => {
+              stats.texSubImage2D.push({ texture: boundTexture, args });
+              const source = args[6] as { width: number; height: number };
+              uploads.push([source.width, source.height]);
+            };
+          case "bindBuffer":
+            return (target: number, buffer: unknown) => {
+              if (target === names.get("ARRAY_BUFFER")) boundBuffer = buffer;
+            };
+          case "vertexAttribPointer":
+            return (index: number) => {
+              if (index === 0) mainBuffer = boundBuffer;
+            };
           case "bufferData":
             return (target: number, data: unknown) => {
-              if (target === names.get("ARRAY_BUFFER") && data instanceof Float32Array) vertices = data;
+              if (target === names.get("ARRAY_BUFFER") && boundBuffer !== mainBuffer) {
+                extra = data as Float32Array;
+                return;
+              }
+              if (target === names.get("ARRAY_BUFFER") && data instanceof Float32Array) {
+                vertices = data;
+                stats.vertexUploads++;
+              }
+              if (
+                target === names.get("ELEMENT_ARRAY_BUFFER") &&
+                (data instanceof Uint16Array || data instanceof Uint32Array)
+              ) {
+                indices = data;
+                stats.indexUploads++;
+              }
+            };
+          case "bufferSubData":
+            return (target: number) => {
+              if (target === names.get("ARRAY_BUFFER")) stats.vertexUploads++;
+              if (target === names.get("ELEMENT_ARRAY_BUFFER")) stats.indexUploads++;
+            };
+          case "clear":
+            return () => {
+              calls = [];
+              callScissors = [];
+              stats.drawTextures = [];
+            };
+          case "enable":
+          case "disable":
+            return (cap: number) => {
+              if (cap === names.get("SCISSOR_TEST")) scissorOn = name === "enable";
+            };
+          case "scissor":
+            return (x: number, y: number, w: number, h: number) => {
+              scissor = [x, canvas.height - y - h, w, h];
+            };
+          case "drawElements":
+            return (_mode: number, count: number, _type: number, offset: number) => {
+              calls.push(offset / indices.BYTES_PER_ELEMENT, count);
+              callScissors.push(scissorOn ? scissor : null);
+              stats.drawTextures.push(boundTexture);
             };
           default:
             return () => ({});
@@ -123,34 +295,59 @@ export function fakeRenderer(options: RendererOptions = {}): {
     width: 0,
     height: 0,
     getContext: () => gl,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type: string, fn: (e: Event) => void) {
+      let set = listeners.get(type);
+      if (!set) listeners.set(type, (set = new Set()));
+      set.add(fn);
+    },
+    removeEventListener(type: string, fn: (e: Event) => void) {
+      const set = listeners.get(type);
+      if (set) set.delete(fn);
+    },
   } as unknown as HTMLCanvasElement;
   const renderer = createRenderer({ canvas, imageWorker: false, atlasSize: 2048, uploadBudget: 1000, ...options });
   const P = 2048;
+  const quadAt = (o: number) => {
+    const x0 = vertices[o]!;
+    const y0 = vertices[o + 1]!;
+    const x1 = vertices[o + 42]!;
+    const y1 = vertices[o + 43]!;
+    if (!(x1 > x0 && y1 > y0)) return null;
+    return {
+      x0,
+      y0,
+      x1,
+      y1,
+      u0: vertices[o + 6]! * P,
+      v0: vertices[o + 7]! * P,
+      u1: vertices[o + 48]! * P,
+      v1: vertices[o + 49]! * P,
+    };
+  };
   return {
     renderer,
+    gl: stats,
     quads() {
       const out = [];
       for (let o = 0; o + 56 <= vertices.length; o += 56) {
-        const x0 = vertices[o]!;
-        const y0 = vertices[o + 1]!;
-        const x1 = vertices[o + 42]!;
-        const y1 = vertices[o + 43]!;
-        if (!(x1 > x0 && y1 > y0)) continue;
-        out.push({
-          x0,
-          y0,
-          x1,
-          y1,
-          u0: vertices[o + 6]! * P,
-          v0: vertices[o + 7]! * P,
-          u1: vertices[o + 48]! * P,
-          v1: vertices[o + 49]! * P,
-        });
+        const q = quadAt(o);
+        if (q) out.push(q);
       }
       return out;
     },
+    drawn() {
+      const out = [];
+      for (let c = 0; c < calls.length; c += 2)
+        for (let i = calls[c]!; i < calls[c]! + calls[c + 1]!; i += 6) {
+          const q = quadAt((indices[i]! / 4) * 56);
+          if (q) out.push(q);
+        }
+      return out;
+    },
+    extra: () => extra,
+    offsets: () => offsets,
+    scissors: () => callScissors,
+    uploads: () => uploads,
     async settle() {
       for (let i = 0; i < 5; i++) {
         renderer.flush();

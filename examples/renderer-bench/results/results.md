@@ -1,24 +1,26 @@
-Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version). Canvas 1920x1080, median of 3 runs.
+Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version). Canvas 1920x1080, median of 5 runs. Images: generated.
 
 | Renderer                             | CPU | fps avg | fps 1% low | dropped | frame p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |
 | ------------------------------------ | --- | ------- | ---------- | ------- | -------------- | ----------------------- | -------------------------- | ------------------------ | ------------- | ------------ | ---------------- |
-| @tv-stack/renderer                   | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.08 / 0.30             | 0.13 / 0.7                 | 25.8 (30)                | 56.8          | 3.3          | 59               |
-| @tv-stack/renderer                   | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.34 / 1.20             | 0.54 / 4.2                 | 25.8 (30)                | 56.8          | 3.3          | 133              |
-| @tv-stack/renderer                   | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.30 / 1.30             | 0.57 / 4.7                 | 25.8 (30)                | 56.8          | 3.3          | 192              |
-| @tv-stack/renderer, no virtual rails | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.08 / 0.30             | 0.07 / 0.5                 | 29.1 (34)                | 40.8          | 3.4          | 52               |
-| @tv-stack/renderer, no virtual rails | 4x  | 60.0    | 59.5       | 0       | 16.8           | 0.26 / 1.30             | 0.20 / 2.7                 | 29.1 (34)                | 40.8          | 3.4          | 134              |
-| @tv-stack/renderer, no virtual rails | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.43 / 1.80             | 0.22 / 5.1                 | 29.1 (34)                | 40.8          | 3.4          | 232              |
-| @solidtv/renderer                    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.23 / 0.50             | 0.13 / 1.5                 | 42.4 (66)                | 58.3          | 4.2          | 78               |
-| @solidtv/renderer                    | 4x  | 60.0    | 59.5       | 0       | 16.8           | 0.24 / 0.90             | 0.12 / 1.5                 | 42.5 (66)                | 58.3          | 4.2          | 195              |
-| @solidtv/renderer                    | 6x  | 60.0    | 59.5       | 0       | 16.7           | 0.33 / 1.20             | 0.14 / 2.5                 | 42.3 (66)                | 58.3          | 4.2          | 286              |
+| @tv-stack/renderer                   | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.34 / 0.80             | 0.55 / 2.6                 | 13.2 (15)                | 53.8          | 3.3          | 48               |
+| @tv-stack/renderer                   | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.13 / 0.70             | 0.23 / 2.4                 | 13.2 (15)                | 53.8          | 3.3          | 122              |
+| @tv-stack/renderer, no virtual rails | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.33 / 0.80             | 0.26 / 2.3                 | 12.6 (15)                | 37.8          | 3.4          | 45               |
+| @tv-stack/renderer, no virtual rails | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.17 / 0.90             | 0.11 / 2.2                 | 12.9 (15)                | 37.8          | 3.4          | 125              |
+| @solidtv/renderer                    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.27 / 0.70             | 0.19 / 1.8                 | 42.4 (66)                | 58.3          | 4.2          | 78               |
+| @solidtv/renderer                    | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.11 / 0.60             | 0.07 / 1.2                 | 42.4 (66)                | 58.3          | 4.1          | 166              |
+| @lightningjs/renderer                | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.24 / 0.60             | 0.08 / 0.5                 | 64.7 (97)                | 56.1          | 5.2          | 137              |
+| @lightningjs/renderer                | 4x  | 60.0    | 59.5       | 0       | 16.7           | 1.05 / 2.80             | 0.23 / 3.2                 | 64.6 (97)                | 56.1          | 5.2          | 195              |
 
-| App     | JavaScript (min) | gzip     | by chunk (gzip)                                                              |
-| ------- | ---------------- | -------- | ---------------------------------------------------------------------------- |
-| tvstack | 111.6 KB         | 43.4 KB  | tvstack 2.5, data 3.7, tvstack-renderer 18.7, solid 15.7, tvstack-focus 2.8  |
-| solidtv | 306.0 KB         | 101.4 KB | solidtv 2.0, data 3.7, solidtv-solid 16.2, solid 15.7, solidtv-renderer 63.7 |
+| App       | JavaScript (min) | gzip     | by chunk (gzip)                                                                                    |
+| --------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| tvstack   | 149.5 KB         | 59.2 KB  | tvstack 5.2, data 6.1, tvstack-renderer 20.4, solid 15.4, helpers 0.4, run 8.4, tvstack-focus 3.3  |
+| solidtv   | 338.5 KB         | 114.9 KB | solidtv 4.7, data 6.1, solidtv-solid 16.2, solid 15.4, helpers 0.4, solidtv-renderer 63.7, run 8.4 |
+| lightning | 267.4 KB         | 77.6 KB  | lightning 3.2, data 6.1, run 8.4, lightning-renderer 59.4, helpers 0.4                             |
 
-Main thread at 4x, tvstack (busy 302 of 10302 ms, median of 230 / 251 / 294 / 302 / 309 / 326 / 508): tvstack-renderer 34.4%, (program) 34.4%, bench harness and scene data 6.7%, texSubImage2D 6.2%, (garbage collector) 2.9%, bufferSubData 1.8%, solid 1.8%, tvstack-focus 1.6%
+Main thread at 4x, tvstack (busy 300 of 10309 ms, median of 300): (program) 38.3%, tvstack-renderer 28.1%, bench harness and scene data 7.6%, texSubImage2D 5.7%, (garbage collector) 3.7%, requestAnimationFrame 3%, solid 2.5%, fillText 1.7%
 
-Main thread at 4x, tvstack-all (busy 328 of 10290 ms, median of 283 / 293 / 306 / 328 / 332 / 341 / 367): (program) 35.7%, tvstack-renderer 30.8%, texSubImage2D 7.6%, bench harness and scene data 6.7%, requestAnimationFrame 2.7%, (garbage collector) 2.4%, bufferSubData 1.7%, clear 1.7%
+Main thread at 4x, tvstack-all (busy 289 of 10290 ms, median of 289): (program) 43%, tvstack-renderer 29.4%, texSubImage2D 8.3%, bench harness and scene data 3.9%, (garbage collector) 2.9%, requestAnimationFrame 2%, fillText 1.7%, solid 1.1%
 
-Main thread at 4x, solidtv (busy 310 of 10297 ms, median of 248 / 253 / 286 / 310 / 312 / 338 / 340): (program) 38.9%, solidtv-renderer 25.6%, bench harness and scene data 7.7%, solidtv-solid 4.8%, requestAnimationFrame 3.8%, texImage2D 3.8%, solid 3.5%, getError 2%
+Main thread at 4x, solidtv (busy 251 of 10287 ms, median of 251): (program) 33.9%, solidtv-renderer 32.2%, bench harness and scene data 7.4%, solidtv-solid 5.3%, texImage2D 4.7%, requestAnimationFrame 3.5%, solid 2%, bindTexture 1.9%
+
+Main thread at 4x, lightning (busy 1323 of 10344 ms, median of 1041 / 1078 / 1323 / 1562 / 1844): lightning-renderer 51.3%, (program) 22.8%, run 5.4%, (garbage collector) 4.7%, texImage2D 2.7%, disableVertexAttribArray 1.4%, helpers 1.4%, bufferData 1.1%

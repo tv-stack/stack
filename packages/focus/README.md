@@ -101,12 +101,86 @@ On Tizen, keys other than the arrows, Enter and Back must be registered with
 `dispatch(action)` calls `onAction` from the focused item outward; an arrow nobody handled then
 moves focus.
 
+## Held keys and long presses: `@tv-stack/focus/repeat`
+
+A remote held down sends key-downs at its repeat rate (about 20 a second). Handled one by one,
+each moves focus, and a slow frame lets focus run ahead of what the screen shows. `createKeyRepeat`
+handles key-down and key-up for the engine:
+
+```ts
+import { createKeyRepeat } from "@tv-stack/focus/repeat";
+
+const keys = createKeyRepeat(focus, { longPress: { enter: "menu" } });
+document.addEventListener("keydown", (e) => keys.keydown(e) && e.preventDefault());
+document.addEventListener("keyup", (e) => keys.keyup(e) && e.preventDefault());
+renderer.onFrame(() => keys.drawn()); // each drawn frame lets the next repeat move
+```
+
+- A tap (a fresh key-down) is dispatched at once, like `handleKey`.
+- A repeat of an arrow (`repeat: true`, or the same key again within `repeatWindow` ms with no
+  key-up between: remotes that do not set the flag) moves only once the previous move was drawn
+  (`drawn()`), and at most every `interval` ms. Repeats that come before are dropped: focus never
+  runs ahead of the screen, and nothing queues up to play after the key is released.
+- `accelerate: { after, step }`: once held for `after` ms, each repeat moves `step` items.
+- `longPress: { enter: "menu" }`: a key of the map held for `longPressMs` (default 500)
+  dispatches the mapped action once, and nothing on release; released before, it dispatches its own
+  action on key-up. A remote that drops key-ups: with no key-up and no repeat by `longPressMs`, the
+  press is a tap.
+
+| Option         | What it does                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| `map`          | The key map. Default: the default map.                                                          |
+| `waitForFrame` | Repeats wait for `drawn()` after the previous move. Default `true`.                             |
+| `maxWait`      | With `waitForFrame`, a repeat moves anyway once the last move is this old (no frame came). 200. |
+| `interval`     | Least ms between two moves of a held arrow. Default 0.                                          |
+| `accelerate`   | `{ after, step }`: held `after` ms, each repeat moves `step` items. Default: none.              |
+| `longPress`    | Actions to the action a long press of their key dispatches. Default: none.                      |
+| `longPressMs`  | Default 500.                                                                                    |
+| `repeatWindow` | A key-down of the held key within this many ms is a repeat even without `repeat`. Default 250.  |
+| `now`          | The clock (tests). Default `performance.now`.                                                   |
+
+`keys.reset()` forgets held keys and a pending long press (a page change). The root entry does not
+import this subpath: an app without it pays nothing for it (`pnpm size`: `focus-repeat`).
+
+## Focus memory across pages: `@tv-stack/focus/memory`
+
+A page's nodes are made again when the app comes back to it, so a group's own `memory` is gone.
+`createFocusMemory` keeps, by key, the path from a page's group to the focused item (the `order`
+of each node) and puts focus back on it:
+
+```ts
+import { createFocusMemory } from "@tv-stack/focus/memory";
+
+const memory = createFocusMemory(focus);
+// The page's group, each time the page is made (the Solid binding's `focusRef`):
+memory.attach("home", group);
+```
+
+`attach(key, group)` saves on every move inside the group (not on moves caused by removals, so a
+page taken down does not overwrite it) until the group leaves the tree, and restores what was
+saved after the microtasks of the current turn (after the Solid binding's `autofocus`, which it
+wins over). `save(key, group)` and `restore(key, group)` do it by hand; `forget(key)` drops it.
+A step that no longer exists falls back to that group's own entry (its memory, else its first
+item). For virtual lists, pass `reveal(group, order)`: called when an item is not made yet, it
+makes it (`revealFocus` of `@tv-stack/renderer/solid/nav` does it for its rows and columns).
+
 ## Old TV engines
 
-Plain ES2017 with no built-in newer than Chromium 68 (`pnpm legacy` checks the built file). No
-DOM, so the tests run in Vitest without a browser (`packages/focus/test/engine.test.ts`).
+Plain ES2017 with no built-in newer than Chromium 68 (`pnpm legacy` checks the built files). No
+DOM, so the tests run in Vitest without a browser (`packages/focus/test/*.test.ts`). The engine
+has no timers; `./repeat` uses `setTimeout` for long presses only, and `./memory` a microtask.
 
 ## Limits
 
 - Groups of a few hundred children are fine; the spatial fallback scans every item of the scope.
 - `rect` is called during a move, so keep it cheap (a stored box, not a layout read).
+- `./repeat` drops repeats rather than queueing them: a held key on a device that draws slower than
+  the repeat rate moves at the frame rate.
+- `./memory` finds items by `order`: give the items of a page a stable `order` (their index) when
+  the page can be made with items in another order.
+
+## License
+
+Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
+meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

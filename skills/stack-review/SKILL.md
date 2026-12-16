@@ -23,6 +23,9 @@ Present the review in this order:
 
 - [ ] New entry points are in `exports`; the root entry imports no subpath.
 - [ ] Runtime imports are `dependencies` or peers (no `dist/node_modules/` after `pnpm build`).
+- [ ] Every `package.json` is `"license": "AGPL-3.0-only"` and a new package has a copy of the
+      root `LICENSE` and a License section in its README (`pnpm license:check` passes); no code
+      copied in under a license that forbids commercial licensing.
 - [ ] `@module-federation/runtime` stays pinned; a version change updates the README's "Versions".
 
 ### Old engines (see `stack-opt-in-and-legacy`)
@@ -34,6 +37,8 @@ Present the review in this order:
 
 - [ ] `pnpm size` passes. A changed `scripts/size-baseline.json` is explained in the PR body.
 - [ ] A new opt-in subpath has a size app and is in `OPT_IN`.
+- [ ] No web app or package root imports `@tv-stack/nativescript` (the size check's `NATIVESCRIPT`);
+      its root entry imports nothing of NativeScript.
 
 ### Module Federation and the host
 
@@ -53,11 +58,19 @@ Present the review in this order:
       good or the built-in version.
 - [ ] No private key or `.keys/` folder in the diff.
 
+### The tvs CLI (see `stack-cli`)
+
+- [ ] SDK tools run only through the `ToolRunner`; a new tool is a `ToolSpec` with a hint, and
+      appears in `tvs doctor`.
+- [ ] No password or key is asked for, read or written; signing stays in the SDK's profile.
+- [ ] A command's tool calls are asserted with the fake runner; what was run on a real TV is in
+      the PR body.
+
 ### Tests (see `stack-testing`)
 
 - [ ] Each new behavior has a test that names it; errors assert `code` and the message.
 - [ ] `pnpm test`, `pnpm typecheck` pass; `pnpm example:check` passes when the example or the
-      preset changed.
+      preset changed, `pnpm subpixel:check` when the renderer did.
 
 ### Docs and guidance
 

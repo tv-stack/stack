@@ -1,4 +1,5 @@
 import { toRgba, type Color } from "./color";
+import type { Entry } from "./atlas";
 import type { TextLayout } from "./text";
 
 /** The node changed place or scale: its world transform and everything under it. */
@@ -52,8 +53,28 @@ export interface NodeOwner {
   attach(node: Node): void;
   /** A node left it: free its quads and textures. */
   detach(node: Node): void;
+  /**
+   * A node with no layer and no clip in it was taken out of `from`, and keeps its owner and its
+   * quads until the next frame. Then the owner lets it go (`detachTree`) if it is still out of the
+   * tree, or, put back by then, checks whether its draw order still holds. Without it, a node taken
+   * out is let go at once.
+   */
+  moved?(node: Node, from: Node): void;
   /** Lays out a text node's lines (sync), or `undefined` when text is not available. */
   measureText(node: Node): TextLayout | undefined;
+}
+
+/**
+ * What a node's `texture` draws: an object that brings its own pixels and its own code, so the
+ * renderer holds none of it. `createDynamicTexture` of `@tv-stack/renderer/dynamic-texture` makes one.
+ */
+export interface NodeTexture {
+  /**
+   * @internal The node is written: what its image quad draws now, or null (nothing). The texture
+   * kept in the node's draw state (`DrawState.texture`) is asked instead of a new one, or of none, so
+   * that it can let the node go and hand over.
+   */
+  _entry(node: Node): Entry<WebGLTexture> | null;
 }
 
 /** A node's box after layout, given to `onLayout`: its place in the parent's space and its size. */
@@ -95,6 +116,11 @@ export interface NodeProps {
   shadow?: Shadow | null;
   /** Image URL, drawn over the fill. */
   src?: string | null;
+  /**
+   * Live pixels (a canvas, a video) drawn over the fill in place of `src`: a texture made with
+   * `createDynamicTexture` of `@tv-stack/renderer/dynamic-texture`.
+   */
+  texture?: NodeTexture | null;
   /**
    * How the image fills the box: `fill` stretches it (the default), `contain` draws all of it at
    * its own shape, centered (the fill shows around it), `cover` fills the box with its middle.
@@ -180,6 +206,7 @@ export class Node {
   declare _shadow: Shadow | null;
   declare _shadowColor: number;
   declare _src: string | null;
+  declare _texture: NodeTexture | null;
   declare _fit: "fill" | "contain" | "cover";
   declare _text: string | null;
   declare _fontSize: number;
@@ -260,6 +287,7 @@ export class Node {
     this._shadow = null;
     this._shadowColor = 0;
     this._src = null;
+    this._texture = null;
     this._fit = "fill";
     this._text = null;
     this._fontSize = 24;
@@ -316,6 +344,8 @@ export class Node {
   /** Adds a child at the end, or before `before`. A node in another parent is moved. */
   insert(child: Node, before?: Node | null): Node {
     if (child.parent) child.parent.remove(child);
+    // Taken out of another renderer's tree in this frame: that one lets it go now.
+    if (child.owner && child.owner !== this.owner) detachTree(child, child.owner);
     const i = before ? this.children.indexOf(before) : -1;
     if (i < 0) this.children.push(child);
     else this.children.splice(i, 0, child);
@@ -324,9 +354,11 @@ export class Node {
     child.flags |= DIRTY_TRANSFORM | DIRTY_ALPHA | DIRTY_VISUAL;
     child.mark(DIRTY_TRANSFORM);
     this.markLayout();
+    // Its quads join the draw order when they are written (a node with none changes nothing).
+    // A node taken out of this tree in this frame (`moved`) is still attached: it keeps its quads.
     if (this.owner) {
-      attachTree(child, this.owner);
-      this.owner.invalidateDisplay();
+      if (child.owner !== this.owner) attachTree(child, this.owner);
+      this.owner.requestFrame();
     }
     return child;
   }
@@ -339,8 +371,13 @@ export class Node {
     child.parent = null;
     this.markLayout();
     if (this.owner) {
-      detachTree(child, this.owner);
-      this.owner.invalidateDisplay();
+      // Nothing in it is a layer or a clip: it keeps its quads until the next frame, so put back in
+      // the tree by then (a card a rail moves to another place) it is only moved.
+      if (this.owner.moved && plain(child)) this.owner.moved(child, this);
+      else {
+        detachTree(child, this.owner);
+        this.owner.invalidateDisplay();
+      }
       this.owner.requestFrame();
     }
   }
@@ -444,8 +481,8 @@ export class Node {
   }
   set alpha(v: number) {
     if (v !== this._alpha) {
-      // Nodes at alpha 0 are left out of the draw order.
-      if ((v <= 0 || this._alpha <= 0) && this.owner) this.owner.invalidateDisplay();
+      // Nodes at alpha 0 are left out of the draw order with their children; a leaf stays in it, empty.
+      if ((v <= 0 || this._alpha <= 0) && this.owner && this.children.length) this.owner.invalidateDisplay();
       this._alpha = v;
       this.mark(DIRTY_ALPHA);
     }
@@ -489,9 +526,9 @@ export class Node {
   set color(v: Color) {
     const c = toRgba(v);
     if (c !== this._color) {
-      const kind = (c & 0xff) === 0 || (this._color & 0xff) === 0;
+      // A fill that comes or goes changes the node's quads: writeNode sees it and rebuilds the
+      // draw order only then.
       this._color = c;
-      if (kind && this.owner) this.owner.invalidateDisplay();
       this.mark(DIRTY_VISUAL);
     }
   }
@@ -527,7 +564,6 @@ export class Node {
     const w = v ? v.width : 0;
     const c = v ? toRgba(v.color) : 0;
     if (w === this._borderWidth && c === this._borderColor) return;
-    if (!w !== !this._borderWidth && this.owner) this.owner.invalidateDisplay();
     this._borderWidth = w;
     this._borderColor = c;
     this.mark(DIRTY_VISUAL);
@@ -536,7 +572,6 @@ export class Node {
     return this._shadow;
   }
   set shadow(v: Shadow | null) {
-    if (!v !== !this._shadow && this.owner) this.owner.invalidateDisplay();
     this._shadow = v;
     this._shadowColor = v ? toRgba(v.color) : 0;
     this.mark(DIRTY_VISUAL);
@@ -548,7 +583,18 @@ export class Node {
     if (v === undefined) v = null;
     if (v !== this._src) {
       this._src = v;
-      if (this.owner) this.owner.invalidateDisplay();
+      // Its quads are written again; the draw order is built again only when they change.
+      this.mark(DIRTY_VISUAL);
+    }
+  }
+
+  get texture(): NodeTexture | null {
+    return this._texture;
+  }
+  set texture(v: NodeTexture | null) {
+    if (v === undefined) v = null;
+    if (v !== this._texture) {
+      this._texture = v;
       this.mark(DIRTY_VISUAL);
     }
   }
@@ -631,7 +677,7 @@ export class Node {
 
   /** Lays the text out now (sync), so its size is known before the parent's layout runs. */
   textChanged(): void {
-    if (this.owner) this.owner.invalidateDisplay();
+    // As `src`: the draw order is built again only when its quads change.
     this.mark(DIRTY_TEXT);
     this.measure();
   }
@@ -722,6 +768,13 @@ export class Node {
   }
 }
 
+/** Whether nothing in `node` is a layer or a clip: what a move may keep the quads of. */
+function plain(node: Node): boolean {
+  if (node._layer || node._clip) return false;
+  for (const c of node.children) if (!plain(c)) return false;
+  return true;
+}
+
 function attachTree(node: Node, owner: NodeOwner): void {
   node.owner = owner;
   owner.attach(node);
@@ -729,9 +782,16 @@ function attachTree(node: Node, owner: NodeOwner): void {
   for (const c of node.children) attachTree(c, owner);
 }
 
-function detachTree(node: Node, owner: NodeOwner): void {
+/** Takes a node and what it holds out of their owner: it frees their quads and textures. */
+export function detachTree(node: Node, owner: NodeOwner): void {
   owner.detach(node);
   node.owner = undefined;
+  // The owner freed its quads: when it comes back, every node of it is written again, not only
+  // the one inserted (its children would otherwise only shift quads they no longer have). Its
+  // transform is not marked: the insert moves the whole subtree, and a child's `onLayout` is not
+  // called when its own place did not change.
+  node.flags |= DIRTY_VISUAL;
+  if (node.children.length) node.flags |= DIRTY_CHILD;
   for (const c of node.children) detachTree(c, owner);
 }
 

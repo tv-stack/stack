@@ -2,11 +2,12 @@
 // (navigator.gpu, an adapter and a device), else WebGL2, else WebGL1. Opt-in; it pulls in both
 // `@tv-stack/renderer/webgpu` and `@tv-stack/renderer/webgl2`:
 //
-//   import { createGpuRenderer } from "@tv-stack/renderer/gpu";
+//   import { activeBackend, createGpuRenderer } from "@tv-stack/renderer/gpu";
 //   const renderer = await createGpuRenderer({ width: 1920, height: 1080 });
-//   renderer.stats.backend; // "webgpu", "webgl2" or "webgl"
-import type { BackendFactory } from "./gl";
-import { createRenderer, type Renderer, type RendererOptions } from "./renderer";
+//   activeBackend(renderer)!.name; // "webgpu", "webgl2" or "webgl"
+import { GLBackend, type BackendClass } from "./gl";
+import { nameOf } from "./instances";
+import { createRenderer, type Renderer, type RendererOptions, type RendererOwner } from "./renderer";
 import { webgl2 } from "./webgl2";
 import { requestWebGPU } from "./webgpu";
 
@@ -25,19 +26,18 @@ export interface GpuRendererOptions extends RendererOptions {
 }
 
 /**
- * Resolves to a backend factory that makes the first of `backends` the device has (WebGPU is
- * asked for here, before the renderer exists, because it starts asynchronously). The factory
- * returns `null` when none of them works: the renderer draws with WebGL1 then. A WebGPU device
- * that is lost and cannot be had again falls back to WebGL2 (if listed), else WebGL1.
+ * Resolves to the backend for `createRenderer({ backend })` that draws with the first of
+ * `backends` the device has (WebGPU is asked for here, before the renderer exists, because it
+ * starts asynchronously). With none of them it draws with WebGL1. A WebGPU device that is lost and
+ * cannot be had again falls back to WebGL2 (if listed), else WebGL1.
  */
 export async function pickBackend(
   backends: BackendName[] = ["webgpu", "webgl2", "webgl"],
   powerPreference?: "low-power" | "high-performance",
-): Promise<BackendFactory> {
-  const gl2 = backends.indexOf("webgl2") >= 0 ? webgl2 : null;
-  const gpu =
-    backends.indexOf("webgpu") >= 0 ? await requestWebGPU({ powerPreference, fallback: gl2 || undefined }) : null;
-  return (canvas, attributes) => (gpu && gpu(canvas, attributes)) || (gl2 && gl2(canvas, attributes)) || null;
+): Promise<BackendClass> {
+  const gl2 = backends.indexOf("webgl2") >= 0 ? webgl2 : undefined;
+  const gpu = backends.indexOf("webgpu") >= 0 ? await requestWebGPU({ powerPreference, fallback: gl2 }) : null;
+  return gpu || gl2 || GLBackend;
 }
 
 /**
@@ -47,4 +47,14 @@ export async function pickBackend(
 export async function createGpuRenderer(options: GpuRendererOptions = {}): Promise<Renderer> {
   const backend = options.backend || (await pickBackend(options.backends, options.powerPreference));
   return createRenderer({ ...options, backend });
+}
+
+/**
+ * What `renderer` draws with now: the API, and the canvas the picture is on. That is
+ * `renderer.canvas`, except after WebGPU was lost for good: then the canvas put in its place.
+ * `null` once the renderer is destroyed.
+ */
+export function activeBackend(renderer: Renderer): { name: BackendName; canvas: HTMLCanvasElement } | null {
+  const owner = renderer.root.owner as RendererOwner | undefined;
+  return owner ? { name: nameOf(owner.gl) as BackendName, canvas: owner.gl.canvas } : null;
 }

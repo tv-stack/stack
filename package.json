@@ -1,6 +1,7 @@
 {
   "name": "tv-stack",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@10.10.0",
   "scripts": {
@@ -9,12 +10,14 @@
     "test": "vitest run",
     "size": "node scripts/size-check.mjs",
     "legacy": "node scripts/legacy-check.mjs",
+    "license:check": "node scripts/license-check.mjs",
     "dev": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./examples/*\" --parallel dev",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "example:check": "node scripts/example-check.mjs"
+    "example:check": "node scripts/example-check.mjs",
+    "subpixel:check": "node scripts/subpixel-check.mjs"
   },
   "devDependencies": {
     "@js-stack/api": "workspace:*",
@@ -22,8 +25,10 @@
     "@js-stack/player": "workspace:*",
     "@solidjs/compiler": "^2.0.4",
     "@solidjs/web": "^2.0.5",
+    "@tv-stack/cli": "workspace:*",
     "@tv-stack/focus": "workspace:*",
     "@tv-stack/hot-update": "workspace:*",
+    "@tv-stack/nativescript": "workspace:*",
     "@tv-stack/renderer": "workspace:*",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",

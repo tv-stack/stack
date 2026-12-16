@@ -60,12 +60,10 @@ void main() {
   v_border = vec4(a_border.rgb * a_border.a, a_border.a);
 }`;
 
-/**
- * The head of every fragment shader (GLSL ES 1.00): the varyings and the edge distance. mediump:
- * on TV GPUs (Mali) highp fragment math runs at half speed. The texture coordinates stay highp
- * where the GPU has it: in mediump they would be off by up to a texel at the far side of a 2048
- * atlas page.
- */
+// mediump: on TV GPUs (Mali) highp fragment math runs at half speed. The texture coordinates stay
+// highp where the GPU has it: in mediump they would be off by up to a texel at the far side of a
+// 2048 atlas page.
+/** The head of every fragment shader (GLSL ES 1.00), also that of the WebGL2 backend. */
 export const HEAD = `precision mediump float;
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 varying highp vec2 v_uv;
@@ -121,7 +119,7 @@ export interface Batch {
   layer: number;
   /** Its quads' slots, in draw order. */
   slots: number[];
-  /** The box around its quads (x0, y0, x1, y1 in the layer). */
+  /** The box around its quads (x0, y0, x1, y1 in the layer); it may be bigger, never smaller. */
   box: number[];
   scissor: Scissor | null;
 }
@@ -132,14 +130,18 @@ export interface Batch {
  * are handles the backend makes; the renderer only passes them back to it.
  */
 export interface Backend {
-  /** `"webgl"`, `"webgl2"` or `"webgpu"`. */
-  readonly name: string;
-  /** The canvas it draws on (another one after a fallback to another API: the renderer's `canvas` follows). */
+  /** `"webgl2"` or `"webgpu"` (the WebGL1 backend of the root entry has none). */
+  readonly name?: string;
+  /** The canvas it draws on: the renderer's, or the one it put in its place (a fallback to another API). */
   readonly canvas: HTMLCanvasElement;
+  /** Its WebGL context, if it is always the same one. */
+  readonly gl?: WebGLRenderingContext;
   /** The biggest texture side. */
   readonly maxTexture: number;
   /** Whether more than 16383 quads can be drawn. */
   readonly uintIndices: boolean;
+  /** The texture bound to WebGL's unit 0, to skip redundant binds. */
+  bound?: WebGLTexture | null;
   /** Draw calls since the renderer last set it to 0. */
   drawCalls: number;
   /** Bytes sent to the GPU since the renderer last set it to 0. */
@@ -149,9 +151,13 @@ export interface Backend {
   upload(t: WebGLTexture, x: number, y: number, source: TexImageSource, alpha: boolean, bytes: number): void;
   /** The quads in slot order (`QUAD_FLOATS` each); `ranges` are the [from, to) slots that changed. */
   uploadVertices(data: Float32Array, capacity: number, ranges: number[]): void;
-  /** The draw order: 6 indices per quad (4 * slot + 0, 1, 2, 1, 3, 2); `data` holds every quad. */
-  uploadIndices(indices: Uint16Array | Uint32Array, count: number, data: Float32Array): void;
+  /**
+   * The draw order: 6 indices per quad (4 * slot + 0, 1, 2, 1, 3, 2). The quads new in it come with
+   * the `uploadVertices` after it.
+   */
+  uploadIndices(indices: Uint16Array | Uint32Array, count: number): void;
   setOffsets(offsets: Float32Array): void;
+  /** Draws the batches; the `scissor` of a batch (the same object) may change between two draws. */
   draw(
     batches: Batch[],
     count: number,
@@ -168,12 +174,14 @@ export interface Backend {
   init(): void;
 }
 
-/** Makes a backend on the renderer's canvas, or returns `null` where it cannot (the WebGL1 backend is used then). */
-export type BackendFactory = (canvas: HTMLCanvasElement, attributes: WebGLContextAttributes) => Backend | null;
+/**
+ * What `RendererOptions.backend` takes: the renderer makes it with `new`, on its canvas. It always
+ * gives a backend: one that cannot work there gives another (the WebGL1 one at last).
+ */
+export type BackendClass = new (canvas: HTMLCanvasElement, attributes: WebGLContextAttributes) => Backend;
 
-/** The WebGL resources and calls. */
+/** The WebGL resources and calls. `@tv-stack/renderer/subpixel` extends it with its own shaders. */
 export class GLBackend implements Backend {
-  declare name: string;
   declare maxTexture: number;
   declare gl: WebGLRenderingContext;
   declare canvas: HTMLCanvasElement;
@@ -199,7 +207,7 @@ export class GLBackend implements Backend {
   declare drawCalls: number;
   declare uploadBytes: number;
 
-  constructor(canvas: HTMLCanvasElement, attributes: WebGLContextAttributes, webgl2: boolean) {
+  constructor(canvas: HTMLCanvasElement, attributes: WebGLContextAttributes, webgl2?: boolean) {
     this.canvas = canvas;
     let gl: WebGLRenderingContext | null = null;
     if (webgl2) gl = canvas.getContext("webgl2", attributes) as WebGLRenderingContext | null;
@@ -209,7 +217,6 @@ export class GLBackend implements Backend {
         canvas.getContext("experimental-webgl", attributes)) as WebGLRenderingContext | null;
     if (!gl) throw new Error("WebGL is not available.");
     this.gl = gl;
-    this.name = this.webgl2 ? "webgl2" : "webgl";
     this.maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     this.programs = [];
     this.uniforms = [];
@@ -226,8 +233,11 @@ export class GLBackend implements Backend {
     this.init();
   }
 
-  /** Makes every GL resource: at start and after a context loss. */
-  init(): void {
+  /**
+   * Makes every GL resource: at start and after a context loss. The attributes of the vertex shader get
+   * the locations 0, 1, … in the order it declares them.
+   */
+  init(source = VERTEX, head = HEAD, fragments = FRAGMENTS): void {
     const gl = this.gl;
     this.uintIndices = this.webgl2 || !!gl.getExtension("OES_element_index_uint");
     const shader = (type: number, src: string) => {
@@ -238,15 +248,15 @@ export class GLBackend implements Backend {
         throw new Error("Shader: " + gl.getShaderInfoLog(s));
       return s;
     };
-    const vertex = shader(gl.VERTEX_SHADER, VERTEX);
-    const names = ["a_pos", "a_local", "a_size", "a_uv", "a_params", "a_color", "a_border"];
+    const vertex = shader(gl.VERTEX_SHADER, source);
+    const names = source.match(/a_\w+(?=;\n[au])/g)!;
     this.programs = [];
     this.uniforms = [];
     this.seen = [];
-    for (const f of FRAGMENTS) {
+    for (const f of fragments) {
       const p = gl.createProgram()!;
       gl.attachShader(p, vertex);
-      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, HEAD + f));
+      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, head + f));
       // The same attribute locations in every program: the attributes are set once.
       names.forEach((n, i) => gl.bindAttribLocation(p, i, n));
       gl.linkProgram(p);
@@ -363,7 +373,7 @@ export class GLBackend implements Backend {
       }
   }
 
-  /** Clears and draws the batches; with `damage`, only inside it. */
+  /** Clears and draws the batches (not those wholly off the screen); with `damage`, only inside it. */
   draw(
     batches: Batch[],
     count: number,
@@ -390,6 +400,11 @@ export class GLBackend implements Backend {
     const size = uint ? 4 : 2;
     for (let i = 0; i < count; i++) {
       const b = batches[i]!;
+      // All of it off the screen (a rail scrolled away in a layer): no draw call.
+      const box = b.box;
+      const ox = this.offsets[b.layer * 2]!;
+      const oy = this.offsets[b.layer * 2 + 1]!;
+      if (box[0]! + ox >= w || box[2]! + ox <= 0 || box[1]! + oy >= h || box[3]! + oy <= 0) continue;
       if (b.program !== this.current) {
         this.current = b.program;
         gl.useProgram(this.programs[b.program]!);
@@ -415,9 +430,14 @@ export class GLBackend implements Backend {
         gl.disable(gl.SCISSOR_TEST);
         scissorOn = false;
       }
-      gl.drawElements(gl.TRIANGLES, b.count, type, b.start * size);
-      this.drawCalls++;
+      this.drawBatch(b, s, type, size);
     }
+  }
+
+  /** Draws one batch (its program, texture and scissor `s` are set). */
+  drawBatch(b: Batch, _s: Scissor | null, type: number, size: number): void {
+    this.gl.drawElements(this.gl.TRIANGLES, b.count, type, b.start * size);
+    this.drawCalls++;
   }
 }
 

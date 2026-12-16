@@ -1,5 +1,6 @@
 // A renderer with a few nodes: the base for the renderer's opt-in parts. It must hold no module of
-// an opt-in subpath (animation, virtual, stats, solid) and nothing of @tv-stack/focus.
+// an opt-in subpath (animation, virtual, stats, dynamic-texture, resize, subpixel,
+// solid) and nothing of @tv-stack/focus.
 import { createRenderer } from "@tv-stack/renderer";
 
 const renderer = createRenderer({ target: document.body });

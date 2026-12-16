@@ -9,7 +9,7 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 
 - Each optional part is a subpath export (`@js-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`,
   `@js-stack/api/auth`, `@js-stack/api/solid`, `@tv-stack/renderer/animation`,
-  `@tv-stack/renderer/webgpu`, `@js-stack/player/youtube`), built from its own
+  `@js-stack/player/youtube`), built from its own
   `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
   subpath. Types may be shared through a types-only file (`src/types.ts`).
 - Packages are `"sideEffects": false` and built one file per module (`preserveModules` in
@@ -32,30 +32,35 @@ and gzips it.
   nothing of the player. `plain-hot-update` is the host with
   `createHotUpdate`; `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine
   with a rail.
+- **Every app**: holds no module of `@tv-stack/cli` (`cli/dist/`): it is a devDependency whose
+  config and binary run in Node. It has no size app.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
   (`// vs: plain-remote`), else `plain-host`.
 - **Every app** has a budget: it must not grow more than 1% (at least 8 bytes) past its size in
   `scripts/size-baseline.json`. An opt-in part that grows fails like a plain app; a new app has no
   baseline until `--write`.
 
+- **No app** holds a module of `@tv-stack/nativescript` (`NATIVESCRIPT`): it is the Apple TV host,
+  imported only by an app's `nativescript/` project, never by a web build.
+
 Adding an opt-in subpath:
 
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
 2. Add its dist module to `OPT_IN` (micro's `solid`, `vite` and `polyfills`, hot-update's
    `js-crypto`, `node` and `node/*`, api's `auth` and `solid`, renderer's `animation`, `virtual`,
-   `stats`, `solid`, `solid/jsx-runtime`, `webgl2`, `webgpu`, `gpu` and `instances` (a module only
-   the backends import) today).
+   `stats`, `image-url`, `dynamic-texture`, `resize`, `subpixel`, `webgl2`, `webgpu`, `gpu`
+   and `instances` (a module only the backends import), `solid`, `solid/jsx-runtime` and `solid/nav`, focus's `repeat` and `memory` today).
 3. `pnpm build && node scripts/size-check.mjs --write` (its budget), then `pnpm size`.
 
 When an app grew on purpose: `node scripts/size-check.mjs --write`, commit
 `scripts/size-baseline.json`, and say why in the PR body (for a plain app, what each added byte
 pays for: an optional feature belongs in a subpath, where apps that do not use it pay nothing).
 
-A seam in the core for an opt-in part (the renderer's `backend` option and `stats.backend`) still
-costs the plain app bytes: keep it to what the part cannot do without, measure it against the
-baseline (`pnpm size` prints the growth) and give the number in the PR. Gzip sizes differ by
-platform: CI (Linux) measures the renderer about 90 bytes bigger than macOS does, against a
-baseline written on macOS, so read the growth from CI's `pnpm size` log too.
+A seam in the core for an opt-in part costs every app bytes, so make it one hook the core has
+already: the renderer's `backend` option goes through the line that makes the `subpixel` backend,
+and what else the backends need (their names, the canvas after a fallback) is in their subpaths
+(`activeBackend`). Compare with main built on the same machine: gzip sizes differ by up to 90
+bytes between macOS and CI (Linux).
 
 ## Old engines: Chromium 68
 
@@ -72,7 +77,8 @@ preset is generic by default: an app opts in to the TV output with
   code avoids built-ins newer than Chromium 68 altogether.
 
 `pnpm legacy` (`scripts/legacy-check.mjs`, after `pnpm build`) reads every `.js` in
-`packages/*/dist` (but `NODE_ONLY` modules: `dist/vite.js`, `dist/node.js`, `dist/node/`) and
+`packages/*/dist` (but `NODE_ONLY` modules: `dist/vite.js`, `dist/node.js`, `dist/node/`,
+`dist/webpack.js`, `dist/webpack-loader.js`) and
 `examples/*/dist` (the host's `dist/builtin/` included: the built-in copy of the mini app):
 
 - parses it as ES2020 and rejects optional chaining and `??` (the ES2020 parser rejects top-level

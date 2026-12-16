@@ -14,6 +14,9 @@ opt-in subpath with optional peers. `packages/renderer` shows a nested subpath
 (`@tv-stack/focus`, imported only as a type). `packages/player` shows interchangeable parts
 (providers) as sibling subpaths that never import each other, one plain size app per part, and
 tests that need a DOM (`// @vitest-environment happy-dom`, `happy-dom` in its devDependencies).
+`packages/cli` is a tool, not a library: a devDependency of apps with a tiny root entry (types and
+`defineConfig`), everything else in `./node` with a `bin/`; it has no size app, and the size check
+instead fails when any app holds a module of it.
 
 The scope: `@tv-stack/<name>` for a package made for TV apps; `@js-stack/<name>` for one that works
 in any JavaScript project (browsers, Node 18+, Deno, Bun, workers) and whose root entry imports no
@@ -27,7 +30,8 @@ packages/<name>/
   rolldown.config.js    export default packageConfig(import.meta.dirname)
   tsconfig.json         extends ../../tsconfig.base.json, include ["src", "test"]
   tsconfig.build.json   rootDir src, outDir dist, include ["src"], excludes tests
-  README.md             the package's full docs
+  README.md             the package's full docs, ending with a License section
+  LICENSE               a copy of the root LICENSE (cp LICENSE packages/<name>/)
   bin/<cli>.js          only for a CLI: imports the built Node subpath (in "bin" and "files")
   src/index.ts          the root entry
   src/<sub>.ts          one file per opt-in subpath
@@ -36,7 +40,8 @@ packages/<name>/
 
 `package.json`:
 
-- `"files": ["dist"]`, `"main"`/`"types"` pointing at `dist/index.*`.
+- `"license": "AGPL-3.0-only"` (after `version`); `pnpm license:check` fails without it.
+- `"files": ["dist"]` (npm adds the package's `LICENSE` and `README.md` on its own), `"main"`/`"types"` pointing at `dist/index.*`.
 - `exports`: one entry per entry point, `"./<sub>": { "types": "./dist/<sub>.d.ts", "import":
 "./dist/<sub>.js" }`. `packageConfig` builds each from `src/<sub>.ts`; nothing else to configure.
 - `scripts`: `"build": "rolldown -c rolldown.config.js && tsc -p tsconfig.build.json --emitDeclarationOnly"`,
@@ -61,9 +66,13 @@ Then:
    See the `stack-opt-in-and-legacy` skill.
 4. If the package has Node-only modules (a Vite plugin, release tooling), name the subpath `vite`
    or `node` and put helper modules in `src/node/`: `NODE_ONLY` in `scripts/legacy-check.mjs`
-   skips `dist/vite.js`, `dist/node.js` and `dist/node/`. Another name needs a change there.
+   skips `dist/vite.js`, `dist/node.js`, `dist/node/`, `dist/webpack.js` and
+   `dist/webpack-loader.js` (`@tv-stack/nativescript`'s webpack helper). Another name needs a
+   change there. A Node subpath that a CommonJS config file `require()`s (as `webpack.config.js`
+   does) needs a `default` condition next to `import` in its export.
 5. Write `README.md` (what it is, install, usage of each entry point, options, rules, what is
-   tested on old engines, limits) and add one row to the table in the root `README.md`. Give it
+   tested on old engines, limits, and last the License section, copied from another package's
+   README) and add one row to the table in the root `README.md`. Give it
    docs pages on the website too: `docs/{en,vi}/<name>/` in `tv-stack/tv-stack.github.io` (the page
    `/<name>/`), linked from the README and from the homepage's stack card (its `docs` list in
    `data/stacks.json`); see the `stack-docs` skill.
@@ -78,6 +87,7 @@ pnpm typecheck
 pnpm test
 pnpm size
 pnpm legacy
+pnpm license:check
 pnpm format:check
 pnpm lint
 ```

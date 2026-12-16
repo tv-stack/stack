@@ -4,7 +4,7 @@
 //   import { createRenderer } from "@tv-stack/renderer";
 //   import { requestWebGPU } from "@tv-stack/renderer/webgpu";
 //   const backend = await requestWebGPU(); // null without navigator.gpu, an adapter or a device
-//   const renderer = createRenderer({ backend: backend || undefined });
+//   const renderer = createRenderer({ backend });
 //
 // What it does with WebGPU: one render pass per frame; the quads are instances in draw order in
 // one vertex buffer (96 bytes each, written with queue.writeBuffer only where they changed) and a
@@ -13,8 +13,8 @@
 // buffer in the bind group set once per pass, each atlas page has its bind group, made once;
 // images and text lines go to their page with copyExternalImageToTexture. A lost device is asked
 // for again; where there is none, it draws with WebGL on a new canvas put in the old one's place.
-import { GLBackend, MAX_LAYERS, intersect, type Backend, type BackendFactory, type Batch, type Scissor } from "./gl";
-import { INSTANCE_BYTES, Instances } from "./instances";
+import { GLBackend, MAX_LAYERS, intersect, type Backend, type BackendClass, type Batch, type Scissor } from "./gl";
+import { INSTANCE_BYTES, Instances, nameOf, offScreen } from "./instances";
 
 /** Options of {@link requestWebGPU}. */
 export interface WebGPUOptions {
@@ -25,7 +25,7 @@ export interface WebGPUOptions {
    * canvas that takes the old one's place (a canvas that had WebGPU cannot have WebGL). Default:
    * WebGL1. `@tv-stack/renderer/gpu` passes WebGL2, then WebGL1.
    */
-  fallback?: BackendFactory;
+  fallback?: BackendClass;
 }
 
 const SHADER = `
@@ -127,11 +127,13 @@ const TEXTURE_COPY_DST = 0x02;
 const TEXTURE_BINDING = 0x04;
 const RENDER_ATTACHMENT = 0x10;
 
-/** A run of batches with the same clip, recorded as one render bundle. */
+/** A run of batches with the same clip and layer, recorded as one render bundle. */
 interface Segment {
   bundle: GPURenderBundle;
-  scissor: Scissor | null;
-  draws: number;
+  /** The first of its batches: its `scissor` is read at each draw (a clip in a layer moves with it). */
+  batch: Batch;
+  /** Its batches: it is skipped when all of them are off the screen. */
+  batches: Batch[];
 }
 
 /** An atlas page: its texture and the bind group that samples it. */
@@ -173,9 +175,8 @@ class GPUBackend implements Backend {
   declare vertices: GPUBuffer | null;
   declare instances: Instances;
   declare pages: Set<Page>;
-  /** The batches recorded as render bundles (null: record them at the next draw), and the canvas size they were for. */
+  /** The batches recorded as render bundles (null: record them at the next draw). */
   declare bundles: Segment[] | null;
-  declare bundleSize: number;
 
   constructor(canvas: HTMLCanvasElement, context: GPUCanvasContext, device: GPUDevice) {
     this.name = "webgpu";
@@ -273,35 +274,36 @@ class GPUBackend implements Backend {
   }
 
   upload(t: WebGLTexture, x: number, y: number, source: TexImageSource, _alpha: boolean, bytes: number): void {
-    const s = source as { naturalWidth?: number; naturalHeight?: number; width: number; height: number };
+    const s = source as HTMLVideoElement & HTMLImageElement;
     // Text is drawn white: in an r8unorm page the premultiplied red channel is its alpha.
     this.device.queue.copyExternalImageToTexture(
       { source: source as GPUCopyExternalImageSource },
       { texture: (t as unknown as Page).texture, origin: [x, y], premultipliedAlpha: true },
-      [s.naturalWidth || s.width, s.naturalHeight || s.height],
+      [s.videoWidth || s.naturalWidth || s.width, s.videoHeight || s.naturalHeight || s.height],
     );
     this.uploadBytes += bytes;
   }
 
   uploadVertices(data: Float32Array, _capacity: number, ranges: number[]): void {
-    this.write(this.instances.update(data, ranges));
+    this.instances.update(data, ranges);
   }
 
-  uploadIndices(indices: Uint16Array | Uint32Array, count: number, data: Float32Array): void {
-    const inst = this.instances;
-    inst.order(indices, count, data);
+  uploadIndices(indices: Uint16Array | Uint32Array, count: number): void {
+    this.instances.order(indices, count);
     this.bundles = null;
+  }
+
+  /** Writes the instance records that changed. */
+  write(): void {
+    const inst = this.instances;
+    const runs = inst.flush();
+    if (!runs.length) return;
+    const w = inst.words;
     const size = inst.words.byteLength;
     if (!this.vertices || this.vertices.size < size) {
       if (this.vertices) this.vertices.destroy();
       this.vertices = this.device.createBuffer({ size, usage: VERTEX | COPY_DST });
     }
-    if (inst.count) this.write([0, inst.count]);
-  }
-
-  /** Writes the instance records of the [from, to) runs. */
-  write(runs: number[]): void {
-    const w = this.instances.words;
     for (let i = 0; i < runs.length; i += 2) {
       const a = runs[i]! * INSTANCE_BYTES;
       const n = runs[i + 1]! * INSTANCE_BYTES - a;
@@ -342,6 +344,7 @@ class GPUBackend implements Backend {
       device.queue.writeBuffer(this.uniforms, 0, f);
       this.uploadBytes += f.byteLength;
     }
+    this.write();
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [
@@ -354,72 +357,65 @@ class GPUBackend implements Backend {
       ],
     });
     if (this.vertices && count) {
-      if (!this.bundles || this.bundleSize !== w * 65536 + h) this.record(batches, count, w, h);
-      let clipped = false;
+      if (!this.bundles) this.record(batches, count);
+      const screen = { x: 0, y: 0, w, h };
+      let set: Scissor | null = null;
+      // Bundles under the same clip, replayed by one call.
+      let run: GPURenderBundle[] = [];
       for (const seg of this.bundles!) {
-        const sc = seg.scissor;
-        if (sc) {
-          if (sc.w <= 0 || sc.h <= 0) continue;
+        if (seg.batches.every((b) => offScreen(b, f, 4, w, h))) continue;
+        const clip = seg.batch.scissor;
+        const sc = clip ? intersect(clip, screen) : screen;
+        if (sc.w <= 0 || sc.h <= 0) continue;
+        const last = set || screen;
+        if (sc.x !== last.x || sc.y !== last.y || sc.w !== last.w || sc.h !== last.h) {
+          if (run.length) pass.executeBundles(run);
+          run = [];
           pass.setScissorRect(sc.x, sc.y, sc.w, sc.h);
-          clipped = true;
-        } else if (clipped) {
-          pass.setScissorRect(0, 0, w, h);
-          clipped = false;
+          set = sc;
         }
-        pass.executeBundles([seg.bundle]);
-        this.drawCalls += seg.draws;
+        run.push(seg.bundle);
+        this.drawCalls += seg.batches.length;
       }
+      if (run.length) pass.executeBundles(run);
     }
     pass.end();
     device.queue.submit([encoder.finish()]);
   }
 
   /**
-   * Records the batches as render bundles, one per run of batches with the same clip (a bundle
-   * cannot set the scissor rect): the frames that follow replay them, until the draw order, the
-   * vertex buffer or the canvas size changes.
+   * Records the batches as render bundles, one per run of batches with the same clip and layer (a
+   * bundle cannot set the scissor rect): the frames that follow replay them, until the draw order
+   * changes.
    */
-  record(batches: Batch[], count: number, w: number, h: number): void {
-    const screen = { x: 0, y: 0, w, h };
+  record(batches: Batch[], count: number): void {
     const out: Segment[] = [];
-    let enc: GPURenderBundleEncoder | null = null;
-    let seg: Segment | null = null;
-    let pipeline = -1;
-    let page: Page | null = null;
-    const close = () => {
-      if (enc && seg) {
-        seg.bundle = enc.finish();
-        out.push(seg);
+    for (let i = 0; i < count;) {
+      const first = batches[i]!;
+      const enc = this.device.createRenderBundleEncoder({ colorFormats: [this.format] });
+      enc.setBindGroup(0, this.frameGroup);
+      enc.setVertexBuffer(0, this.vertices!);
+      let pipeline = -1;
+      let page: Page | null = null;
+      const own: Batch[] = [];
+      for (; i < count; i++) {
+        const b = batches[i]!;
+        if (b.scissor !== first.scissor || b.layer !== first.layer) break;
+        if (b.program !== pipeline) {
+          pipeline = b.program;
+          enc.setPipeline(this.pipelines[pipeline]!);
+        }
+        const p = b.texture as unknown as Page | null;
+        if (p && p !== page) {
+          page = p;
+          enc.setBindGroup(1, p.group);
+        }
+        enc.draw(4, b.count / 6, 0, b.start / 6);
+        own.push(b);
       }
-    };
-    for (let i = 0; i < count; i++) {
-      const b = batches[i]!;
-      const sc = b.scissor ? intersect(b.scissor, screen) : null;
-      const prev = seg && seg.scissor;
-      if (!seg || (sc ? !prev || sc.x !== prev.x || sc.y !== prev.y || sc.w !== prev.w || sc.h !== prev.h : prev)) {
-        close();
-        enc = this.device.createRenderBundleEncoder({ colorFormats: [this.format] });
-        enc.setBindGroup(0, this.frameGroup);
-        enc.setVertexBuffer(0, this.vertices!);
-        seg = { bundle: null as unknown as GPURenderBundle, scissor: sc, draws: 0 };
-        pipeline = -1;
-        page = null;
-      }
-      if (b.program !== pipeline) {
-        pipeline = b.program;
-        enc!.setPipeline(this.pipelines[pipeline]!);
-      }
-      const p = b.texture as unknown as Page | null;
-      if (p && p !== page) {
-        page = p;
-        enc!.setBindGroup(1, p.group);
-      }
-      enc!.draw(4, b.count / 6, 0, b.start / 6);
-      seg!.draws++;
+      out.push({ bundle: enc.finish(), batch: first, batches: own });
     }
-    close();
     this.bundles = out;
-    this.bundleSize = w * 65536 + h;
   }
 
   /**
@@ -451,10 +447,10 @@ function fire(canvas: HTMLCanvasElement, type: string): void {
 
 /**
  * Makes a WebGL backend for `old`'s place: on a new canvas that takes its place, with the new
- * canvas's loss events sent on to `old` (the canvas the renderer listens on). `null` when `make`
- * gives none or throws.
+ * canvas's loss events sent on to `old` (the canvas the renderer listens on). `null` when there
+ * is no WebGL either.
  */
-function replace(old: HTMLCanvasElement, make: (canvas: HTMLCanvasElement) => Backend | null): Backend | null {
+function replace(old: HTMLCanvasElement, make: (canvas: HTMLCanvasElement) => Backend): Backend | null {
   let next: Backend | null = null;
   try {
     next = make(replaceCanvas(old));
@@ -491,20 +487,24 @@ class Switching implements Backend {
   declare b: Backend;
   /** True from the fall back to the renderer's `init` that follows it: the new backend is made already. */
   declare fresh: boolean;
+  /** The renderer's canvas. */
+  declare given: HTMLCanvasElement;
 
-  constructor(gpu: GPUBackend, make: (canvas: HTMLCanvasElement) => Backend | null) {
-    this.b = gpu;
+  constructor(given: HTMLCanvasElement, b: Backend, make: (canvas: HTMLCanvasElement) => Backend) {
+    this.b = b;
+    this.given = given;
     this.fresh = false;
-    gpu.onFail = () => {
-      const next = replace(gpu.canvas, make);
-      if (!next) return; // It stays lost.
-      this.b = next;
-      this.fresh = true;
-      fire(gpu.canvas, "webglcontextrestored");
-    };
+    if (b instanceof GPUBackend)
+      b.onFail = () => {
+        const next = replace(given, make);
+        if (!next) return; // It stays lost.
+        this.b = next;
+        this.fresh = true;
+        fire(given, "webglcontextrestored");
+      };
   }
   get name(): string {
-    return this.b.name;
+    return nameOf(this.b);
   }
   get canvas(): HTMLCanvasElement {
     return this.b.canvas;
@@ -539,8 +539,8 @@ class Switching implements Backend {
   uploadVertices(data: Float32Array, capacity: number, ranges: number[]): void {
     this.b.uploadVertices(data, capacity, ranges);
   }
-  uploadIndices(indices: Uint16Array | Uint32Array, count: number, data: Float32Array): void {
-    this.b.uploadIndices(indices, count, data);
+  uploadIndices(indices: Uint16Array | Uint32Array, count: number): void {
+    this.b.uploadIndices(indices, count);
   }
   setOffsets(offsets: Float32Array): void {
     this.b.setOffsets(offsets);
@@ -552,6 +552,11 @@ class Switching implements Backend {
     uint: boolean,
     damage: Scissor | null,
   ): void {
+    const { canvas } = this.b;
+    const { given } = this;
+    // The renderer's canvas was given another size (`@tv-stack/renderer/resize`): the one drawn on follows.
+    if (canvas.width !== given.width) canvas.width = given.width;
+    if (canvas.height !== given.height) canvas.height = given.height;
     this.b.draw(batches, count, clear, uint, damage);
   }
   init(): void {
@@ -561,25 +566,27 @@ class Switching implements Backend {
 }
 
 /**
- * Asks for a WebGPU adapter and device. Resolves to a backend factory for
- * `createRenderer({ backend })`, or to `null` where there is no `navigator.gpu`, no adapter or no
- * device (draw with WebGL then). The factory returns `null` where the canvas has no `webgpu`
- * context; where configuring it fails, it gives the fallback on a new canvas in its place.
+ * Asks for a WebGPU adapter and device. Resolves to a backend for `createRenderer({ backend })`,
+ * or to `null` where there is no `navigator.gpu`, no adapter or no device (the renderer draws with
+ * WebGL1 then). On a canvas with no `webgpu` context it gives the fallback; where configuring it
+ * fails, the fallback on a new canvas in the canvas's place.
  */
-export async function requestWebGPU(options: WebGPUOptions = {}): Promise<BackendFactory | null> {
+export async function requestWebGPU(options: WebGPUOptions = {}): Promise<BackendClass | null> {
   const device = await requestDevice(options.powerPreference || "high-performance");
   if (!device) return null;
-  const fallback = options.fallback;
-  return (canvas, attributes) => {
-    const make = (c: HTMLCanvasElement) => (fallback && fallback(c, attributes)) || new GLBackend(c, attributes, false);
+  const Fallback = options.fallback;
+  return function (canvas: HTMLCanvasElement, attributes: WebGLContextAttributes): Backend {
+    const make = (c: HTMLCanvasElement) =>
+      Fallback ? new Fallback(c, attributes) : new GLBackend(c, attributes, false);
     const context = canvas.getContext("webgpu");
-    if (!context) return null;
-    let gpu: GPUBackend;
+    if (!context) return make(canvas);
+    let b: Backend | null;
     try {
-      gpu = new GPUBackend(canvas, context, device);
+      b = new GPUBackend(canvas, context, device);
     } catch {
-      return replace(canvas, make);
+      b = replace(canvas, make);
+      if (!b) throw new Error("Neither WebGPU nor WebGL is available.");
     }
-    return new Switching(gpu, make);
-  };
+    return new Switching(canvas, b, make);
+  } as unknown as BackendClass;
 }

@@ -40,7 +40,7 @@
   <body>
     <h1>Renderer bench</h1>
     <p>
-      The same home screen on two renderers. Up and Down pick, Enter opens, Back returns here. A run presses the keys
+      The same screens on three renderers. Up and Down pick, Enter opens, Back returns here. A run presses the keys
       itself: do not touch the remote until its result shows. <code>?run</code> runs the scripted keys,
       <code>?fps</code> shows a frame counter, <code>?stats</code> the renderer's overlay.
     </p>
@@ -51,38 +51,55 @@
         var params = new URLSearchParams(location.search);
         var report = params.get("report") || window.BENCH_REPORT || "";
         // The packaged app built with --warm runs the key script twice per page (a warm pass).
-        var tail = (report ? "&report=" + encodeURIComponent(report) : "") + (window.BENCH_WARM ? "&warm" : "");
-        var home = "./index.html" + (report ? "?report=" + encodeURIComponent(report) : "");
-        var solidRun = "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
-        var oursRun = "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(home);
-        // The packaged app built with --backends runs our page on one backend per launch instead
-        // (?backend=), the next one in the list at each launch (a count kept on the device).
-        var backends = window.BENCH_BACKENDS || [];
+        // The focus run (?focus, or the packaged app built with --focus) measures key-to-frame
+        // latency; "Run both" then also runs ours with ?repeat (@tv-stack/focus/repeat).
+        var focus = params.has("focus") || window.BENCH_FOCUS;
+        var tail =
+          (report ? "&report=" + encodeURIComponent(report) : "") +
+          (window.BENCH_WARM ? "&warm" : "") +
+          (focus ? "&focus" : "") +
+          // --damage: ours redraws only what changed (the other page ignores it).
+          (window.BENCH_DAMAGE ? "&damage" : "") +
+          // "&scene=mixed&rows=<n>" for the mixed scene (scripts/tizen.mjs --scene mixed).
+          (window.BENCH_SCENE || "");
+        var home =
+          "./index.html" +
+          (report ? "?report=" + encodeURIComponent(report) : "") +
+          (focus ? (report ? "&" : "?") + "focus" : "");
+        // Each page runs, then opens the next.
+        var chain = function (pages) {
+          var url = home;
+          for (var i = pages.length - 1; i >= 0; i--) {
+            var q = pages[i].split("?");
+            url = "./" + q[0] + "?run&fps" + (q[1] ? "&" + q[1] : "") + tail + "&next=" + encodeURIComponent(url);
+          }
+          return url;
+        };
+        var configured =
+          Array.isArray(window.BENCH_APPS) && window.BENCH_APPS.length
+            ? window.BENCH_APPS
+            : ["tvstack", "solidtv", "lightning"];
+        var pagesFor = function (list) {
+          var out = [];
+          list.forEach(function (app) {
+            // "tvstack-<backend>" (scripts/tizen.mjs --backends): our page on that backend.
+            var parts = app.split("-");
+            out.push(parts[0] + ".html" + (parts[1] ? "?backend=" + parts[1] : ""));
+            if (focus && app === "tvstack") out.push("tvstack.html?repeat");
+          });
+          return out;
+        };
         var items = [
-          [
-            "Run both (ours, then @solidtv/renderer)",
-            "./tvstack.html?run&fps" + tail + "&next=" + encodeURIComponent(solidRun),
-          ],
-          [
-            "Run both (@solidtv/renderer, then ours)",
-            "./solidtv.html?run&fps" + tail + "&next=" + encodeURIComponent(oursRun),
-          ],
+          ["Run all (tvstack, solidtv, lightning)", chain(pagesFor(["tvstack", "solidtv", "lightning"]))],
+          ["Run all (solidtv, lightning, tvstack)", chain(pagesFor(["solidtv", "lightning", "tvstack"]))],
+          ["Run all (lightning, tvstack, solidtv)", chain(pagesFor(["lightning", "tvstack", "solidtv"]))],
           ["@tv-stack/renderer: run", "./tvstack.html?run&fps" + tail],
           ["@solidtv/renderer: run", "./solidtv.html?run&fps" + tail],
+          ["@lightningjs/renderer: run", "./lightning.html?run&fps" + tail],
           ["@tv-stack/renderer: play (fps and stats overlays)", "./tvstack.html?fps&stats" + tail],
           ["@solidtv/renderer: play (fps overlay)", "./solidtv.html?fps" + tail],
+          ["@lightningjs/renderer: play (fps overlay)", "./lightning.html?fps" + tail],
         ];
-        if (backends.length) {
-          var turn = 0;
-          try {
-            turn = Number(localStorage.getItem("bench:backend")) || 0;
-          } catch (e) {}
-          var backend = backends[turn % backends.length];
-          items.unshift([
-            "Run on " + backend + " (next launch: the next of " + backends.join(", ") + ")",
-            "./tvstack.html?run&fps&backend=" + backend + tail + "&next=" + encodeURIComponent(home),
-          ]);
-        }
         var box = document.getElementById("links");
         var links = items.map(function (it) {
           var a = document.createElement("a");
@@ -107,7 +124,7 @@
           e.preventDefault();
         });
         var out = [];
-        ["tvstack", "solidtv"].forEach(function (app) {
+        ["tvstack", "solidtv", "lightning"].forEach(function (app) {
           var text = null;
           try {
             text = localStorage.getItem("bench:" + app);
@@ -142,8 +159,8 @@
         if (out.length)
           document.getElementById("results").textContent = "Last results on this device:\n" + out.join("\n");
         if (report) document.getElementById("results").textContent += "\nResults are also sent to " + report;
-        // The packaged app (scripts/tizen.mjs) starts "Run both" once per launch, each renderer
-        // first in turn (a count kept on the device).
+        // The packaged app (scripts/tizen.mjs) starts the configured apps once per launch, rotating
+        // which renderer goes first (a count kept on the device).
         if (window.BENCH_AUTO && !sessionStorage.getItem("bench:auto")) {
           sessionStorage.setItem("bench:auto", "1");
           var round = 0;
@@ -151,16 +168,17 @@
             round = Number(localStorage.getItem("bench:round")) || 0;
             localStorage.setItem("bench:round", String(round + 1));
           } catch (e) {}
-          var first = backends.length ? 0 : round % 2;
-          if (backends.length)
-            try {
-              localStorage.setItem("bench:backend", String(turn + 1));
-            } catch (e) {}
-          pick(first);
+          var start = round % configured.length;
+          var rotated = configured.slice(start).concat(configured.slice(0, start));
+          // --backends: one page per launch, so each starts in a fresh process.
+          if (window.BENCH_ONE) rotated = rotated.slice(0, 1);
+          var target = chain(pagesFor(rotated));
+          var label = "Run (" + rotated.join(", ") + ")";
+          pick(0);
           document.getElementById("results").textContent +=
-            "\nStarting " + links[first].textContent + " in 3 s (press a key to stay here).";
+            "\nStarting " + label + " in 3 s (press a key to stay here).";
           var timer = setTimeout(function () {
-            location.href = links[first].href;
+            location.href = target;
           }, 3000);
           document.addEventListener("keydown", function () {
             clearTimeout(timer);

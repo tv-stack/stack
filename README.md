@@ -6,18 +6,22 @@ Chromium 68 and newer), in one pnpm workspace. Packages that work in any JavaScr
 under `@tv-stack`.
 
 Docs: https://tv-stack.github.io/micro/, https://tv-stack.github.io/hot-update/,
-https://tv-stack.github.io/api/ and https://tv-stack.github.io/player/ (English), and
-https://tv-stack.github.io/vi/micro/, https://tv-stack.github.io/vi/hot-update/,
-https://tv-stack.github.io/vi/api/ and https://tv-stack.github.io/vi/player/ (Vietnamese).
+https://tv-stack.github.io/api/, https://tv-stack.github.io/player/,
+https://tv-stack.github.io/nativescript/ and https://tv-stack.github.io/cli/ (English), and https://tv-stack.github.io/vi/micro/,
+https://tv-stack.github.io/vi/hot-update/, https://tv-stack.github.io/vi/api/,
+https://tv-stack.github.io/vi/player/, https://tv-stack.github.io/vi/nativescript/ and
+https://tv-stack.github.io/vi/cli/ (Vietnamese).
 
-| Package                                                 | What it is                                                                                                                                                                                                                                                                        |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@js-stack/micro`](packages/micro/README.md)           | Micro-frontends on Module Federation for any JS app: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes hooks to plugins. TV preset opt-in.                                     |
-| [`@tv-stack/hot-update`](packages/hot-update/README.md) | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases.                               |
-| [`@js-stack/api`](packages/api/README.md)               | A small HTTP client on `fetch` for any JavaScript project: one config object per request, timeouts, cancellation, one error type; opt-in auth with one shared token refresh (`./auth`) and Solid hooks on `@tanstack/solid-query` (`./solid`).                                    |
-| [`@tv-stack/renderer`](packages/renderer/README.md)     | A WebGL1 renderer for TV apps (step 0): a retained node tree drawn on demand by a small program per kind of quad, image and text atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay, Solid 2 JSX, and WebGL2 and WebGPU backends. |
-| [`@tv-stack/focus`](packages/focus/README.md)           | A focus engine in plain TypeScript: groups (row, column, grid, spatial), scopes, focus history, a spatial fallback and remote keys as typed actions; every move says which rule decided it.                                                                                       |
-| [`@js-stack/player`](packages/player/README.md)         | A small video player API over the official YouTube and TikTok embed players: play, pause, seek, mute, volume, events; each provider an opt-in subpath loaded on first use, and no focus trap for TV remotes.                                                                      |
+| Package                                                     | What it is                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@js-stack/micro`](packages/micro/README.md)               | Micro-frontends on Module Federation for any JS app: a host loads separately deployed mini apps from their manifest, checks their shared dependencies, mounts them, falls back when one fails, and passes hooks to plugins. TV preset opt-in.                                                                                                                                                             |
+| [`@tv-stack/hot-update`](packages/hot-update/README.md)     | Updates mini apps without a store release: signed releases from a static CDN, kept in IndexedDB, every chunk verified before it runs, applied on the next launch, rolled back when a version does not start; with a CLI to build and sign releases.                                                                                                                                                       |
+| [`@js-stack/api`](packages/api/README.md)                   | A small HTTP client on `fetch` for any JavaScript project: one config object per request, timeouts, cancellation, one error type; opt-in auth with one shared token refresh (`./auth`) and Solid hooks on `@tanstack/solid-query` (`./solid`).                                                                                                                                                            |
+| [`@tv-stack/renderer`](packages/renderer/README.md)         | A WebGL1 renderer for TV apps (step 0): a retained node tree drawn on demand by a small program per kind of quad, image and text atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay, images from a resizing server, live canvas and video textures, resizing, exact places with antialiased edges for video, WebGL2 and WebGPU backends, and Solid 2 JSX. |
+| [`@tv-stack/focus`](packages/focus/README.md)               | A focus engine in plain TypeScript: groups (row, column, grid, spatial), scopes, focus history, a spatial fallback and remote keys as typed actions; every move says which rule decided it. Opt-in: held keys and long presses, focus memory across pages.                                                                                                                                                |
+| [`@js-stack/player`](packages/player/README.md)             | A small video player API over the official YouTube and TikTok embed players: play, pause, seek, mute, volume, events; each provider an opt-in subpath loaded on first use, and no focus trap for TV remotes.                                                                                                                                                                                              |
+| [`@tv-stack/nativescript`](packages/nativescript/README.md) | Runs a `@tv-stack/renderer` app on Apple TV (tvOS) through NativeScript from the same `src/` as its web build: browser shims over the canvas polyfill, the Siri Remote as key events, no frames in the background, and a webpack helper (experimental).                                                                                                                                                   |
+| [`@tv-stack/cli`](packages/cli/README.md)                   | `tvs`, one CLI to build, package, install and run tv-stack apps on Samsung Tizen (signed `.wgt`) and LG webOS (`.ipk`), with devices and a doctor for the SDK tools; Apple TV through NativeScript (experimental). A devDependency: nothing ships in the app.                                                                                                                                             |
 
 ## Try the example
 
@@ -52,9 +56,18 @@ pnpm typecheck
 pnpm test             # Vitest, from source
 pnpm size             # bundle-size check (after build)
 pnpm legacy           # Chromium 68 check of the built JavaScript (after build)
+pnpm subpixel:check   # the pixels of @tv-stack/renderer/subpixel in headless Chrome (after build)
 pnpm example:check    # the built example in headless Chrome (after build)
+pnpm license:check    # every package.json is AGPL-3.0-only, every package ships LICENSE
 pnpm format:check
 ```
 
 CI runs all of them on every pull request. See [AGENTS.md](AGENTS.md) for the repository's rules
 and layout.
+
+## License
+
+Every package is dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for
+those who cannot meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md). Contributions are accepted under the terms in
+[CONTRIBUTING.md](CONTRIBUTING.md).

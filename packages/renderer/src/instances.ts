@@ -3,7 +3,7 @@
 // order; an instanced backend draws each batch as one run of instances, so it keeps one record
 // per quad in the order the index buffer gives, and rewrites only the records of quads that
 // changed.
-import { QUAD_FLOATS, VERTEX_FLOATS } from "./gl";
+import { QUAD_FLOATS, VERTEX_FLOATS, type Backend, type Batch, type GLBackend } from "./gl";
 
 /**
  * 32-bit words per instance: the corners (x0, y0, x1, y1), the local corners, the texture
@@ -18,62 +18,76 @@ export const INSTANCE_BYTES = INSTANCE_WORDS * 4;
 // Word offsets of vertex 0 and vertex 3 of a quad (top left and bottom right).
 const V3 = VERTEX_FLOATS * 3;
 
-/** Instance records in draw order, made from the renderer's vertices. */
+/**
+ * Instance records in draw order, made from the renderer's vertices. The renderer gives a new
+ * draw order before the vertices it needs, so nothing is written until `flush`, at the draw.
+ */
 export class Instances {
   /** The records; `count` of them are used. */
-  declare words: Uint32Array;
+  declare words: Uint32Array<ArrayBuffer>;
   declare count: number;
   /** Each slot's place in the draw order (-1: not drawn). */
   declare place: Int32Array;
+  declare data: Float32Array;
+  /** The index buffer of a draw order not written yet, or `null`. */
+  declare indices: Uint16Array | Uint32Array | null;
+  /** Records to write at the next `flush` (slots' places), when the order is the same. */
+  declare changed: number[];
 
   constructor() {
     this.words = new Uint32Array(256 * INSTANCE_WORDS);
     this.count = 0;
     this.place = new Int32Array(1024).fill(-1);
+    this.data = new Float32Array(0);
+    this.indices = null;
+    this.changed = [];
+  }
+
+  /** A new draw order: the index buffer, 6 indices per quad. */
+  order(indices: Uint16Array | Uint32Array, count: number): void {
+    this.indices = indices;
+    this.count = count / 6;
+  }
+
+  /** The vertices, with the slots that changed in `ranges` ([from, to) pairs). */
+  update(data: Float32Array, ranges: number[]): void {
+    this.data = data;
+    if (this.indices) return; // Every record is written at the next flush.
+    const place = this.place;
+    for (let r = 0; r < ranges.length; r += 2)
+      for (let slot = ranges[r]!; slot < ranges[r + 1]!; slot++)
+        if (slot < place.length && place[slot]! >= 0) this.changed.push(place[slot]!, slot);
   }
 
   /**
-   * Takes the new draw order from the index buffer and writes every record. Returns `true` when
-   * the records array grew (the backend makes its buffer again).
+   * Writes the records that changed since the last call (all of them after a new order) and
+   * returns them as [from, to) pairs, near ones merged. `words` may be a new, bigger array after it.
    */
-  order(indices: Uint16Array | Uint32Array, count: number, data: Float32Array): boolean {
-    const n = count / 6;
+  flush(): number[] {
+    const { data, indices, changed, count } = this;
+    this.changed = [];
+    const u = new Uint32Array(data.buffer, data.byteOffset, data.length);
+    if (!indices) {
+      const places: number[] = [];
+      for (let i = 0; i < changed.length; i += 2) {
+        this.write(u, changed[i + 1]!, changed[i]!);
+        places.push(changed[i]!);
+      }
+      return merge(places);
+    }
+    this.indices = null;
     const slots = data.length / QUAD_FLOATS;
     if (this.place.length < slots) this.place = new Int32Array(slots);
     this.place.fill(-1);
-    let grew = false;
-    if (this.words.length < n * INSTANCE_WORDS) {
-      let size = this.words.length;
-      while (size < n * INSTANCE_WORDS) size *= 2;
-      this.words = new Uint32Array(size);
-      grew = true;
-    }
-    const u = new Uint32Array(data.buffer, data.byteOffset, data.length);
-    for (let i = 0; i < n; i++) {
+    let size = this.words.length;
+    while (size < count * INSTANCE_WORDS) size *= 2;
+    if (size > this.words.length) this.words = new Uint32Array(size);
+    for (let i = 0; i < count; i++) {
       const slot = indices[i * 6]! >> 2;
       this.place[slot] = i;
       this.write(u, slot, i);
     }
-    this.count = n;
-    return grew;
-  }
-
-  /**
-   * Rewrites the records of the slots in `ranges` ([from, to) pairs) that are drawn. Returns the
-   * changed records as [from, to) pairs, near ones merged.
-   */
-  update(data: Float32Array, ranges: number[]): number[] {
-    const u = new Uint32Array(data.buffer, data.byteOffset, data.length);
-    const places: number[] = [];
-    const place = this.place;
-    for (let r = 0; r < ranges.length; r += 2)
-      for (let slot = ranges[r]!; slot < ranges[r + 1]!; slot++) {
-        const i = slot < place.length ? place[slot]! : -1;
-        if (i < 0) continue;
-        this.write(u, slot, i);
-        places.push(i);
-      }
-    return merge(places);
+    return count ? [0, count] : [];
   }
 
   /** Copies slot `slot`'s quad into record `i`. */
@@ -126,4 +140,17 @@ export function merge(xs: number[]): number[] {
   }
   out.push(a, b);
   return out;
+}
+
+/** Whether all of a batch is off a canvas of `w` x `h`, with the layers' `offsets` (a rail scrolled away in a layer). */
+export function offScreen(b: Batch, offsets: Float32Array, at: number, w: number, h: number): boolean {
+  const x = offsets[at + b.layer * 2]!;
+  const y = offsets[at + b.layer * 2 + 1]!;
+  const box = b.box;
+  return box[0]! + x >= w || box[2]! + x <= 0 || box[1]! + y >= h || box[3]! + y <= 0;
+}
+
+/** The name of the API a backend draws with: `"webgl"`, `"webgl2"` or `"webgpu"`. */
+export function nameOf(b: Backend): string {
+  return b.name || ((b as GLBackend).webgl2 ? "webgl2" : "webgl");
 }

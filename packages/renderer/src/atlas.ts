@@ -156,6 +156,8 @@ export interface TextureBackend<T> {
 export interface TextureCacheOptions {
   /** Size of an atlas page. Default 2048. */
   pageSize?: number;
+  /** Height of an atlas page, at most `pageSize` (a taller entry gets its own page). Default `pageSize`. */
+  pageHeight?: number;
   /** Bytes per texel (4 for RGBA, 1 for alpha). Default 4. */
   bytesPerPixel?: number;
   /** Bytes of textures to keep. Past it, entries not drawn lately are evicted, least recently used first. */
@@ -187,6 +189,7 @@ export class TextureCache<T> {
   declare over: boolean;
   declare backend: TextureBackend<T>;
   declare pageSize: number;
+  declare pageHeight: number;
   declare bpp: number;
   declare padding: number;
   declare ownPage: number;
@@ -197,6 +200,7 @@ export class TextureCache<T> {
     (this as { entries: Map<string, Entry<T>> }).entries = new Map();
     this.backend = backend;
     this.pageSize = options.pageSize || 2048;
+    this.pageHeight = options.pageHeight || this.pageSize;
     this.bpp = options.bytesPerPixel || 4;
     this.budget = options.budget === undefined ? Infinity : options.budget;
     this.padding = options.padding === undefined ? 1 : options.padding;
@@ -222,22 +226,21 @@ export class TextureCache<T> {
     if (old) this.evict(old);
     const pw = w + 2 * this.padding;
     const ph = h + 2 * this.padding;
-    let own = w > this.ownPage || h > this.ownPage;
+    let own = w > this.ownPage || h > this.ownPage || ph > this.pageHeight;
     let place = own ? undefined : this.tryPack(pw, ph);
     if (!place && shortLived) own = true;
-    const need = own ? w * h * this.bpp : 0;
     // Make room first when a new page (or an own page) would go past the budget.
     if (!place) {
-      const bytes = own ? need : this.pageSize * this.pageSize * this.bpp;
+      const bytes = own ? w * h * this.bpp : this.pageSize * this.pageHeight * this.bpp;
       while (this.bytes + bytes > this.budget) {
-        if (!this.evictOne(frame)) break;
+        if (!this.evictOne(frame, w, h)) break;
         if (!own) {
           place = this.tryPack(pw, ph);
           if (place) break;
         }
       }
       if (!place) {
-        const page = own ? this.newPage(w, h, false) : this.newPage(this.pageSize, this.pageSize, true);
+        const page = own ? this.newPage(w, h, false) : this.newPage(this.pageSize, this.pageHeight, true);
         const rect = own ? { x: 0, y: 0, w, h } : page.packer!.alloc(pw, ph);
         if (!rect) throw new Error(`An entry of ${w}x${h} does not fit a page of ${this.pageSize}.`);
         place = { page, rect };
@@ -280,12 +283,9 @@ export class TextureCache<T> {
     if (entry.onEvict) entry.onEvict();
   }
 
-  /** Deletes every page and entry (context loss). The `onEvict` callbacks run. */
+  /** Deletes every page and entry (context loss; a page goes with its last entry). The `onEvict` callbacks run. */
   reset(): void {
-    const all: Entry<T>[] = [];
-    this.entries.forEach((e) => all.push(e));
-    for (const e of all) this.evict(e);
-    for (const p of this.pages.slice()) this.deletePage(p);
+    this.entries.forEach((e) => this.evict(e));
   }
 
   private tryPack(w: number, h: number): { page: Page<T>; rect: AtlasRect } | undefined {
@@ -297,12 +297,19 @@ export class TextureCache<T> {
     return undefined;
   }
 
-  // The least recently used entry that was not drawn in the last `keepFrames` frames.
-  private evictOne(frame: number): boolean {
+  // The entry to evict, of those not drawn in the last `keepFrames` frames: the least recently
+  // used one of `h` rows and at least `w` columns (its space takes the new entry, so one image
+  // goes for one, wherever the others are), else the least recently used one.
+  private evictOne(frame: number, w?: number, h?: number): boolean {
     let lru: Entry<T> | undefined;
+    let best = 0;
     this.entries.forEach((e) => {
       if (e.inList || e.used > frame - this.keepFrames) return;
-      if (!lru || e.used < lru.used) lru = e;
+      const score = e.used - (e.rect.h === h && e.rect.w >= w! ? 1e9 : 0);
+      if (!lru || score < best) {
+        lru = e;
+        best = score;
+      }
     });
     if (!lru) return false;
     this.evict(lru);

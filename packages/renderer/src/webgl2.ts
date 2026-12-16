@@ -17,11 +17,11 @@ import {
   MAX_LAYERS,
   intersect,
   type Backend,
-  type BackendFactory,
+  type BackendClass,
   type Batch,
   type Scissor,
 } from "./gl";
-import { INSTANCE_WORDS, Instances } from "./instances";
+import { INSTANCE_WORDS, Instances, offScreen } from "./instances";
 
 /** Instances per row of the data texture. */
 const PER_ROW = 256;
@@ -187,15 +187,22 @@ class GL2Backend implements Backend {
   }
 
   uploadVertices(data: Float32Array, _capacity: number, ranges: number[]): void {
-    this.write(this.instances.update(data, ranges));
+    this.instances.update(data, ranges);
   }
 
-  uploadIndices(indices: Uint16Array | Uint32Array, count: number, data: Float32Array): void {
+  uploadIndices(indices: Uint16Array | Uint32Array, count: number): void {
+    this.instances.order(indices, count);
+  }
+
+  /** Uploads the instance records that changed. */
+  write(): void {
     const inst = this.instances;
-    inst.order(indices, count, data);
+    const runs = inst.flush();
+    if (!runs.length) return;
+    const gl = this.gl;
+    const w = inst.words;
     const rows = inst.words.length / INSTANCE_WORDS / PER_ROW;
     if (rows > this.rows) {
-      const gl = this.gl;
       if (this.quads) gl.deleteTexture(this.quads);
       this.quads = gl.createTexture();
       this.rows = rows;
@@ -205,16 +212,7 @@ class GL2Backend implements Backend {
       // An integer texture is read with NEAREST only (texelFetch ignores it, but completeness does not).
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.activeTexture(gl.TEXTURE0);
     }
-    if (inst.count) this.write([0, inst.count]);
-  }
-
-  /** Uploads the instance records of the [from, to) runs. */
-  write(runs: number[]): void {
-    if (!runs.length) return;
-    const gl = this.gl;
-    const w = this.instances.words;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.quads);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -265,6 +263,7 @@ class GL2Backend implements Backend {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const f = this.frame;
+    this.write();
     gl.viewport(0, 0, w, h);
     if (f[0] !== w || f[1] !== h) {
       f[0] = w;
@@ -285,6 +284,7 @@ class GL2Backend implements Backend {
     let scissorOn = !!damage;
     for (let i = 0; i < count; i++) {
       const b = batches[i]!;
+      if (offScreen(b, f, 4, w, h)) continue;
       if (b.program !== this.current) {
         this.current = b.program;
         gl.useProgram(this.programs[b.program]!);
@@ -312,16 +312,17 @@ class GL2Backend implements Backend {
 }
 
 /**
- * The WebGL2 backend, for `createRenderer({ backend: webgl2 })`. Returns `null` where the canvas
- * has no WebGL2 context (the renderer then draws with WebGL1). Where WebGL2 is there but its
- * shaders do not build, it draws with the WebGL1 programs on the WebGL2 context.
+ * The WebGL2 backend, for `createRenderer({ backend: webgl2 })`. Where the canvas has no WebGL2
+ * context it gives the WebGL1 backend; where WebGL2 is there but its shaders do not build, the
+ * WebGL1 programs on the WebGL2 context.
  */
-export const webgl2: BackendFactory = (canvas, attributes) => {
+export const webgl2 = function (canvas: HTMLCanvasElement, attributes: WebGLContextAttributes): Backend {
   const gl = canvas.getContext("webgl2", attributes);
-  if (!gl) return null;
-  try {
-    return new GL2Backend(canvas, gl);
-  } catch {
-    return new GLBackend(canvas, attributes, true);
-  }
-};
+  if (gl)
+    try {
+      return new GL2Backend(canvas, gl);
+    } catch {
+      // The WebGL1 programs.
+    }
+  return new GLBackend(canvas, attributes, !!gl);
+} as unknown as BackendClass;

@@ -241,3 +241,407 @@ describe("imageSize", () => {
     expect(imageSize(new Uint8Array([1, 2, 3]))).toEqual([0, 0]);
   });
 });
+
+describe("translate layers", () => {
+  // A layer with one box in it, and the box's quad where the layer's offset puts it.
+  const scene = () => {
+    const r = fakeRenderer();
+    const layer = r.renderer.createNode({ x: 0, y: 0, w: 1000, h: 100 });
+    layer.layer = true;
+    layer.insert(r.renderer.createNode({ x: 10, y: 10, w: 50, h: 50, color: 0xff0000ff }));
+    r.renderer.root.insert(layer);
+    r.renderer.flush();
+    return { ...r, layer, x: () => r.offsets()[0] };
+  };
+
+  test("a layer that moves by a fraction of a pixel is drawn where it is, by even steps", () => {
+    const { renderer, layer, x } = scene();
+    expect(x()).toBe(0);
+    const drawn: number[] = [];
+    for (let i = 1; i <= 8; i++) {
+      layer.x = -0.4 * i;
+      renderer.flush();
+      drawn.push(x()!);
+    }
+    // Not 0, -1, -1, -2, -2, -2, -3, -3 (whole pixels): each frame moves 0.4.
+    for (let i = 1; i < drawn.length; i++) expect(drawn[i]! - drawn[i - 1]!).toBeCloseTo(-0.4, 5);
+  });
+
+  test("a layer that stops between pixels is put on the nearest whole pixel the next frame", () => {
+    const { renderer, layer, x } = scene();
+    layer.x = -10.4;
+    renderer.flush();
+    layer.x = -10.7;
+    renderer.flush();
+    expect(x()).toBeCloseTo(-10.7, 5);
+    // It holds still: the next frame draws it on whole pixels, so its text is sharp.
+    renderer.flush();
+    expect(x()).toBe(-11);
+    renderer.flush();
+    expect(x()).toBe(-11);
+  });
+
+  test("a layer that jumps between pixels is on whole pixels once it holds still", () => {
+    const { renderer, layer, x } = scene();
+    // The first frame placed it at 0: a jump to a new place is one move, then it holds still.
+    layer.x = -20.3;
+    renderer.flush();
+    renderer.flush();
+    expect(x()).toBe(-20);
+  });
+});
+
+describe("a subtree that leaves the tree and comes back", () => {
+  // A card (red) with a title bar (green) and an icon in the bar (blue), drawn once.
+  const scene = (layer = false) => {
+    const r = fakeRenderer();
+    const card = r.renderer.createNode({ x: 100, y: 100, w: 200, h: 200, color: 0xff0000ff });
+    card.layer = layer;
+    const bar = r.renderer.createNode({ x: 0, y: 150, w: 200, h: 50, color: 0x00ff00ff });
+    const icon = r.renderer.createNode({ x: 10, y: 10, w: 30, h: 30, color: 0x0000ffff });
+    bar.insert(icon);
+    card.insert(bar);
+    r.renderer.root.insert(card);
+    r.renderer.flush();
+    expect(r.drawn()).toHaveLength(3);
+    return { ...r, card, bar, icon };
+  };
+  const boxes = (quads: ReturnType<ReturnType<typeof fakeRenderer>["quads"]>) =>
+    quads.map((q) => [q.x0, q.y0, q.x1, q.y1]).sort((a, b) => a[1]! - b[1]! || a[0]! - b[0]!);
+
+  test("inserted again in the same place, all of it is drawn", () => {
+    const { renderer, drawn, card } = scene();
+    const before = boxes(drawn());
+    renderer.root.remove(card);
+    renderer.flush();
+    expect(drawn()).toHaveLength(0);
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("inserted again elsewhere, all of it is drawn at the new place", () => {
+    const { renderer, drawn, card } = scene();
+    renderer.root.remove(card);
+    renderer.flush();
+    const holder = renderer.createNode({ x: 500, y: 0, w: 400, h: 400 });
+    renderer.root.insert(holder);
+    holder.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual([
+      [600, 100, 800, 300],
+      [600, 250, 800, 300],
+      [610, 260, 640, 290],
+    ]);
+  });
+
+  test("a layer inserted again draws its children", () => {
+    const { renderer, drawn, card } = scene(true);
+    const before = boxes(drawn());
+    renderer.root.remove(card);
+    renderer.flush();
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("a child removed and inserted again in the same frame is drawn", () => {
+    const { renderer, drawn, card, bar } = scene();
+    const before = boxes(drawn());
+    card.remove(bar);
+    card.insert(bar);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("changes made while out of the tree are drawn when it comes back", () => {
+    const { renderer, drawn, card, icon } = scene();
+    renderer.root.remove(card);
+    renderer.flush();
+    icon.x = 100;
+    icon.w = 40;
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual([
+      [100, 100, 300, 300],
+      [100, 250, 300, 300],
+      [200, 260, 240, 290],
+    ]);
+  });
+
+  test("inserted again, a child whose place did not change gets no onLayout call", () => {
+    const { renderer, card, bar, icon } = scene();
+    const calls: string[] = [];
+    bar.onLayout = () => calls.push("bar");
+    icon.onLayout = () => calls.push("icon");
+    renderer.flush();
+    calls.length = 0;
+    renderer.root.remove(card);
+    renderer.flush();
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(calls).toEqual([]);
+    icon.x = 20;
+    renderer.flush();
+    expect(calls).toEqual(["icon"]);
+  });
+
+  test("moved straight to another parent, all of it is drawn there", () => {
+    const { renderer, drawn, card } = scene();
+    const holder = renderer.createNode({ x: 0, y: 400, w: 400, h: 400 });
+    renderer.root.insert(holder);
+    renderer.flush();
+    holder.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual([
+      [100, 500, 300, 700],
+      [100, 650, 300, 700],
+      [110, 660, 140, 690],
+    ]);
+  });
+
+  test("reordered among its siblings, all of it is still drawn", () => {
+    const { renderer, drawn, card } = scene();
+    const other = renderer.createNode({ x: 400, y: 100, w: 50, h: 50, color: 0xffffffff });
+    renderer.root.insert(other);
+    renderer.flush();
+    const before = boxes(drawn());
+    expect(before).toHaveLength(4);
+    renderer.root.insert(card, other);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+    renderer.root.insert(card);
+    renderer.flush();
+    expect(boxes(drawn())).toEqual(before);
+  });
+
+  test("hidden and shown again, or faded out and in, all of it is drawn", () => {
+    for (const layer of [false, true]) {
+      const { renderer, drawn, card } = scene(layer);
+      const before = boxes(drawn());
+      card.hidden = true;
+      renderer.flush();
+      expect(drawn()).toHaveLength(0);
+      card.hidden = false;
+      renderer.flush();
+      expect(boxes(drawn())).toEqual(before);
+      card.alpha = 0;
+      renderer.flush();
+      card.alpha = 1;
+      renderer.flush();
+      expect(boxes(drawn())).toEqual(before);
+    }
+  });
+});
+
+describe("what builds the draw order again", () => {
+  const counted = (r: ReturnType<typeof fakeRenderer>) => {
+    let rebuilds = 0;
+    r.renderer.onFrame((s) => {
+      if (s.rebuilt) rebuilds++;
+    });
+    return () => rebuilds;
+  };
+
+  test("a node given another image, loaded or not, draws it without a new order", async () => {
+    fakeImages({ "a.png": [100, 100], "b.png": [100, 100], "c.png": [100, 100] });
+    const r = fakeRenderer();
+    const a = r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, src: "a.png" });
+    const b = r.renderer.createNode({ x: 200, y: 0, w: 100, h: 100, src: "b.png" });
+    r.renderer.root.insert(a);
+    r.renderer.root.insert(b);
+    await r.settle();
+    const rebuilds = counted(r);
+    const uvOfB = imageQuad(r.quads().filter((q) => q.x0 === 200)).u0;
+    // A card a rail reuses: it takes the other card's image.
+    a.src = "b.png";
+    r.renderer.flush();
+    expect(rebuilds()).toBe(0);
+    expect(r.drawn().find((q) => q.x0 === 0)!.u0).toBe(uvOfB);
+    // An image not loaded yet: its quad waits empty, and the image is drawn in it once it comes.
+    a.src = "c.png";
+    r.renderer.flush();
+    expect(r.drawn().filter((q) => q.x0 === 0)).toEqual([]);
+    await r.settle();
+    expect(r.drawn().filter((q) => q.x0 === 0)).toHaveLength(1);
+    expect(rebuilds()).toBe(0);
+  });
+
+  test("an image that comes after its node took another one is not uploaded", async () => {
+    fakeImages({ "a.png": [100, 100], "b.png": [50, 50] });
+    const r = fakeRenderer();
+    const a = r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, src: "a.png" });
+    r.renderer.root.insert(a);
+    r.renderer.flush();
+    // A card a rail reuses moves on before its image comes.
+    a.src = "b.png";
+    r.renderer.flush();
+    await r.settle();
+    // Uploaded: b.png alone (both are decoded at the node's size).
+    expect(r.uploads()).toHaveLength(1);
+    expect(r.drawn().filter((q) => q.u1 > 0)).toHaveLength(1);
+  });
+
+  test("a leaf at alpha 0 draws nothing and is drawn again without a new order", () => {
+    const r = fakeRenderer();
+    const page = r.renderer.createNode({ x: 0, y: 0, w: 1000, h: 1000 });
+    page.insert(r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, color: 0xff0000ff }));
+    const ring = r.renderer.createNode({ x: 300, y: 0, w: 100, h: 100, color: 0x00ff00ff });
+    page.insert(ring);
+    r.renderer.root.insert(page);
+    r.renderer.flush();
+    const rebuilds = counted(r);
+    const before = r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1]);
+    ring.alpha = 0;
+    r.renderer.flush();
+    expect(r.drawn().map((q) => q.x0)).toEqual([0]);
+    ring.alpha = 1;
+    r.renderer.flush();
+    expect(r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1])).toEqual(before);
+    expect(rebuilds()).toBe(0);
+    // A parent at alpha 0 still leaves its children out: the order is built again.
+    page.alpha = 0;
+    r.renderer.flush();
+    expect(r.drawn()).toEqual([]);
+    expect(rebuilds()).toBe(1);
+  });
+
+  test("a card moved to another place of its row keeps its quads and the order, unless it then overlaps another", () => {
+    const r = fakeRenderer();
+    const row = r.renderer.createNode({ x: 0, y: 0, w: 2000, h: 300 });
+    row.layer = true;
+    // A backdrop under every card, before and after the move.
+    row.insert(r.renderer.createNode({ x: 0, y: 0, w: 2000, h: 300, color: 0x202020ff }));
+    const places = [0, 1, 2, 3].map((i) => r.renderer.createNode({ x: i * 300, y: 0, w: 250, h: 300 }));
+    for (const p of places) row.insert(p);
+    const card = r.renderer.createNode({ x: 0, y: 0, w: 250, h: 300, color: 0xff0000ff });
+    card.insert(r.renderer.createNode({ x: 10, y: 250, w: 100, h: 40, color: 0x00ff00ff }));
+    places[0]!.insert(card);
+    places[1]!.insert(r.renderer.createNode({ x: 0, y: 0, w: 250, h: 300, color: 0x0000ffff }));
+    r.renderer.root.insert(row);
+    r.renderer.flush();
+    const rebuilds = counted(r);
+    // A rail reuses it for its fourth place.
+    places[3]!.insert(card);
+    r.renderer.flush();
+    expect(rebuilds()).toBe(0);
+    expect(r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1])).toEqual(
+      expect.arrayContaining([
+        [900, 0, 1150, 300],
+        [910, 250, 1010, 290],
+      ]),
+    );
+    expect(r.drawn()).toHaveLength(4);
+    // Onto the card of the second place: which is drawn on top matters, the order is built again.
+    places[1]!.insert(card);
+    r.renderer.flush();
+    expect(rebuilds()).toBe(1);
+  });
+
+  test("a fill that turns transparent and comes back draws without a new order", () => {
+    const r = fakeRenderer();
+    const box = r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, color: 0xff0000ff });
+    r.renderer.root.insert(box);
+    r.renderer.flush();
+    const rebuilds = counted(r);
+    box.color = 0x00000000;
+    r.renderer.flush();
+    expect(r.drawn()).toEqual([]);
+    // The order is built while it is empty (another node comes): it keeps its place in it.
+    r.renderer.root.insert(r.renderer.createNode({ x: 200, y: 0, w: 50, h: 50, color: 0x00ff00ff }));
+    r.renderer.flush();
+    expect(rebuilds()).toBe(1);
+    box.color = 0x0000ffff;
+    r.renderer.flush();
+    expect(r.drawn().map((q) => [q.x0, q.y0, q.x1, q.y1])).toEqual([
+      [0, 0, 100, 100],
+      [200, 0, 250, 50],
+    ]);
+    expect(rebuilds()).toBe(1);
+  });
+});
+
+describe("clips in translate layers", () => {
+  // A home screen: a page layer with rails, each a clip around a layer of cards. `rebuild` builds
+  // the draw order again every frame (the old way), to compare with.
+  const scene = (rebuild = false) => {
+    const r = fakeRenderer();
+    const page = r.renderer.createNode({ x: 0, y: 0, w: 1920, h: 2000 });
+    page.layer = true;
+    const rails: {
+      clip: ReturnType<typeof r.renderer.createNode>;
+      content: ReturnType<typeof r.renderer.createNode>;
+    }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const clip = r.renderer.createNode({ x: 100, y: 50 + i * 300, w: 1700, h: 260, clip: true });
+      const content = r.renderer.createNode({ x: 0, y: 0, w: 4000, h: 260 });
+      content.layer = true;
+      for (let c = 0; c < 12; c++)
+        content.insert(r.renderer.createNode({ x: c * 320, y: 0, w: 300, h: 260, color: 0x336699ff + c }));
+      clip.insert(content);
+      page.insert(clip);
+      rails.push({ clip, content });
+    }
+    r.renderer.root.insert(page);
+    r.renderer.flush();
+    let rebuilds = 0;
+    r.renderer.onFrame((s) => {
+      if (s.rebuilt) rebuilds++;
+    });
+    const flush = () => {
+      if (rebuild) page.owner!.invalidateDisplay();
+      r.renderer.flush();
+    };
+    return { ...r, page, rails, flush, rebuilds: () => rebuilds };
+  };
+
+  test("a page layer that scrolls moves the rails' scissors without building the draw order again", () => {
+    const { page, flush, rebuilds, scissors } = scene();
+    for (let i = 1; i <= 30; i++) {
+      page.y = -10 * i;
+      flush();
+    }
+    expect(rebuilds()).toBe(0);
+    // The first rail's scissor where the page put it: 50 - 300.
+    expect(scissors()).toContainEqual([100, -250, 1700, 260]);
+    expect(scissors()).toContainEqual([100, 50, 1700, 260]);
+  });
+
+  test("a rail's layer that scrolls builds no draw order and keeps its scissor", () => {
+    const { rails, flush, rebuilds, scissors } = scene();
+    const before = scissors().slice();
+    for (let i = 1; i <= 30; i++) {
+      rails[1]!.content.x = -12 * i;
+      flush();
+    }
+    expect(rebuilds()).toBe(0);
+    expect(scissors()).toEqual(before);
+  });
+
+  test("a clip node in a layer that moves or grows moves its scissor without a rebuild", () => {
+    const { rails, flush, rebuilds, scissors } = scene();
+    rails[2]!.clip.x = 140;
+    rails[2]!.clip.w = 1600;
+    flush();
+    expect(rebuilds()).toBe(0);
+    expect(scissors()).toContainEqual([140, 650, 1600, 260]);
+  });
+
+  test("draws the same quads with the same scissors as a draw order built every frame", () => {
+    const a = scene();
+    const b = scene(true);
+    for (let i = 1; i <= 24; i++) {
+      for (const s of [a, b]) {
+        s.page.y = -13.5 * i;
+        s.rails[i % 4]!.content.x = -21.25 * i;
+        if (i === 12) s.rails[3]!.clip.h = 200;
+        s.flush();
+      }
+      expect(a.drawn()).toEqual(b.drawn());
+      expect(a.scissors()).toEqual(b.scissors());
+      expect(a.offsets()).toEqual(b.offsets());
+    }
+    expect(a.rebuilds()).toBe(0);
+    expect(b.rebuilds()).toBe(24);
+  });
+});

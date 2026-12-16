@@ -1,6 +1,5 @@
 // The bench harness, imported first by both apps (before any WebGL context exists). It counts
-// WebGL draw calls and texture bytes by wrapping the context's methods (and WebGPU's draws,
-// textures and uploads by wrapping its prototypes, for ?backend=webgpu), records every animation
+// WebGL draw calls and texture bytes by wrapping the context's methods, records every animation
 // frame, and runs the scripted remote-key session. It runs the same in headless Chrome
 // (scripts/bench.mjs calls window.__bench.run()) and on a TV (open the page with ?run: the result
 // is shown on the screen). ?fps shows a frame-rate counter of the page (both apps).
@@ -43,6 +42,7 @@ export interface Result {
   dropped: number;
   frameP50: number;
   frameP95: number;
+  frameP99: number;
   frameMax: number;
   /** Draw calls per frame that drew, average and max. */
   drawCallsAvg: number;
@@ -64,6 +64,29 @@ export interface Result {
   /** usedJSHeapSize at the end, when the browser exposes it. */
   heapBytes: number;
   gl: string;
+  /** webglcontextlost events since the page loaded (a GPU out of memory shows here). */
+  contextLost: number;
+  /** gl.getError() read once at the end of the run: 0, or the first error code since it was last read. */
+  glError: number;
+}
+
+/** A key whose focus change is not drawn yet: when it was due, handled, and done (microtasks included). */
+interface Pending {
+  due: number;
+  start: number;
+  end: number;
+}
+
+/** Where a key's latency went (ms): they add up to the latency. */
+export interface Parts {
+  /** From when the key was due to its handler (a busy main thread). */
+  input: number;
+  /** The key's JS: handlers and the microtasks they queued (focus, app callbacks, Solid updates). */
+  js: number;
+  /** From the end of that JS to the start of the animation frame that draws (vsync, other tasks). */
+  wait: number;
+  /** From the start of that frame's callback to its first draw call (the renderer's work before drawing). */
+  frame: number;
 }
 
 interface Counters {
@@ -76,6 +99,19 @@ interface Counters {
   lastUpload: number;
   mounted: number;
   gl: string;
+  /** The app's focus callbacks ran since the last key (see `focusCallback`). */
+  focusChanged: boolean;
+  /** Time spent in the app's focus callbacks. */
+  appMs: number;
+  /** The label of the item that got focus last. */
+  lastFocus: string;
+  /** Key presses whose new focus is not drawn yet: when they were pressed. */
+  undrawn: Pending[];
+  /** Key-to-frame latencies of the keys drawn so far, and where their time went. */
+  latencies: number[];
+  parts: Parts[];
+  /** When the requestAnimationFrame callback running now started. */
+  rafStart: number;
 }
 
 const c: Counters = {
@@ -88,9 +124,25 @@ const c: Counters = {
   lastUpload: 0,
   mounted: 0,
   gl: "",
+  focusChanged: false,
+  appMs: 0,
+  lastFocus: "",
+  undrawn: [],
+  latencies: [],
+  parts: [],
+  rafStart: 0,
 };
 
 type Proto = Record<string, (...args: unknown[]) => unknown>;
+
+// The event does not bubble, but a capture listener on window sees it on any canvas.
+let contextLost = 0;
+window.addEventListener("webglcontextlost", () => contextLost++, true);
+
+/** Context losses so far and the GL error flag (read once: it clears), for a run's result. */
+export function glHealth(): { contextLost: number; glError: number } {
+  return { contextLost, glError: context ? context.getError() : 0 };
+}
 
 function wrap(proto: Proto, name: string, before: (gl: WebGLRenderingContext, args: unknown[]) => void): void {
   const original = proto[name];
@@ -101,8 +153,8 @@ function wrap(proto: Proto, name: string, before: (gl: WebGLRenderingContext, ar
   };
 }
 
-// Bytes per texel of a format: ALPHA, LUMINANCE and RED (0x1903, WebGL2) are 1, RGBA_INTEGER
-// (0x8d99, the WebGL2 backend's RGBA32UI quads) 16.
+// Bytes per texel of a format: RED (0x1903, WebGL2) is 1 like ALPHA, RGBA_INTEGER (0x8d99, the
+// WebGL2 backend's RGBA32UI quads) 16.
 const bytesPer = (gl: WebGLRenderingContext, format: number) =>
   format === gl.ALPHA || format === gl.LUMINANCE || format === 0x1903
     ? 1
@@ -114,9 +166,25 @@ const bytesPer = (gl: WebGLRenderingContext, format: number) =>
 // Of an internal format of texStorage2D: R8 (0x8229) 1, RGBA32UI (0x8d70) 16, else 4.
 const storageBytes = (format: number) => (format === 0x8229 ? 1 : format === 0x8d70 ? 16 : 4);
 
-function draw(gl: WebGLRenderingContext): void {
-  c.draws++;
+// `n` draw calls, of any API.
+function drew(n: number): void {
+  c.draws += n;
+  // The first draw call after a focus change: the frame that shows it.
+  if (c.undrawn.length) {
+    const now = performance.now();
+    for (const p of c.undrawn) {
+      c.latencies.push(now - p.due);
+      const raf = Math.max(c.rafStart, p.end);
+      c.parts.push({ input: p.start - p.due, js: p.end - p.start, wait: raf - p.end, frame: now - raf });
+    }
+    c.undrawn.length = 0;
+  }
   if (!c.firstDraw && c.mounted) c.firstDraw = performance.now();
+}
+
+function draw(gl: WebGLRenderingContext): void {
+  context = gl;
+  drew(1);
   if (!c.gl) {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     c.gl = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
@@ -178,31 +246,37 @@ const getExtension = (g.WebGLRenderingContext!.prototype as Proto).getExtension!
   return ext;
 };
 
-// WebGPU: draws, textures (bytes from their size and format), texture copies and buffer writes.
-const gpu = globalThis as unknown as Record<string, { prototype: Proto } | undefined>;
-if (gpu.GPURenderPassEncoder) {
-  // Bytes per texel of each texture.
+// The context of the last draw call (or the canvas, for WebGPU), and a function run right after an
+// animation frame callback that drew: the frame's pixels can still be read then (src/mixed/run.ts
+// checks the content area).
+type Drawn = WebGLRenderingContext | HTMLCanvasElement;
+let context: WebGLRenderingContext | null = null;
+let gpuCanvas: HTMLCanvasElement | null = null;
+let afterFrame: ((drawn: Drawn) => void) | null = null;
+const setAfterFrame = (fn: ((drawn: Drawn) => void) | null) => void (afterFrame = fn);
+
+// WebGPU (?backend=webgpu): the draws of the render bundles a pass executes, textures (bytes from
+// their size and format), texture copies and buffer writes.
+if (g.GPURenderPassEncoder) {
   const texel = new WeakMap<object, number>();
-  const drew = (n: number) => {
-    c.draws += n;
-    if (!c.firstDraw && c.mounted) c.firstDraw = performance.now();
-  };
-  wrap(gpu.GPURenderPassEncoder.prototype, "draw", () => drew(1));
-  // Draws recorded in render bundles count when a pass executes the bundle.
   const recorded = new WeakMap<object, number>();
-  const bundle = gpu.GPURenderBundleEncoder!.prototype;
+  const bundle = g.GPURenderBundleEncoder!.prototype;
   wrap(bundle, "draw", (e) => void recorded.set(e as object, (recorded.get(e as object) || 0) + 1));
   const finish = bundle.finish!;
   bundle.finish = function (this: object, ...a: unknown[]) {
     const b = finish.apply(this, a) as object;
     recorded.set(b, recorded.get(this) || 0);
-    recorded.delete(this);
     return b;
   };
-  wrap(gpu.GPURenderPassEncoder.prototype, "executeBundles", (_e, a) => {
-    for (const b of a[0] as object[]) drew(recorded.get(b) || 0);
+  wrap(g.GPURenderPassEncoder.prototype, "executeBundles", (_e, a) => {
+    let n = 0;
+    for (const b of a[0] as object[]) n += recorded.get(b) || 0;
+    drew(n);
   });
-  const device = gpu.GPUDevice!.prototype;
+  wrap(g.GPUCanvasContext!.prototype, "getCurrentTexture", (ctx) => {
+    gpuCanvas = ctx.canvas as HTMLCanvasElement;
+  });
+  const device = g.GPUDevice!.prototype;
   const createTexture = device.createTexture!;
   device.createTexture = function (this: { adapterInfo?: { vendor: string; architecture: string } }, d: unknown) {
     if (!c.gl)
@@ -214,13 +288,13 @@ if (gpu.GPURenderPassEncoder) {
     c.textures.set(t as WebGLTexture, desc.size[0]! * desc.size[1]! * bpp);
     return t;
   };
-  wrap(gpu.GPUTexture!.prototype, "destroy", (t) => void c.textures.delete(t as unknown as WebGLTexture));
-  wrap(gpu.GPUQueue!.prototype, "copyExternalImageToTexture", (_q, a) => {
+  wrap(g.GPUTexture!.prototype, "destroy", (t) => void c.textures.delete(t as unknown as WebGLTexture));
+  wrap(g.GPUQueue!.prototype, "copyExternalImageToTexture", (_q, a) => {
     const size = a[2] as number[];
     c.uploads += size[0]! * size[1]! * (texel.get((a[1] as { texture: object }).texture) || 4);
     c.lastUpload = performance.now();
   });
-  wrap(gpu.GPUQueue!.prototype, "writeBuffer", (_q, a) => {
+  wrap(g.GPUQueue!.prototype, "writeBuffer", (_q, a) => {
     c.uploads += (a[4] as number | undefined) ?? (a[2] as ArrayBufferView).byteLength;
   });
 }
@@ -231,17 +305,21 @@ const nativeRaf = window.requestAnimationFrame.bind(window);
 window.requestAnimationFrame = (cb: FrameRequestCallback) =>
   nativeRaf((t) => {
     const s = performance.now();
+    const draws = c.draws;
+    c.rafStart = s;
     try {
       cb(t);
     } finally {
       rafMs += performance.now() - s;
+      const drawn = context || gpuCanvas;
+      if (afterFrame && drawn && c.draws !== draws) afterFrame(drawn);
     }
   });
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function sendKey(key: string, type: "keydown" | "keyup"): number {
-  const e = new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true });
+function sendKey(key: string, type: "keydown" | "keyup", repeat = false): number {
+  const e = new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, repeat });
   Object.defineProperty(e, "keyCode", { get: () => KEY_CODES[key] });
   Object.defineProperty(e, "which", { get: () => KEY_CODES[key] });
   const s = performance.now();
@@ -305,6 +383,7 @@ export async function run(name: string, script: Step[] = SCRIPT): Promise<Result
     dropped,
     frameP50: round(pct(sorted, 0.5)),
     frameP95: round(pct(sorted, 0.95)),
+    frameP99: round(pct(sorted, 0.99)),
     frameMax: round(sorted[sorted.length - 1] || 0),
     drawCallsAvg: round(drawn.reduce((a, b) => a + b, 0) / Math.max(1, drawn.length)),
     drawCallsMax: Math.max(0, ...drawn),
@@ -317,11 +396,254 @@ export async function run(name: string, script: Step[] = SCRIPT): Promise<Result
     firstFrameMs: round(c.firstDraw),
     settledMs: round(c.lastUpload),
     heapBytes: mem ? mem.usedJSHeapSize : 0,
+    ...glHealth(),
     gl: c.gl,
   };
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Wraps an app's focus callback (`onFocusChange`, `onFocusChanged`, `onSelectedChanged`, ...) for
+ * the focus run: its time counts as the app's, not the focus engine's, and `label` (of an item;
+ * empty for a group) is the item that has focus when it is called with `true`.
+ */
+export function focusCallback<A extends unknown[]>(label: string, fn: (...args: A) => void): (...args: A) => void {
+  return (...args: A) => {
+    const s = performance.now();
+    try {
+      fn(...args);
+    } finally {
+      c.appMs += performance.now() - s;
+      c.focusChanged = true;
+      if (label && args[0] === true) c.lastFocus = label;
+    }
+  };
+}
+
+/** One part of the focus run: taps, or a held key (`every` ms apart, the TV's repeat rate). */
+export interface FocusStep {
+  key: Step["key"];
+  count: number;
+  every: number;
+  /** Held: every key-down after the first is an auto-repeat (`repeat: true`), with no key-up between. */
+  held?: boolean;
+  /** The item that should have focus at the end (held steps). */
+  expect?: string;
+  after: number;
+}
+
+/** The key repeat interval of the held steps, in ms (a TV remote held down: about 20 a second). */
+export const REPEAT_MS = 50;
+
+// One round of taps: down into the rails, along, down, back up and left, up to the hero.
+const TAPS: FocusStep[] = [
+  { key: "ArrowDown", count: 1, every: 400, after: 0 },
+  { key: "ArrowRight", count: 5, every: 400, after: 0 },
+  { key: "ArrowDown", count: 2, every: 400, after: 0 },
+  { key: "ArrowUp", count: 2, every: 400, after: 0 },
+  { key: "ArrowLeft", count: 5, every: 400, after: 0 },
+  { key: "ArrowUp", count: 1, every: 400, after: 400 },
+];
+
+/**
+ * The focus run: taps about 400 ms apart (4 rounds of 17: down into the rails, along, down, back),
+ * then held keys at the repeat rate: Right 30 times along the first rail (20 cards: 19 moves, then
+ * the end), Left 30 back, Down 6 through the rails (5 moves), Up 7 to the hero.
+ */
+export const FOCUS_SCRIPT: FocusStep[] = [
+  ...TAPS,
+  ...TAPS,
+  ...TAPS,
+  ...TAPS,
+  { key: "ArrowDown", count: 1, every: 400, after: 400 },
+  { key: "ArrowRight", count: 30, every: REPEAT_MS, held: true, expect: "0:19", after: 800 },
+  { key: "ArrowLeft", count: 30, every: REPEAT_MS, held: true, expect: "0:0", after: 800 },
+  { key: "ArrowDown", count: 6, every: REPEAT_MS, held: true, expect: "5:0", after: 800 },
+  { key: "ArrowUp", count: 7, every: REPEAT_MS, held: true, expect: "hero:Play", after: 800 },
+];
+
+/** Latencies and frames of one kind of press (taps or held keys). */
+export interface FocusSection {
+  /** Key presses, and those that moved focus. */
+  presses: number;
+  moves: number;
+  /** From the press (when it was due: a late key counts its wait) to the first frame drawn after its focus change. */
+  latencyP50: number;
+  latencyP95: number;
+  latencyMax: number;
+  /** Vsyncs missed while these keys ran. */
+  dropped: number;
+  /** Moves that shared a frame with the next one (focus went on before it was shown). */
+  coalesced: number;
+  /** Where the latency went: the median and p95 of each part (each part on its own). */
+  parts: { p50: Parts; p95: Parts };
+}
+
+/** A held key: did focus keep up? */
+export interface Burst {
+  key: string;
+  presses: number;
+  moves: number;
+  final: string;
+  expect: string;
+  /** From the press of the last move (when it was due) to the frame that shows the final focus. */
+  lagMs: number;
+  dropped: number;
+}
+
+/** What a focus run measured. */
+export interface FocusResult {
+  renderer: string;
+  tap: FocusSection;
+  hold: FocusSection;
+  bursts: Burst[];
+  /**
+   * JS time of a key that moved focus (its handlers and the microtasks they queued), minus the
+   * app's focus callbacks: the focus engine and the framework updates of the focus change.
+   */
+  engineMsAvg: number;
+  engineMsP95: number;
+  engineMsMax: number;
+  /** All of a moving key's JS (handlers and their microtasks), the app's focus callbacks included. */
+  keyMsAvg: number;
+  keyMsMax: number;
+  gl: string;
+}
+
+const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+
+/** Runs the focus script and measures it. */
+export async function runFocus(name: string, script: FocusStep[] = FOCUS_SCRIPT): Promise<FocusResult> {
+  const frames: number[] = [];
+  let recording = true;
+  const tick = (t: number) => {
+    if (!recording) return;
+    frames.push(t);
+    nativeRaf(tick);
+  };
+  nativeRaf(tick);
+  await sleep(100);
+  const engineMs: number[] = [];
+  const keyMs: number[] = [];
+  const sections = { tap: newSection(), hold: newSection() };
+  const bursts: Burst[] = [];
+  let jitter = 0;
+  for (const step of script) {
+    const section = step.held ? sections.hold : sections.tap;
+    const start = performance.now();
+    const latencies0 = c.latencies.length;
+    const parts0 = c.parts.length;
+    let moves = 0;
+    for (let i = 0; i < step.count; i++) {
+      // Taps get 0 to 16 ms more each (7 ms steps, modulo 17): 400 ms is 24 frames at 60 Hz, so
+      // without it every tap of a step would land at the same point of the frame.
+      const due = start + i * step.every + (step.held ? 0 : (jitter += 7) % 17);
+      const wait = due - performance.now();
+      if (wait > 1) await sleep(wait);
+      c.focusChanged = false;
+      c.appMs = 0;
+      const t0 = performance.now();
+      sendKey(step.key, "keydown", !!step.held && i > 0);
+      if (!step.held) sendKey(step.key, "keyup");
+      // The microtasks the key queued run first (@solidtv moves focus into a group in one, Solid
+      // applies the callbacks' writes in one): they are part of the key's work.
+      await Promise.resolve();
+      const ms = performance.now() - t0;
+      section.presses++;
+      if (c.focusChanged) {
+        // Several moves before a frame: all but the last were never shown.
+        if (c.undrawn.length) section.coalesced++;
+        c.undrawn.push({ due, start: t0, end: t0 + ms });
+        moves++;
+        keyMs.push(ms);
+        engineMs.push(ms - c.appMs);
+      }
+    }
+    if (step.held) sendKey(step.key, "keyup");
+    const end = performance.now();
+    await sleep(step.after || 300);
+    section.moves += moves;
+    const lat = c.latencies.slice(latencies0);
+    section.latencies.push(...lat);
+    section.parts.push(...c.parts.slice(parts0));
+    const dropped = droppedIn(frames, start, end + 100);
+    section.dropped += dropped;
+    if (step.held)
+      bursts.push({
+        key: step.key,
+        presses: step.count,
+        moves,
+        final: c.lastFocus,
+        expect: step.expect || "",
+        lagMs: round(lat.length ? lat[lat.length - 1]! : 0),
+        dropped,
+      });
+  }
+  recording = false;
+  const sorted = engineMs.slice().sort((a, b) => a - b);
+  return {
+    renderer: name,
+    tap: closeSection(sections.tap),
+    hold: closeSection(sections.hold),
+    bursts,
+    engineMsAvg: round(avg(engineMs)),
+    engineMsP95: round(pct(sorted, 0.95)),
+    engineMsMax: round(sorted[sorted.length - 1] || 0),
+    keyMsAvg: round(avg(keyMs)),
+    keyMsMax: round(Math.max(0, ...keyMs)),
+    gl: c.gl,
+  };
+}
+
+const newSection = () => ({
+  presses: 0,
+  moves: 0,
+  dropped: 0,
+  coalesced: 0,
+  latencies: [] as number[],
+  parts: [] as Parts[],
+});
+
+// The median and p95 of each part.
+function partsOf(list: Parts[]): { p50: Parts; p95: Parts } {
+  const at = (p: number) => {
+    const out = { input: 0, js: 0, wait: 0, frame: 0 };
+    for (const k of ["input", "js", "wait", "frame"] as const)
+      out[k] = round(
+        pct(
+          list.map((x) => x[k]).sort((a, b) => a - b),
+          p,
+        ),
+      );
+    return out;
+  };
+  return { p50: at(0.5), p95: at(0.95) };
+}
+
+function closeSection(s: ReturnType<typeof newSection>): FocusSection {
+  const sorted = s.latencies.slice().sort((a, b) => a - b);
+  return {
+    presses: s.presses,
+    moves: s.moves,
+    latencyP50: round(pct(sorted, 0.5)),
+    latencyP95: round(pct(sorted, 0.95)),
+    latencyMax: round(sorted[sorted.length - 1] || 0),
+    dropped: s.dropped,
+    coalesced: s.coalesced,
+    parts: partsOf(s.parts),
+  };
+}
+
+// Vsyncs missed between two times, from the recorded frame times.
+function droppedIn(frames: number[], from: number, to: number): number {
+  const vsync = 1000 / 60;
+  let dropped = 0;
+  for (let i = 1; i < frames.length; i++)
+    if (frames[i]! > from && frames[i - 1]! < to)
+      dropped += Math.max(0, Math.round((frames[i]! - frames[i - 1]!) / vsync) - 1);
+  return dropped;
+}
 
 /** Waits until no texture was uploaded for `quiet` ms (the first screen's images are in). */
 export async function settled(quiet = 1000, max = 20000): Promise<void> {
@@ -337,7 +659,14 @@ export function mounted(name: string): void {
   c.mounted = performance.now();
   const params = new URLSearchParams(location.search);
   if (params.has("fps")) fpsOverlay();
-  if (params.has("run")) {
+  if (params.has("run") && params.has("focus")) {
+    settled()
+      .then(() => runFocus(name))
+      .then((r) => {
+        showFocus(r);
+        report(name, r, params, params.has("repeat") ? "-repeat-focus" : "-focus", true);
+      });
+  } else if (params.has("run")) {
     // ?warm: the script runs twice in the same page; the second pass is reported as "<app>-warm".
     const warm = params.has("warm");
     settled()
@@ -372,19 +701,19 @@ function keepReport(query: string): string {
  * collector of scripts/tizen.mjs on the computer) and logs it, then, after the `last` run, goes
  * on to `next` if given. `suffix` is added to the app's name ("-warm" for a second pass).
  */
-function report(name: string, r: Result, params: URLSearchParams, suffix: string, last: boolean): void {
-  // The page's name (tvstack, solidtv), and the backend asked for (tvstack-webgl2): the launcher
-  // and the collector key results by it.
-  const backend = params.get("backend");
-  const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + (backend ? "-" + backend : "") + suffix;
-  const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean; backend?: string } } })
-    .__renderer;
+function report(name: string, r: Result | FocusResult, params: URLSearchParams, suffix: string, last: boolean): void {
+  // The page's name (tvstack, solidtv) and the backend asked for (tvstack-webgl2): the launcher and
+  // the collector key results by it.
+  const asked = params.get("backend");
+  const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + (asked ? "-" + asked : "") + suffix;
+  const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean } } }).__renderer;
   const text = JSON.stringify({
     app,
     ...r,
     imageWorker: renderer && renderer.stats ? renderer.stats.imageWorker : undefined,
-    backend: renderer && renderer.stats ? renderer.stats.backend : undefined,
-    apis: apis(),
+    // With ?backend: the backend that drew, and the graphics APIs the browser has.
+    backend: asked ? (window as unknown as { __backend?: () => string }).__backend!() : undefined,
+    apis: asked ? apis() : undefined,
     userAgent: navigator.userAgent,
     screen: [screen.width, screen.height],
   });
@@ -406,7 +735,6 @@ function report(name: string, r: Result, params: URLSearchParams, suffix: string
   if (next && last) setTimeout(() => (location.href = next), 5000);
 }
 
-// The graphics APIs this browser has: WebGL (a context on a new canvas), WebGL2, and navigator.gpu.
 function apis(): { webgl: boolean; webgl2: boolean; webgpu: boolean } {
   const has = (type: string) => {
     try {
@@ -424,6 +752,18 @@ function box(): HTMLElement {
     "position:fixed;left:16px;bottom:16px;margin:0;padding:12px 16px;background:rgba(0,0,0,.75);color:#7cff7c;font:22px monospace;z-index:9;white-space:pre";
   document.body.appendChild(el);
   return el;
+}
+
+function showFocus(r: FocusResult): void {
+  (window as unknown as { __benchResult: FocusResult }).__benchResult = r;
+  const line = (n: string, s: FocusSection) =>
+    `${n}: ${s.moves}/${s.presses} moved, latency p50 ${s.latencyP50} p95 ${s.latencyP95} max ${s.latencyMax} ms, dropped ${s.dropped}, coalesced ${s.coalesced}`;
+  box().textContent =
+    `${r.renderer} focus\n${line("tap", r.tap)}\n${line("hold", r.hold)}\n` +
+    r.bursts
+      .map((b) => `${b.key} x${b.presses}: ${b.moves} moves, at ${b.final} (want ${b.expect}), lag ${b.lagMs} ms`)
+      .join("\n") +
+    `\nengine ${r.engineMsAvg} ms (p95 ${r.engineMsP95}, max ${r.engineMsMax})  key ${r.keyMsAvg} ms`;
 }
 
 function show(r: Result): void {
@@ -459,4 +799,21 @@ function fpsOverlay(): void {
   nativeRaf(loop);
 }
 
-(window as unknown as { __bench: unknown }).__bench = { run, settled, mounted, counters: c };
+(window as unknown as { __bench: unknown }).__bench = { run, runFocus, settled, mounted, counters: c };
+
+// For the mixed scene's run (src/mixed/run.ts).
+export {
+  c as counters,
+  setAfterFrame,
+  type Drawn,
+  nativeRaf,
+  rafMs,
+  report,
+  box,
+  fpsOverlay,
+  keepReport,
+  pct,
+  round,
+  sleep,
+  sendKey,
+};

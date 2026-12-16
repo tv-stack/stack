@@ -115,6 +115,19 @@ describe("text layout", () => {
     expect(t.lines[0]!.width).toBeLessThanOrEqual(75);
   });
 
+  test("the baseline puts the cap height in the middle of each line", () => {
+    const t = layoutText("Play", { ...style, lineHeight: 40 }, measure, () => 14);
+    expect([t.baseline, t.capHeight]).toEqual([27, 14]);
+    // The capitals run from 13 to 27: 13 above them, 13 below.
+    expect(t.baseline - t.capHeight).toBe(40 - t.baseline);
+  });
+
+  test("without the font's cap height, caps are 0.7 of the size", () => {
+    const t = layoutText("Play", { ...style, lineHeight: 40 }, measure);
+    expect(t.capHeight).toBe(14);
+    expect(t.baseline).toBe(27);
+  });
+
   test("alignment offsets each line in the width", () => {
     const t = layoutText("ab\nabcd", { ...style, maxWidth: 100, align: "center" }, measure);
     expect(t.lines.map((l) => l.x)).toEqual([40, 30]);
@@ -152,5 +165,39 @@ describe("translate layers", () => {
     // Not a layer any more (or none was free): the next one up counts.
     rail.layerIndex = 0;
     expect(card.screenRect()).toEqual({ x: 856, y: -300, w: 240, h: 360 });
+  });
+});
+
+describe("draw order", () => {
+  test("a focus look that comes and goes (border, shadow, fill) leaves the draw order as it is", () => {
+    const { o, log } = owner();
+    const root = new Node();
+    root.owner = o;
+    const card = root.insert(new Node());
+    log.display = 0;
+    log.frames = 0;
+    card.border = { width: 4, color: "#ffffff" };
+    card.shadow = { color: "#000000", blur: 24 };
+    card.color = "#ffffff";
+    card.border = null;
+    card.shadow = null;
+    card.color = 0;
+    expect(log.display).toBe(0);
+    expect(log.frames).toBeGreaterThan(0);
+    expect(card.flags & DIRTY_VISUAL).toBeTruthy();
+  });
+
+  test("an insert asks for a frame (its quads join the order when written); a remove builds the order again", () => {
+    const { o, log } = owner();
+    const root = new Node();
+    root.owner = o;
+    log.display = 0;
+    log.frames = 0;
+    const a = root.insert(new Node());
+    expect(log.display).toBe(0);
+    expect(log.frames).toBe(1);
+    expect(a.flags & DIRTY_VISUAL).toBeTruthy();
+    root.remove(a);
+    expect(log.display).toBe(1);
   });
 });

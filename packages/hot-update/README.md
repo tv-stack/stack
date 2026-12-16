@@ -537,3 +537,9 @@ On the docs site: https://tv-stack.github.io/hot-update/limits
   against its signed manifest when crypto is there.
 - **Device-side clocks are not used**: rollout and replay protection rely on hashes and `seq`, not
   the TV's time.
+
+## License
+
+Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
+meet the AGPL-3.0's terms (for example in a closed-source app or service). See
+[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

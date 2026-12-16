@@ -21,14 +21,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      # Every package.json is AGPL-3.0-only and every package ships the root LICENSE.
+      - run: pnpm license:check
       # oxlint: errors fail the job, warnings do not.
       - run: pnpm lint
       # Every package and the examples (host and mini app).
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
-      # The next three read the build above.
+      # The rest read the build above.
       - run: pnpm size
       - run: pnpm legacy
+      # The pixels of @tv-stack/renderer/subpixel in headless Chrome: even steps, no seams.
+      - run: pnpm subpixel:check
       # The built example in headless Chrome (the runner's /usr/bin/google-chrome).
       - run: pnpm example:check

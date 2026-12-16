@@ -3,7 +3,7 @@
 // the proof that a backend draws the same picture.
 //
 //   pnpm build
-//   pnpm --filter example-renderer-bench backends -- --out <dir> [--backends webgl,webgl2,webgpu] [--query ",virtual=0"]
+//   pnpm --filter example-renderer-bench backends -- --out <dir> [--backends webgl,webgl2,webgpu] [--query ",virtual=0,scene=mixed"]
 //
 // For each backend, page query and state, the page opens in a fresh context with
 // ?backend=<backend>, the state's first keys are pressed, the images load, then its last key is
@@ -53,13 +53,20 @@ const FLIP = () => {
     return scissor.call(this, x, window.__flipH - y - h, w, h);
   };
 };
-const queries = opt("query", ",virtual=0").split(",");
+const queries = opt("query", ",virtual=0,scene=mixed").split(",");
 // Hero: "Play" focused. Rail: the third card of the first rail focused (scaled, border, shadow,
 // the image at its drawn size). Down: the fourth rail focused, the page scrolled.
 const STATES = [
   { name: "hero", before: [], last: ["ArrowRight", "ArrowLeft"] },
   { name: "rail", before: ["ArrowDown", "ArrowRight"], last: ["ArrowRight"] },
   { name: "down", before: ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight"], last: ["ArrowDown"] },
+];
+// The mixed scene (?scene=mixed): its first screen, then the rows 6, 14 and 22 Downs away, so every
+// kind of row (hero, grid, rails, banners) is in a capture.
+const down = (n) => Array(n - 1).fill("ArrowDown");
+const MIXED = [
+  { name: "top", before: [], last: ["ArrowRight", "ArrowLeft"] },
+  ...[6, 14, 22].map((n) => ({ name: `down${n}`, before: down(n), last: ["ArrowDown"] })),
 ];
 const CHROME = [
   process.env.CHROME_PATH,
@@ -101,14 +108,14 @@ const names = [];
 for (const backend of backends) {
   mkdirSync(`${out}/${backend}`, { recursive: true });
   for (const q of queries)
-    for (const state of STATES) {
+    for (const state of q.includes("scene=mixed") ? MIXED : STATES) {
       const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
       const page = await context.newPage();
       if (flip && backend === "webgpu") await page.addInitScript(FLIP);
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(`http://localhost:${port}/tvstack.html?backend=${backend}&${q}`);
-      await page.waitForFunction(() => window.__renderer, null, { timeout: 60000 });
+      await page.waitForFunction(() => window.__renderer && window.__backend, null, { timeout: 60000 });
       for (const k of state.before) {
         await page.keyboard.press(k);
         await page.waitForTimeout(600);
@@ -127,7 +134,7 @@ for (const backend of backends) {
         for (let i = 0; i < px.length; i += 0x8000) s += String.fromCharCode.apply(null, px.subarray(i, i + 0x8000));
         return btoa(s);
       });
-      const stats = await page.evaluate(() => ({ ...window.__renderer.stats }));
+      const stats = await page.evaluate(() => ({ ...window.__renderer.stats, backend: window.__backend() }));
       if (errors.length) throw new Error(`${backend} ${q} ${state.name}: ${errors.join("; ")}`);
       const name = `${q || "default"}-${state.name}`.replace(/[^\w-]/g, "_");
       if (!names.includes(name)) names.push(name);
@@ -140,7 +147,7 @@ for (const backend of backends) {
       writeFileSync(`${out}/${backend}/${name}.rgba`, px);
       writeFileSync(`${out}/${backend}/${name}.png`, toPng(px));
       const drawn = stats.backend;
-      if (drawn !== backend) {
+      if (drawn !== backend && backend !== "auto") {
         console.log(`${backend} ${name}: drawn by ${drawn}, not ${backend}`);
         failed = true;
       }
