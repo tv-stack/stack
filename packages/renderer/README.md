@@ -520,6 +520,11 @@ on the other side of half a step; drawn upside down too (`--flip`), they are gon
 +3.8 KB, `./gpu` (both) +5.8 KB. The `backend` option adds 10 bytes gzipped to an app that imports
 none of them.
 
+**Measured.** On the benchmark's mixed scene in desktop Chrome (Apple M2, CPU at 1x, 4x and 6x) every
+backend holds 60 fps, and WebGL1 uses the least CPU: at 4x the main thread is busy 2.0 s of 55 s with
+WebGL1, 2.1 s with WebGL2 and 2.6 s with WebGPU. So neither is a reason to leave the default there. WebGL2
+has not been measured on a TV. Tables: `examples/renderer-bench/README.md`.
+
 ### `@tv-stack/renderer/solid`
 
 A Solid 2 universal renderer with `view` and `text` elements whose props are the node
