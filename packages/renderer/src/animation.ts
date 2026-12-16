@@ -30,7 +30,9 @@ export interface TweenOptions {
    * The most time, in ms, one frame moves it on. After a long frame (a page of images decoding, a
    * busy main thread) it moves as far as `maxStep` ms would, and the rest follows a little later:
    * the next frame shows no jump. Off by default (the tween keeps to the clock); 34 is two frames
-   * at 60 Hz.
+   * at 60 Hz. The cap follows the device: a frame is capped only when it is also longer than twice
+   * the recent frames' average, so on a device whose every frame is long the animation keeps to the
+   * clock instead of running in slow motion.
    */
   maxStep?: number;
 }
@@ -45,7 +47,7 @@ export interface SpringOptions {
   mass?: number;
   /** It stops when it is this close and this slow. Default 0.01. */
   precision?: number;
-  /** The most time, in ms, one frame moves it on, as `TweenOptions.maxStep`. Default 100. */
+  /** The most time, in ms, one frame moves it on, as `TweenOptions.maxStep` (which follows the device). Default 100 (fixed). */
   maxStep?: number;
   /**
    * False: it never passes its target. A spring that would go past it (one still fast from an
@@ -96,8 +98,10 @@ interface Track {
   mass: number;
   precision: number;
   overshoot: boolean;
-  // The longest frame step in ms (0: none for a tween), and the time of the last frame.
+  // The longest frame step in ms (0: none for a tween), whether it follows the device (maxStep given),
+  // and the time of the last frame.
   cap: number;
+  adapt: boolean;
   last: number;
   done: () => void;
 }
@@ -118,6 +122,12 @@ export function createAnimator(renderer: Renderer): Animator {
     return -1;
   };
 
+  // The recent frames' average interval (0 until a frame is seen) and the last frame's time (-1 after idle).
+  let pace = 0;
+  let lastTick = -1;
+  // A track's cap this frame: with maxStep, never under twice the recent frames' average.
+  const capOf = (k: Track) => (k.adapt ? Math.max(k.cap, 2 * pace) : k.cap);
+
   function tick(t: number): boolean {
     for (let i = 0; i < tracks.length; i++) {
       const k = tracks[i]!;
@@ -126,7 +136,7 @@ export function createAnimator(renderer: Renderer): Animator {
       if (k.duration >= 0) {
         if (k.start < 0) k.start = t;
         // A frame later than the cap moves it as if only `cap` ms had passed.
-        else if (k.cap && t - k.last > k.cap) k.start += t - k.last - k.cap;
+        else if (k.cap && t - k.last > capOf(k)) k.start += t - k.last - capOf(k);
         k.last = t;
         const p = k.duration > 0 ? (t - k.start - k.delay) / k.duration : 1;
         if (p < 0) continue;
@@ -141,7 +151,7 @@ export function createAnimator(renderer: Renderer): Animator {
       } else {
         // Semi-implicit Euler in steps of at most 1/120 s.
         if (k.last < 0) k.last = t - 16;
-        let dt = Math.min(k.cap / 1000, (t - k.last) / 1000);
+        let dt = Math.min(capOf(k) / 1000, (t - k.last) / 1000);
         k.last = t;
         let x = (k.node as unknown as Record<string, number>)[k.prop]!;
         let passed = false;
@@ -164,7 +174,11 @@ export function createAnimator(renderer: Renderer): Animator {
         k.done();
       }
     }
+    // The average follows the frames after this one's caps were read, so a long frame is capped first.
+    const gap = lastTick < 0 ? 0 : t - lastTick;
+    if (gap > 0 && gap < 1000) pace = pace ? pace + (gap - pace) * 0.2 : gap;
     ticking = tracks.length > 0;
+    lastTick = ticking ? t : -1;
     return ticking;
   }
 
@@ -239,6 +253,7 @@ export function createAnimator(renderer: Renderer): Animator {
     precision: 0.01,
     overshoot: true,
     cap: 0,
+    adapt: false,
     last: -1,
     done: () => {},
   });
@@ -254,6 +269,7 @@ export function createAnimator(renderer: Renderer): Animator {
           k.delay = options.delay || 0;
           k.easing = options.easing || easings.easeOut;
           k.cap = options.maxStep || 0;
+          k.adapt = !!options.maxStep;
           return k;
         },
         true,
@@ -272,6 +288,7 @@ export function createAnimator(renderer: Renderer): Animator {
           if (options.mass) k.mass = options.mass;
           if (options.precision) k.precision = options.precision;
           k.cap = options.maxStep || 100;
+          k.adapt = !!options.maxStep;
           k.overshoot = options.overshoot !== false;
           return k;
         },

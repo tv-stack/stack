@@ -150,6 +150,39 @@ describe("maxStep", () => {
   });
 });
 
+describe("maxStep on a slow device", () => {
+  test("when every frame is long, the cap follows the frames and the tween keeps to the clock after the first", () => {
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ x: 0 });
+    a.tween(n, { x: 300 }, { duration: 300, easing: easings.linear, maxStep: 34 });
+    // The first frame after the start has no average yet and moves 34 ms; every later one keeps to the clock.
+    for (let t = 1000; t <= 1300; t += 100) at(t);
+    expect(n.x).toBe(234);
+    at(1400);
+    expect(n.x).toBe(300);
+  });
+
+  test("a spring with maxStep keeps to the clock on 100 ms frames, and is still capped after one long frame on 16 ms frames", () => {
+    const run = (frames: number[]) => {
+      const { r, at } = fakeRenderer();
+      const a = createAnimator(r);
+      const n = new Node({ y: 0 });
+      a.spring(n, { y: -500 }, { stiffness: 400, damping: 40, maxStep: 34, overshoot: false });
+      let t = 1000;
+      at(t);
+      for (const f of frames) at((t += f));
+      return n.y;
+    };
+    // 100 ms frames move it about as far as 16 ms frames over the same time.
+    const slow = run([100, 100, 100]);
+    const fast = run(Array(19).fill(16) as number[]);
+    expect(Math.abs(slow - fast)).toBeLessThan(25);
+    // One 200 ms frame after 16 ms frames moves it as a 34 ms one would.
+    expect(run([16, 16, 16, 200])).toBeCloseTo(run([16, 16, 16, 34]), 5);
+  });
+});
+
 describe("overshoot", () => {
   const fast = (overshoot?: boolean) => {
     const { r, at } = fakeRenderer();
