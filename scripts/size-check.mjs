@@ -32,7 +32,7 @@ const baselineFile = fileURLToPath(new URL("./size-baseline.json", import.meta.u
 const write = process.argv.includes("--write");
 // Modules of the opt-in subpaths, in the packages' dist.
 const OPT_IN =
-  /\/(micro\/dist\/(solid|vite|polyfills)|hot-update\/dist\/(js-crypto|node|node\/[\w-]+)|api\/dist\/(auth|solid)|renderer\/dist\/(animation|virtual|stats|image-url|dynamic-texture|resize|subpixel|solid|solid\/jsx-runtime|solid\/nav)|focus\/dist\/(repeat|memory))\.js$/;
+  /\/(micro\/dist\/(solid|vite|polyfills)|hot-update\/dist\/(js-crypto|node|node\/[\w-]+)|api\/dist\/(auth|solid)|renderer\/dist\/(animation|virtual|stats|image-url|dynamic-texture|resize|subpixel|webgl2|webgpu|gpu|instances|solid|solid\/jsx-runtime|solid\/nav)|focus\/dist\/(repeat|memory))\.js$/;
 // Modules of the host side, which a mini app's entry must not pull in.
 const HOST_SIDE = /\/(micro\/dist\/(host|compat|errors|index)|hot-update\/dist\/[\w/-]+)\.js$/;
 // Modules of @tv-stack/nativescript, the Apple TV host, which no size app (no web app) may hold.

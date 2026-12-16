@@ -13,6 +13,8 @@ import {
   TEXTURED,
   VERTEX_FLOATS,
   intersect,
+  type Backend,
+  type BackendClass,
   type Batch,
   type Scissor,
 } from "./gl";
@@ -94,6 +96,13 @@ export interface RendererOptions {
   subpixel?: SubpixelBackend;
   /** Tries a WebGL2 context first (32-bit indices without an extension). Default `false`. */
   webgl2?: boolean;
+  /**
+   * Draws with another backend, where it works: `webgl2` from `@tv-stack/renderer/webgl2`, or what
+   * `requestWebGPU()` of `@tv-stack/renderer/webgpu` gives. `createGpuRenderer` of
+   * `@tv-stack/renderer/gpu` picks the best one the device has. Not read with `subpixel`, which has
+   * its own. Default: WebGL1.
+   */
+  backend?: BackendClass | null;
   /** Extra context attributes. */
   contextAttributes?: WebGLContextAttributes;
 }
@@ -272,7 +281,7 @@ const now = () => (typeof performance !== "undefined" ? performance.now() : Date
  */
 export interface RendererOwner extends NodeOwner {
   renderer?: Renderer;
-  gl: GLBackend;
+  gl: Backend;
   /** The whole canvas, what nodes outside any clip are culled against. */
   screen: Scissor;
   /**
@@ -314,13 +323,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   if (options.contextAttributes)
     for (const k in options.contextAttributes)
       (attributes as Record<string, unknown>)[k] = (options.contextAttributes as Record<string, unknown>)[k];
-  const gl = new (options.subpixel || GLBackend)(canvas, attributes, !!options.webgl2);
+  const gl: Backend = new (options.subpixel || options.backend || GLBackend)(canvas, attributes, !!options.webgl2);
   // The backend again when it draws between pixels (`subpixel`), else undefined.
   const sub = options.subpixel && (gl as InstanceType<SubpixelBackend>);
   // Rounds to whole canvas pixels; with `subpixel`, everything stays where it is.
   const px = sub || Math;
-  const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
-  const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
+  const pageSize = Math.min(options.atlasSize || 2048, gl.maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
   const decoder = options.imageDecoder || createImageDecoder(options.imageWorker !== false);
@@ -2055,8 +2063,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       for (const c of n.children) all(c);
     };
     all(root);
-    gl.vboBytes = 0;
-    gl.iboBytes = 0;
     displayDirty = true;
     first = true;
     shown = true;

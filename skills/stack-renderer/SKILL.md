@@ -1,6 +1,6 @@
 ---
 name: stack-renderer
-description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
+description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding, the opt-in WebGL2 and WebGPU backends) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
 ---
 
 # Renderer and focus
@@ -190,6 +190,37 @@ create its canvas through `document`.
     at half a pixel both ways against 0.51, and the clamping moves the text by up to 0.1 px).
   - Check: `pnpm subpixel:check` (real pixels; `--cost` for frame times), `test/subpixel.test.ts`.
 
+## Backends (`gl.ts` `Backend`, `webgl2.ts`, `webgpu.ts`, `gpu.ts`, `instances.ts`)
+
+- The renderer draws through `Backend` (`gl.ts`). `GLBackend` (WebGL1) is the root entry's; the
+  options `subpixel` and `backend` give another class, made with `new` on the same line. A backend
+  that cannot work returns another one from its constructor function (the WebGL1 one at last), so
+  the core has no fallback code. Texture handles are the backend's own objects typed as
+  `WebGLTexture`; the renderer only passes them back.
+- That line is the whole seam in the core (10 bytes gzipped): what the backends need besides is in
+  their subpaths (`nameOf` in `instances.ts`, `activeBackend` in `gpu.ts`). Keep it so.
+- WebGL2 and WebGPU draw **instances**: `Instances` keeps one record of 24 words per quad in draw
+  order (slot = index / 4), copied bit for bit from vertices 0 and 3 and the 4 corner colors. The
+  core gives a new order (`uploadIndices`) before the vertices it needs (`uploadVertices`), so
+  records are written by `flush`, at the draw. WebGL2 reads them with `texelFetch` from an RGBA32UI
+  texture (256 per row); WebGPU binds them as an instance-step vertex buffer.
+- WebGL2's fragment shaders are `FRAGMENTS`/`HEAD` rewritten to GLSL ES 3.00 (text from the red
+  channel of an R8 page); WebGPU's are the same math in WGSL (`SHADER` in `webgpu.ts`). A change
+  to a shader of `gl.ts` changes all three, and so does a change to `GLBackend.draw` (what it
+  skips, how it clips): then run `backends` (below).
+- WebGL2 has GLSL ES 3.00, not 3.10 (no `unpackUnorm4x8`), and the unit tests' fake WebGL accepts
+  any shader: a backend whose shader does not compile falls back to `GLBackend`, named `"webgl"`,
+  with a console warning. `backends` and `bench` fail when the backend that drew is not the one
+  asked for; on a TV, read `backend` in the result before believing its numbers.
+- WebGPU: one render pass a frame, the whole canvas (it ignores `damage`). The batches are recorded
+  as render bundles (`record`, one per run of batches with the same clip and layer) when the draw
+  order changes, and replayed with `executeBundles`. A clip in a layer moves its batch's `scissor`
+  in place with no new order, so the scissor is read at each draw, never recorded. A lost device
+  is asked for again; with none, `Switching` makes the fallback on a new canvas put in the old
+  one's place and sends `webglcontextlost` / `webglcontextrestored` to the canvas the renderer has.
+- `dynamic-texture.ts` uses WebGL through `gl.gl` where the backend has it, else only `Backend`'s
+  methods.
+
 ## Rules
 
 - No allocation in the per-frame paths (`update`, `shiftNode`, `collect`, `rebuild`,
@@ -219,7 +250,7 @@ create its canvas through `document`.
   resolution, no lossy resize. A change meant to draw the same picture shows 0 differing pixels
   in `capture --diff` (below) before and after; explain any pixel that differs or drop the change.
 - Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url`, `dynamic-texture`,
-  `resize`, `subpixel` or `solid`,
+  `resize`, `subpixel`, `webgl2`, `webgpu`, `gpu`, `instances` or `solid`,
   and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
 - Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT and
@@ -334,6 +365,26 @@ Both pages focus with a border and the title color and no scale (the default foc
 with). On the TV: `tizen -- <TV_IP> --focus --runs 5`, then `focus -- --tv` for the table. On a TV,
 open `http://<computer's LAN address>:5190/tvstack.html?run` from the dev server (it listens on
 the LAN), in the TV's browser or a packaged app that loads that URL.
+
+### Comparing the backends
+
+```bash
+pnpm build
+pnpm --filter example-renderer-bench backends -- --out /tmp/backends            # pixel diff vs WebGL1
+pnpm --filter example-renderer-bench backends -- --out /tmp/backends --flip     # WebGPU drawn upside down
+pnpm --filter example-renderer-bench bench -- --scene mixed --apps tvstack,tvstack-webgl2,tvstack-webgpu,tvstack-auto --out backends-mixed
+pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --backends webgl,webgl2,auto --runs 5 --warm
+```
+
+`scripts/backends.mjs` captures each backend (`tvstack.html?backend=`) at fixed states of the home
+and mixed scenes by copying each drawn frame onto a 2D canvas in the frame's own task, and diffs
+them against WebGL1 (exit 1 on a difference, also the one-step ones of the home screen's gradients, or on a page that
+fell back). `bench.mjs --out <name>` writes `results/<name>.{json,md}`; the apps take
+turns within each run. `tizen.mjs --backends` runs our page on one backend per launch
+(`results/tv-tvstack-<backend>[-mixed][-warm].json`, with `backend`, the one that drew, and `apis`,
+what the TV has). `src/bench.ts` counts WebGPU draws, textures and uploads by wrapping its
+prototypes. The page loads the backends with a dynamic import, so without `?backend=` it is the
+default build.
 
 ### On a Samsung Tizen TV
 

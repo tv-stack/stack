@@ -21,6 +21,7 @@ import {
   setAfterFrame,
   settled,
   sleep,
+  type Drawn,
   type Result,
   glHealth,
 } from "../bench";
@@ -113,16 +114,12 @@ export interface MixedResult extends Result {
  * Whether the frame just drawn shows something in the content area: one column of pixels through
  * it (x 600 of 1920, inside the first cards of every row kind) is read back right after the
  * renderer's frame, before it is shown. An empty area is one color from top to bottom; a drawn one
- * has rows of cards, images and text across it. The renderer's bound framebuffer is put back.
+ * has rows of cards, images and text across it. The renderer's bound framebuffer is put back. A
+ * WebGPU canvas is read through a 2D canvas.
  */
-function contentDrawn(gl: WebGLRenderingContext): boolean {
-  const w = gl.drawingBufferWidth;
-  const h = gl.drawingBufferHeight;
-  const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
-  if (bound) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  const px = new Uint8Array(h * 4);
-  gl.readPixels(Math.round((600 * w) / 1920), 0, 1, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  if (bound) gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+function contentDrawn(drawn: Drawn): boolean {
+  const px = "readPixels" in drawn ? columnOf(drawn) : columnOfCanvas(drawn);
+  const h = px.length / 4;
   // How many pixels have the most common color (to 4 bits a channel); the rest differ from it.
   const count = new Map<number, number>();
   let most = 0;
@@ -133,6 +130,28 @@ function contentDrawn(gl: WebGLRenderingContext): boolean {
     if (n > most) most = n;
   }
   return h - most > h * 0.05;
+}
+
+function columnOf(gl: WebGLRenderingContext): ArrayLike<number> {
+  const h = gl.drawingBufferHeight;
+  const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  if (bound) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const px = new Uint8Array(h * 4);
+  gl.readPixels(Math.round((600 * gl.drawingBufferWidth) / 1920), 0, 1, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  if (bound) gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+  return px;
+}
+
+let column: CanvasRenderingContext2D | null = null;
+function columnOfCanvas(canvas: HTMLCanvasElement): ArrayLike<number> {
+  if (!column) {
+    const el = document.createElement("canvas");
+    el.width = 1;
+    el.height = canvas.height;
+    column = el.getContext("2d", { willReadFrequently: true })!;
+  }
+  column.drawImage(canvas, -Math.round((600 * canvas.width) / 1920), 0);
+  return column.getImageData(0, 0, 1, canvas.height).data;
 }
 
 /** Runs the mixed scene's script and measures it. */
@@ -192,12 +211,12 @@ export async function runMixed(name: string, pass = 1): Promise<MixedResult> {
   let blank = 0;
   let firstBlank = "";
   let probe: { k: number; due: number } | null = null;
-  setAfterFrame((gl) => {
+  setAfterFrame((drawn) => {
     if (!probe || performance.now() < probe.due) return;
     const k = probe.k;
     probe = null;
     probes++;
-    if (!contentDrawn(gl)) {
+    if (!contentDrawn(drawn)) {
       blank++;
       const p = script[k]!;
       if (!firstBlank) firstBlank = `press ${k} (${p.phase}, ${p.key}, focus ${p.expect})`;
@@ -298,6 +317,7 @@ export async function runMixed(name: string, pass = 1): Promise<MixedResult> {
     dropped: droppedOf(gaps),
     frameP50: round(pct(sorted, 0.5)),
     frameP95: round(pct(sorted, 0.95)),
+    frameP99: round(pct(sorted, 0.99)),
     frameMax: round(sorted[sorted.length - 1] || 0),
     drawCallsAvg: round(avg(drawn)),
     drawCallsMax: Math.max(0, ...drawn),

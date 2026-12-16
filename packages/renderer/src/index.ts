@@ -2,9 +2,11 @@
 // parts are subpaths: `@tv-stack/renderer/animation` (tweens, springs), `/virtual` (virtual lists
 // and rails), `/stats` (an fps overlay), `/image-url` (images from a resizing server),
 // `/dynamic-texture` (live canvas and video pixels), `/resize` (another stage size at run time),
-// `/subpixel` (exact places and antialiased edges) and `/solid` (Solid 2 JSX).
+// `/subpixel` (exact places and antialiased edges), the backends `/webgl2`, `/webgpu` and `/gpu`
+// (picks the best one the device has) and `/solid` (Solid 2 JSX).
 export { createRenderer } from "./renderer";
 export type { Renderer, RendererOptions, RendererStats } from "./renderer";
+export type { Backend, BackendClass, Batch, Scissor } from "./gl";
 export {
   DIRTY_ALPHA,
   DIRTY_CHILD,

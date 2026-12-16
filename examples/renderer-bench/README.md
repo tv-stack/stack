@@ -134,6 +134,8 @@ pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --warm
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --images real
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --apps lightning
+pnpm --filter example-renderer-bench bench -- --scene mixed --apps tvstack,tvstack-webgl2,tvstack-webgpu,tvstack-auto --throttle 1,4,6 --runs 3 --out backends-mixed
+pnpm --filter example-renderer-bench backends -- --out /tmp/backends
 ```
 
 `--apps` picks the pages (`bench`: `tvstack,tvstack-all,solidtv,lightning` by default; `tizen`:
@@ -370,6 +372,35 @@ Every row made:
 | 1x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.7        | 74               | 10.9 / 18.0                 | 0.2 / 0.5               | 2510  | 7.1          |
 | 4x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.1        | 213              | 10.0 / 17.4                 | 0.1 / 0.5               | 2510  | 7.1          |
 | 6x  | solidtv  | 60.0 | 0       | 16.7 / 16.7          | 44         | 115.5         | 230.1        | 323              | 8.8 / 17.0                  | 0.2 / 0.9               | 2510  | 7.1          |
+
+### The renderer's backends
+
+Our page on each backend of `@tv-stack/renderer` (`results/backends-mixed.md`): headless Chrome 159 on
+an Apple M2 (ANGLE Metal), 30 rows, generated images, median of 3 runs, the backends in turn in each run.
+The CPU is throttled, the GPU is not.
+
+| Backend       | CPU | fps  | dropped | frame p95 / p99 (ms) | rAF work avg / p95 (ms) | draw calls (max) | first frame (ms) |
+| ------------- | --- | ---- | ------- | -------------------- | ----------------------- | ---------------- | ---------------- |
+| WebGL1        | 1x  | 60.0 | 0       | 16.7 / 16.8          | 0.06 / 0.20             | 17.9 (27)        | 55               |
+| WebGL2        | 1x  | 60.0 | 0       | 16.8 / 16.8          | 0.07 / 0.30             | 17.9 (27)        | 64               |
+| WebGPU        | 1x  | 60.0 | 0       | 16.7 / 16.8          | 0.08 / 0.30             | 20.0 (31)        | 57               |
+| auto (WebGPU) | 1x  | 60.0 | 0       | 16.7 / 16.8          | 0.08 / 0.30             | 20.0 (31)        | 55               |
+| WebGL1        | 4x  | 60.0 | 0       | 16.7 / 16.8          | 0.14 / 0.80             | 17.9 (27)        | 142              |
+| WebGL2        | 4x  | 60.0 | 0       | 16.7 / 16.8          | 0.26 / 1.10             | 17.9 (27)        | 151              |
+| WebGPU        | 4x  | 60.0 | 0       | 16.7 / 16.8          | 0.37 / 1.40             | 20.0 (31)        | 147              |
+| auto (WebGPU) | 4x  | 60.0 | 0       | 16.7 / 16.8          | 0.35 / 1.40             | 20.0 (31)        | 158              |
+| WebGL1        | 6x  | 60.0 | 0       | 16.7 / 16.8          | 0.27 / 1.40             | 17.9 (27)        | 207              |
+| WebGL2        | 6x  | 60.0 | 0       | 16.7 / 16.8          | 0.29 / 1.60             | 17.9 (27)        | 215              |
+| WebGPU        | 6x  | 60.0 | 1       | 16.7 / 16.8          | 0.34 / 1.70             | 20.0 (31)        | 225              |
+| auto (WebGPU) | 6x  | 60.0 | 1       | 16.7 / 16.8          | 0.37 / 1.70             | 20.0 (31)        | 207              |
+
+Every backend holds 60 fps, so the difference is CPU work, and WebGL1 does the least. Main thread busy
+at 4x, of 55.1 s (median of 3, with the range): WebGL1 2,018 ms (1,858 to 2,038), WebGL2 2,143 (2,093 to
+2,396), WebGPU 2,579 (2,316 to 2,641), auto 2,612 (2,244 to 2,633). Textures are 117.8 MB on all of them.
+The uploads in the results file (WebGL1 148 MB, the others 94) are not a saving: WebGL1 makes an empty
+atlas page with a `texImage2D` that the bench counts, the others allocate it with a call it does not.
+
+Not measured: WebGL2 on a TV.
 
 ### TV: the image cache and its budget
 

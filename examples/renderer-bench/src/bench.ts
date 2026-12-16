@@ -42,6 +42,7 @@ export interface Result {
   dropped: number;
   frameP50: number;
   frameP95: number;
+  frameP99: number;
   frameMax: number;
   /** Draw calls per frame that drew, average and max. */
   drawCallsAvg: number;
@@ -152,12 +153,22 @@ function wrap(proto: Proto, name: string, before: (gl: WebGLRenderingContext, ar
   };
 }
 
+// Bytes per texel of a format: RED (0x1903, WebGL2) is 1 like ALPHA, RGBA_INTEGER (0x8d99, the
+// WebGL2 backend's RGBA32UI quads) 16.
 const bytesPer = (gl: WebGLRenderingContext, format: number) =>
-  format === gl.ALPHA || format === gl.LUMINANCE ? 1 : format === gl.LUMINANCE_ALPHA ? 2 : 4;
+  format === gl.ALPHA || format === gl.LUMINANCE || format === 0x1903
+    ? 1
+    : format === gl.LUMINANCE_ALPHA
+      ? 2
+      : format === 0x8d99
+        ? 16
+        : 4;
+// Of an internal format of texStorage2D: R8 (0x8229) 1, RGBA32UI (0x8d70) 16, else 4.
+const storageBytes = (format: number) => (format === 0x8229 ? 1 : format === 0x8d70 ? 16 : 4);
 
-function draw(gl: WebGLRenderingContext): void {
-  c.draws++;
-  context = gl;
+// `n` draw calls, of any API.
+function drew(n: number): void {
+  c.draws += n;
   // The first draw call after a focus change: the frame that shows it.
   if (c.undrawn.length) {
     const now = performance.now();
@@ -169,6 +180,11 @@ function draw(gl: WebGLRenderingContext): void {
     c.undrawn.length = 0;
   }
   if (!c.firstDraw && c.mounted) c.firstDraw = performance.now();
+}
+
+function draw(gl: WebGLRenderingContext): void {
+  context = gl;
+  drew(1);
   if (!c.gl) {
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     c.gl = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
@@ -196,7 +212,7 @@ function instrument(proto: Proto | undefined): void {
   });
   wrap(proto, "texStorage2D", (_gl, a) => {
     const t = c.bound.get(c.unit);
-    if (t) c.textures.set(t, (a[3] as number) * (a[4] as number) * 4);
+    if (t) c.textures.set(t, (a[3] as number) * (a[4] as number) * storageBytes(a[2] as number));
   });
   wrap(proto, "texSubImage2D", (gl, a) => {
     let bytes = 0;
@@ -230,11 +246,58 @@ const getExtension = (g.WebGLRenderingContext!.prototype as Proto).getExtension!
   return ext;
 };
 
-// The context of the last draw call, and a function run right after an animation frame callback
-// that drew: the frame's pixels can still be read then (src/mixed/run.ts checks the content area).
+// The context of the last draw call (or the canvas, for WebGPU), and a function run right after an
+// animation frame callback that drew: the frame's pixels can still be read then (src/mixed/run.ts
+// checks the content area).
+type Drawn = WebGLRenderingContext | HTMLCanvasElement;
 let context: WebGLRenderingContext | null = null;
-let afterFrame: ((gl: WebGLRenderingContext) => void) | null = null;
-const setAfterFrame = (fn: ((gl: WebGLRenderingContext) => void) | null) => void (afterFrame = fn);
+let gpuCanvas: HTMLCanvasElement | null = null;
+let afterFrame: ((drawn: Drawn) => void) | null = null;
+const setAfterFrame = (fn: ((drawn: Drawn) => void) | null) => void (afterFrame = fn);
+
+// WebGPU (?backend=webgpu): the draws of the render bundles a pass executes, textures (bytes from
+// their size and format), texture copies and buffer writes.
+if (g.GPURenderPassEncoder) {
+  const texel = new WeakMap<object, number>();
+  const recorded = new WeakMap<object, number>();
+  const bundle = g.GPURenderBundleEncoder!.prototype;
+  wrap(bundle, "draw", (e) => void recorded.set(e as object, (recorded.get(e as object) || 0) + 1));
+  const finish = bundle.finish!;
+  bundle.finish = function (this: object, ...a: unknown[]) {
+    const b = finish.apply(this, a) as object;
+    recorded.set(b, recorded.get(this) || 0);
+    return b;
+  };
+  wrap(g.GPURenderPassEncoder.prototype, "executeBundles", (_e, a) => {
+    let n = 0;
+    for (const b of a[0] as object[]) n += recorded.get(b) || 0;
+    drew(n);
+  });
+  wrap(g.GPUCanvasContext!.prototype, "getCurrentTexture", (ctx) => {
+    gpuCanvas = ctx.canvas as HTMLCanvasElement;
+  });
+  const device = g.GPUDevice!.prototype;
+  const createTexture = device.createTexture!;
+  device.createTexture = function (this: { adapterInfo?: { vendor: string; architecture: string } }, d: unknown) {
+    if (!c.gl)
+      c.gl = "WebGPU" + (this.adapterInfo ? ` ${this.adapterInfo.vendor} ${this.adapterInfo.architecture}` : "");
+    const desc = d as { size: number[]; format: string };
+    const t = createTexture.call(this, d) as object;
+    const bpp = desc.format === "r8unorm" ? 1 : 4;
+    texel.set(t, bpp);
+    c.textures.set(t as WebGLTexture, desc.size[0]! * desc.size[1]! * bpp);
+    return t;
+  };
+  wrap(g.GPUTexture!.prototype, "destroy", (t) => void c.textures.delete(t as unknown as WebGLTexture));
+  wrap(g.GPUQueue!.prototype, "copyExternalImageToTexture", (_q, a) => {
+    const size = a[2] as number[];
+    c.uploads += size[0]! * size[1]! * (texel.get((a[1] as { texture: object }).texture) || 4);
+    c.lastUpload = performance.now();
+  });
+  wrap(g.GPUQueue!.prototype, "writeBuffer", (_q, a) => {
+    c.uploads += (a[4] as number | undefined) ?? (a[2] as ArrayBufferView).byteLength;
+  });
+}
 
 // Time spent in other requestAnimationFrame callbacks: the renderer's frames.
 let rafMs = 0;
@@ -248,7 +311,8 @@ window.requestAnimationFrame = (cb: FrameRequestCallback) =>
       cb(t);
     } finally {
       rafMs += performance.now() - s;
-      if (afterFrame && context && c.draws !== draws) afterFrame(context);
+      const drawn = context || gpuCanvas;
+      if (afterFrame && drawn && c.draws !== draws) afterFrame(drawn);
     }
   });
 
@@ -319,6 +383,7 @@ export async function run(name: string, script: Step[] = SCRIPT): Promise<Result
     dropped,
     frameP50: round(pct(sorted, 0.5)),
     frameP95: round(pct(sorted, 0.95)),
+    frameP99: round(pct(sorted, 0.99)),
     frameMax: round(sorted[sorted.length - 1] || 0),
     drawCallsAvg: round(drawn.reduce((a, b) => a + b, 0) / Math.max(1, drawn.length)),
     drawCallsMax: Math.max(0, ...drawn),
@@ -637,13 +702,18 @@ function keepReport(query: string): string {
  * on to `next` if given. `suffix` is added to the app's name ("-warm" for a second pass).
  */
 function report(name: string, r: Result | FocusResult, params: URLSearchParams, suffix: string, last: boolean): void {
-  // The page's name (tvstack, solidtv): the launcher and the collector key results by it.
-  const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + suffix;
+  // The page's name (tvstack, solidtv) and the backend asked for (tvstack-webgl2): the launcher and
+  // the collector key results by it.
+  const asked = params.get("backend");
+  const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + (asked ? "-" + asked : "") + suffix;
   const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean } } }).__renderer;
   const text = JSON.stringify({
     app,
     ...r,
     imageWorker: renderer && renderer.stats ? renderer.stats.imageWorker : undefined,
+    // With ?backend: the backend that drew, and the graphics APIs the browser has.
+    backend: asked ? (window as unknown as { __backend?: () => string }).__backend!() : undefined,
+    apis: asked ? apis() : undefined,
     userAgent: navigator.userAgent,
     screen: [screen.width, screen.height],
   });
@@ -663,6 +733,17 @@ function report(name: string, r: Result | FocusResult, params: URLSearchParams, 
   }
   const next = params.get("next");
   if (next && last) setTimeout(() => (location.href = next), 5000);
+}
+
+function apis(): { webgl: boolean; webgl2: boolean; webgpu: boolean } {
+  const has = (type: string) => {
+    try {
+      return !!document.createElement("canvas").getContext(type);
+    } catch {
+      return false;
+    }
+  };
+  return { webgl: has("webgl"), webgl2: has("webgl2"), webgpu: "gpu" in navigator };
 }
 
 function box(): HTMLElement {
@@ -724,6 +805,7 @@ function fpsOverlay(): void {
 export {
   c as counters,
   setAfterFrame,
+  type Drawn,
   nativeRaf,
   rafMs,
   report,

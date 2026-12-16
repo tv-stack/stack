@@ -331,6 +331,13 @@ export class DynamicTexture implements NodeTexture {
       return 1;
     }
     const gl = b.gl;
+    if (!gl) {
+      // Another API (`backend`): a texture cannot take another size, so it is a new one.
+      if (drawn) b.deleteTexture(drawn.page.texture!);
+      const texture = b.createTexture(w, h, false);
+      b.upload(texture, 0, 0, src, false, bytes);
+      return this._put(host, texture, w, h, bytes);
+    }
     const texture = drawn ? drawn.page.texture : gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     b.bound = texture;
@@ -343,10 +350,20 @@ export class DynamicTexture implements NodeTexture {
     }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
     b.uploadBytes += bytes;
+    return this._put(host, texture, w, h, bytes);
+  }
+
+  // Draws `texture`, of another size than before (or the first one).
+  _put(host: Host, texture: WebGLTexture, w: number, h: number, bytes: number): number {
+    const drawn = this._drawn;
     const rect = { x: 0, y: 0, w, h };
     if (drawn) {
       const page = drawn.page as OwnPage;
       host.bytes -= page.bytes;
+      if (page.texture !== texture) {
+        page.texture = texture;
+        host.owner.invalidateDisplay();
+      }
       page.width = w;
       page.height = h;
       page.bytes = bytes;

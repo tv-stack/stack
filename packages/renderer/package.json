@@ -2,7 +2,7 @@
   "name": "@tv-stack/renderer",
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
-  "description": "A TV renderer: a retained node tree drawn with WebGL1 on demand by one shader in as few draw calls as textures and clips allow, with Canvas2D text in an alpha atlas, shelf-packed image atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay, live canvas and video textures, resizing, exact places with antialiased edges for video, and Solid 2 JSX.",
+  "description": "A TV renderer: a retained node tree drawn with WebGL1 on demand (WebGL2 and WebGPU backends opt-in) by one shader in as few draw calls as textures and clips allow, with Canvas2D text in an alpha atlas, shelf-packed image atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay, live canvas and video textures, resizing, exact places with antialiased edges for video, and Solid 2 JSX.",
   "type": "module",
   "sideEffects": false,
   "files": [
@@ -26,6 +26,18 @@
     "./stats": {
       "types": "./dist/stats.d.ts",
       "import": "./dist/stats.js"
+    },
+    "./webgl2": {
+      "types": "./dist/webgl2.d.ts",
+      "import": "./dist/webgl2.js"
+    },
+    "./webgpu": {
+      "types": "./dist/webgpu.d.ts",
+      "import": "./dist/webgpu.js"
+    },
+    "./gpu": {
+      "types": "./dist/gpu.d.ts",
+      "import": "./dist/gpu.js"
     },
     "./image-url": {
       "types": "./dist/image-url.d.ts",
@@ -64,6 +76,7 @@
     "@solidjs/universal": "^2.0.5",
     "@tv-stack/focus": "workspace:*",
     "@types/node": "^22.0.0",
+    "@webgpu/types": "^0.1.74",
     "solid-js": "^2.0.5"
   },
   "peerDependencies": {

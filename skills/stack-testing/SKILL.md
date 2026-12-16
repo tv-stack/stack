@@ -182,6 +182,14 @@ pixels, text at rest, seams, and a frame played to against the same one drawn fi
 times. `packages/renderer/test/subpixel.test.ts` tests what goes to the GPU (`extra()` of `fake-gl.ts` is
 its second vertex buffer).
 
+`backends.test.ts` picks and falls back between backends on fakes (`test/fake-gpu.ts`: a canvas
+whose contexts each test chooses, a WebGL context that accepts every call, `navigator.gpu` with
+adapters, devices and `lose()`, which records scissors, bundles and copies), draws a renderer on
+them (clips in moving layers, batches off the screen, dynamic textures, a resize after a fallback),
+and checks the instance records (`src/instances.ts`) word by word. How the backends draw (`webgl2.ts`,
+`webgpu.ts`) is checked in a browser: compare their pixels with the benchmark's `backends` script
+(see the `stack-renderer` skill).
+
 ## The example check
 
 `scripts/example-check.mjs` serves `examples/hello` and `examples/host` with `vite preview`

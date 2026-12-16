@@ -20,7 +20,11 @@
 // (default: the first LAN address on the TV's subnet), --port <collector port> (default 5191),
 // --scene mixed (the pages draw the mixed scene of src/mixed/scene.ts, with --rows rows, default
 // 30; results go to results/tv-<app>-mixed.json and results/tv-<app>-mixed-warm.json; with
-// --vvirtual 0 every row is made, into results/tv-<app>-mixed-allrows.json).
+// --vvirtual 0 every row is made, into results/tv-<app>-mixed-allrows.json),
+// --backends <list> (only our page, on one backend of the list per launch, the next one at each
+// launch: webgl, webgl2, webgpu or auto; --runs launches of each; results go to
+// results/tv-tvstack-<backend>[-mixed][-warm].json, with the backend that drew and the graphics APIs
+// the TV has).
 //
 // The TV must be in Developer Mode with this computer's address as the Host PC IP (Apps, type
 // 12345 on the remote, Developer Mode on, the IP, then restart the TV), on the same network. The
@@ -93,9 +97,12 @@ const allRows = mixed && opt("vvirtual", "1") === "0";
 // --images real or real-local (src/images.ts; `node scripts/tmdb.mjs download` first for
 // real-local, whose JPEGs go into the package): results/tv-<app>-mixed-<images>.json.
 const images = opt("images", "generated");
-const apps = opt("apps", "tvstack,solidtv,lightning")
-  .split(",")
-  .filter((a) => ["tvstack", "solidtv", "lightning"].includes(a));
+const backends = (opt("backends") || "").split(",").filter((b) => ["webgl", "webgl2", "webgpu", "auto"].includes(b));
+const apps = backends.length
+  ? backends.map((b) => "tvstack-" + b)
+  : opt("apps", "tvstack,solidtv,lightning")
+      .split(",")
+      .filter((a) => ["tvstack", "solidtv", "lightning"].includes(a));
 if (!apps.length) throw new Error("No valid apps in --apps (use tvstack, solidtv, lightning).");
 const suffix = mixed ? "-mixed" + (allRows ? "-allrows" : "") + (images === "generated" ? "" : "-" + images) : "";
 
@@ -116,7 +123,7 @@ for (const page of ["index", "tvstack", "solidtv", "lightning"])
 // The launcher starts the configured apps by itself once per launch, unless --manual.
 writeFileSync(
   out + "bench-config.js",
-  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_APPS = ${JSON.stringify(apps)};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\nwindow.BENCH_SCENE = ${JSON.stringify(mixed ? `&scene=mixed&rows=${Number(opt("rows", "30"))}${allRows ? "&vvirtual=0" : ""}${images === "generated" ? "" : "&images=" + images}` : "")};\n`,
+  `window.BENCH_REPORT = ${JSON.stringify(packageOnly && !tvIp ? "" : report)};\nwindow.BENCH_AUTO = ${!flag("manual")};\nwindow.BENCH_APPS = ${JSON.stringify(apps)};\nwindow.BENCH_ONE = ${backends.length > 0};\nwindow.BENCH_WARM = ${flag("warm")};\nwindow.BENCH_FOCUS = ${flag("focus")};\nwindow.BENCH_DAMAGE = ${flag("damage")};\nwindow.BENCH_SCENE = ${JSON.stringify(mixed ? `&scene=mixed&rows=${Number(opt("rows", "30"))}${allRows ? "&vvirtual=0" : ""}${images === "generated" ? "" : "&images=" + images}` : "")};\n`,
 );
 writeFileSync(
   out + "icon.png",
@@ -215,8 +222,8 @@ const medianOf = (list) => {
 };
 const median = (list) => ({ ...medianOf(list), runs: list });
 const line = (r, label) =>
-  `${r.renderer}${r.app.endsWith("-warm") ? " (second pass)" : ""} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
-  `${r.frameP50}/${r.frameP95}/${r.frameMax} ms, rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
+  `${r.renderer}${r.backend ? ` (${r.app.split("-")[1]}: ${r.backend})` : ""}${r.app.endsWith("-warm") ? " (second pass)" : ""} on the TV${label}: ${r.fpsAvg} fps (1% low ${r.fpsP1Low}), dropped ${r.dropped}, frame p50/p95/max ` +
+  `${r.frameP50}/${r.frameP95}/${r.frameMax} ms (p99 ${r.frameP99}), rAF work ${r.rafMsAvg} ms (p95 ${r.rafMsP95}), draw calls ` +
   `${r.drawCallsAvg}, textures ${(r.textureBytes / 1048576).toFixed(1)} MB, first frame ${r.firstFrameMs} ms` +
   (r.scene === "mixed"
     ? `, key to frame p50/p95 ${r.latencyP50}/${r.latencyP95} ms${r.mismatches ? `, focus off the script ${r.mismatches} times (${r.firstMismatch})` : ""}` +
@@ -260,9 +267,10 @@ const server = createServer((req, res) => {
       return console.log("A result that is not JSON:", body.slice(0, 200));
     }
     // Past --runs (after a restart by the watchdog), a renderer's results are not kept.
-    if (!got[r.app] || got[r.app].length >= runs) return;
+    if (!got[r.app] || (got[r.app].length >= runs && !backends.length)) return;
     clearTimeout(watchdog);
-    got[r.app].push(r);
+    // A backend that has its runs (the launches go round the list) keeps them.
+    if (got[r.app].length < runs) got[r.app].push(r);
     console.log(
       `\n${r.tap ? focusLine(r, ` (run ${got[r.app].length} of ${runs})`) : line(r, ` (run ${got[r.app].length} of ${runs})`)}\n  ${r.userAgent}`,
     );
@@ -285,6 +293,11 @@ const server = createServer((req, res) => {
       );
       server.close();
       clearTimeout(watchdog);
+    } else if (backends.length) {
+      // Each launch runs one backend: start the next once its last pass is in.
+      if (flag("warm") && !r.app.endsWith("-warm")) return;
+      spawnSync(sdb, ["-s", serial, "shell", "0", "was_kill", APP_ID], { stdio: "ignore" });
+      setTimeout(launch, 3000);
     } else if (
       Object.keys(got).every((a) => got[a].length === got[Object.keys(got)[0]].length || got[a].length >= runs)
     ) {

@@ -48,12 +48,19 @@ Adding an opt-in subpath:
 1. Add `scripts/size/<sub>.ts`: the plain app plus the subpath.
 2. Add its dist module to `OPT_IN` (micro's `solid`, `vite` and `polyfills`, hot-update's
    `js-crypto`, `node` and `node/*`, api's `auth` and `solid`, renderer's `animation`, `virtual`,
-   `stats`, `image-url`, `dynamic-texture`, `resize`, `subpixel`, `solid`, `solid/jsx-runtime` and `solid/nav`, focus's `repeat` and `memory` today).
+   `stats`, `image-url`, `dynamic-texture`, `resize`, `subpixel`, `webgl2`, `webgpu`, `gpu`
+   and `instances` (a module only the backends import), `solid`, `solid/jsx-runtime` and `solid/nav`, focus's `repeat` and `memory` today).
 3. `pnpm build && node scripts/size-check.mjs --write` (its budget), then `pnpm size`.
 
 When an app grew on purpose: `node scripts/size-check.mjs --write`, commit
 `scripts/size-baseline.json`, and say why in the PR body (for a plain app, what each added byte
 pays for: an optional feature belongs in a subpath, where apps that do not use it pay nothing).
+
+A seam in the core for an opt-in part costs every app bytes, so make it one hook the core has
+already: the renderer's `backend` option goes through the line that makes the `subpixel` backend,
+and what else the backends need (their names, the canvas after a fallback) is in their subpaths
+(`activeBackend`). Compare with main built on the same machine: gzip sizes differ by up to 90
+bytes between macOS and CI (Linux).
 
 ## Old engines: Chromium 68
 

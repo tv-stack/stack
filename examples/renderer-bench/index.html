@@ -82,7 +82,9 @@
         var pagesFor = function (list) {
           var out = [];
           list.forEach(function (app) {
-            out.push(app + ".html");
+            // "tvstack-<backend>" (scripts/tizen.mjs --backends): our page on that backend.
+            var parts = app.split("-");
+            out.push(parts[0] + ".html" + (parts[1] ? "?backend=" + parts[1] : ""));
             if (focus && app === "tvstack") out.push("tvstack.html?repeat");
           });
           return out;
@@ -168,6 +170,8 @@
           } catch (e) {}
           var start = round % configured.length;
           var rotated = configured.slice(start).concat(configured.slice(0, start));
+          // --backends: one page per launch, so each starts in a fresh process.
+          if (window.BENCH_ONE) rotated = rotated.slice(0, 1);
           var target = chain(pagesFor(rotated));
           var label = "Run (" + rotated.join(", ") + ")";
           pick(0);

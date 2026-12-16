@@ -35,6 +35,9 @@ const port = Number(arg("port", "5192"));
 // and sizes from the file this run writes, and replace only those of --apps.
 const only = arg("apps", "tvstack,tvstack-all,solidtv,lightning").split(",");
 const merge = process.argv.includes("--merge");
+// --out <name>: results/<name>.json and .md instead of the scene's own. The renderer's backends:
+// --apps tvstack,tvstack-webgl2,tvstack-webgpu,tvstack-auto --scene mixed --out backends-mixed.
+const outName = arg("out", "");
 // --scene mixed: the mixed scene (src/mixed/scene.ts) with --rows rows (default 30), written to
 // results/mixed.json and results/mixed.md.
 // --vvirtual 0: every row of the mixed scene is made (results/mixed-allrows.*). --images real or
@@ -54,6 +57,9 @@ const query = [
 const APPS = [
   { id: "tvstack", name: "@tv-stack/renderer", path: "tvstack.html" },
   { id: "tvstack-all", name: "@tv-stack/renderer, no virtual rails", path: "tvstack.html?virtual=0" },
+  { id: "tvstack-webgl2", name: "@tv-stack/renderer, WebGL2", path: "tvstack.html?backend=webgl2" },
+  { id: "tvstack-webgpu", name: "@tv-stack/renderer, WebGPU", path: "tvstack.html?backend=webgpu" },
+  { id: "tvstack-auto", name: "@tv-stack/renderer, auto", path: "tvstack.html?backend=auto" },
   { id: "solidtv", name: "@solidtv/renderer", path: "solidtv.html" },
   { id: "lightning", name: "@lightningjs/renderer", path: "lightning.html" },
 ]
@@ -138,6 +144,10 @@ async function once(app, rate, profile) {
   await cdp.send("HeapProfiler.collectGarbage");
   const heap = await cdp.send("Runtime.getHeapUsage");
   result.heapBytes = heap.usedSize;
+  if (app.path.includes("backend=")) result.backend = await page.evaluate(() => window.__backend());
+  // A backend that fell back would be measured under another one's name.
+  const asked = /backend=(webgl2|webgpu)/.exec(app.path);
+  if (asked && result.backend !== asked[1]) throw new Error(`${app.name}: drawn by ${result.backend}.`);
   await context.close();
   if (errors.length) throw new Error(`${app.name}: ${errors.join("; ")}`);
   return { result, cpu };
@@ -188,17 +198,22 @@ const medians = (list) => {
 
 const results = [];
 const blankRuns = [];
-for (const app of APPS) {
-  for (const rate of rates) {
-    const list = [];
-    for (let r = 0; r < runs; r++) {
+// The apps take turns within each run, so a busier machine for a while hits them all.
+const lists = {};
+for (const rate of rates)
+  for (let r = 0; r < runs; r++)
+    for (const app of APPS) {
       const { result } = await once(app, rate, false);
-      list.push(result);
+      (lists[`${app.id} ${rate}`] ||= []).push(result);
       console.log(
         `${app.name} x${rate} run ${r + 1}: ${result.fpsAvg} fps, 1% low ${result.fpsP1Low}, dropped ${result.dropped}, p95 ${result.frameP95} ms`,
       );
     }
+for (const app of APPS) {
+  for (const rate of rates) {
+    const list = lists[`${app.id} ${rate}`];
     const med = { app: app.id, renderer: app.name, throttle: rate, runs, gl: list[0].gl, ...medians(list) };
+    if (list[0].backend) med.backend = list[0].backend;
     if (mixed) {
       // The parts by name, each number the median of the runs.
       for (const key of ["phases", "kinds"])
@@ -246,7 +261,8 @@ const meta = {
   gl: results[0] && results[0].gl,
   platform: `${process.platform} ${process.arch}`,
 };
-const name = (mixed ? "mixed" : "results") + (allRows ? "-allrows" : "") + (images !== "generated" ? `-${images}` : "");
+const name =
+  outName || (mixed ? "mixed" : "results") + (allRows ? "-allrows" : "") + (images !== "generated" ? `-${images}` : "");
 let finalResults = results;
 let finalProfiles = profiles;
 let finalSizes = sizes;
@@ -281,10 +297,10 @@ const kb = (b) => (b / 1024).toFixed(1);
 const mb = (b) => (b / 1048576).toFixed(1);
 let md = `Headless Chrome ${meta.chrome}, ${meta.platform}, GPU: ${meta.gl}. Canvas 1920x1080, median of ${runs} runs.${mixed ? ` Mixed scene, ${rows} rows${allRows ? ", every row made" : ", rows made around the screen"}.` : ""} Images: ${images}.\n\n`;
 md +=
-  "| Renderer | CPU | fps avg | fps 1% low | dropped | frame p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |\n";
+  "| Renderer | CPU | fps avg | fps 1% low | dropped | frame p95 / p99 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |\n";
 md += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
 for (const r of finalResults)
-  md += `| ${r.renderer} | ${r.throttle}x | ${r.fpsAvg.toFixed(1)} | ${r.fpsP1Low.toFixed(1)} | ${r.dropped} | ${r.frameP95.toFixed(1)} | ${r.rafMsAvg.toFixed(2)} / ${r.rafMsP95.toFixed(2)} | ${r.keyMsAvg.toFixed(2)} / ${r.keyMsMax.toFixed(1)} | ${r.drawCallsAvg.toFixed(1)} (${r.drawCallsMax}) | ${mb(r.textureBytes)} | ${mb(r.heapBytes)} | ${Math.round(r.firstFrameMs)} |\n`;
+  md += `| ${r.renderer}${r.app === "tvstack-auto" ? ` (${r.backend})` : ""} | ${r.throttle}x | ${r.fpsAvg.toFixed(1)} | ${r.fpsP1Low.toFixed(1)} | ${r.dropped} | ${r.frameP95.toFixed(1)} / ${(r.frameP99 || 1000 / r.fpsP1Low).toFixed(1)} | ${r.rafMsAvg.toFixed(2)} / ${r.rafMsP95.toFixed(2)} | ${r.keyMsAvg.toFixed(2)} / ${r.keyMsMax.toFixed(1)} | ${r.drawCallsAvg.toFixed(1)} (${r.drawCallsMax}) | ${mb(r.textureBytes)} | ${mb(r.heapBytes)} | ${Math.round(r.firstFrameMs)} |\n`;
 if (mixed) md += mixedTables(finalResults);
 md += `\n| App | JavaScript (min) | gzip | by chunk (gzip) |\n| --- | --- | --- | --- |\n`;
 for (const [k, s] of Object.entries(finalSizes))
