@@ -181,6 +181,22 @@ describe("maxStep on a slow device", () => {
     // One 200 ms frame after 16 ms frames moves it as a 34 ms one would.
     expect(run([16, 16, 16, 200])).toBeCloseTo(run([16, 16, 16, 34]), 5);
   });
+
+  test("a spring sent on before every frame (a key each frame) moves by the time between frames, as one sent once does", () => {
+    const run = (again: boolean) => {
+      const { r, at } = fakeRenderer();
+      const a = createAnimator(r);
+      const n = new Node({ y: 0 });
+      const options = { stiffness: 400, damping: 40, maxStep: 34, overshoot: false };
+      a.spring(n, { y: -2000 }, options);
+      for (let t = 1000; t <= 1500; t += 100) {
+        if (again) a.spring(n, { y: -2000 }, options);
+        at(t);
+      }
+      return n.y;
+    };
+    expect(run(true)).toBeCloseTo(run(false), 5);
+  });
 });
 
 describe("overshoot", () => {

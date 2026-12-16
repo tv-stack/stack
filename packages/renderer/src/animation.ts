@@ -185,7 +185,7 @@ export function createAnimator(renderer: Renderer): Animator {
   function add(
     node: Node,
     to: Partial<Record<AnimatedProp, number>>,
-    make: (prop: AnimatedProp, from: number, to: number, velocity: number) => Track,
+    make: (prop: AnimatedProp, from: number, to: number, velocity: number, last: number) => Track,
     keep: boolean,
   ): Animation {
     const promises: Promise<void>[] = [];
@@ -195,6 +195,7 @@ export function createAnimator(renderer: Renderer): Animator {
       const value = to[prop]!;
       const i = find(node, prop);
       let velocity = 0;
+      let last = -1;
       const from = (node as unknown as Record<string, number>)[prop]!;
       if (keep && (i >= 0 ? tracks[i]!.to === value && tracks[i]!.duration >= 0 : from === value)) {
         // Already going there (or there): the running tween goes on, as a CSS transition does
@@ -209,12 +210,13 @@ export function createAnimator(renderer: Renderer): Animator {
       }
       if (i >= 0) {
         velocity = tracks[i]!.velocity;
+        last = tracks[i]!.last;
         tracks[i]!.done();
         tracks.splice(i, 1);
       }
       let done!: () => void;
       promises.push(new Promise<void>((r) => (done = r)));
-      const track = make(prop, from, value, velocity);
+      const track = make(prop, from, value, velocity, last);
       track.done = done;
       tracks.push(track);
       mine.push(track);
@@ -279,10 +281,13 @@ export function createAnimator(renderer: Renderer): Animator {
       return add(
         node,
         to,
-        (prop, from, value, velocity) => {
+        (prop, from, value, velocity, last) => {
           const k = base(node, prop, from, value);
           k.duration = -1;
           k.velocity = velocity;
+          // Sent on while it runs: its next frame moves it by the time since the last one, as if it had
+          // not been replaced (a key each frame on a slow device would otherwise run it in slow motion).
+          k.last = last;
           if (options.stiffness) k.stiffness = options.stiffness;
           if (options.damping) k.damping = options.damping;
           if (options.mass) k.mass = options.mass;
