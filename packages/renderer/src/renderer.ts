@@ -349,6 +349,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     budget: options.textBudget === undefined ? 16 * 1024 * 1024 : options.textBudget,
   });
   const canvasText = new CanvasText();
+  canvasText.ratio = ratio;
 
   // --- quads ---
   let cap = 1024;
@@ -2069,6 +2070,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     screen,
     redraw: (x, y, w, h, r) => {
       preload *= r / ratio;
+      if (r !== ratio) {
+        // Text is measured at the size it is drawn at: widths at the old ratio are stale.
+        canvasText.ratio = r;
+        canvasText.widths.clear();
+      }
       ratio = r;
       shown = true;
       addDamage(x, y, w, h);

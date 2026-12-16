@@ -856,6 +856,33 @@ describe("resize", () => {
     expect(layouts).toHaveLength(1);
   });
 
+  test("a ratio change measures text again at the size it is now drawn at", () => {
+    // Spacing that tightens as the font grows: 10 per character at 20px, 18 at 40px (9 per stage pixel).
+    const ctx = {
+      font: "",
+      fillStyle: "",
+      textBaseline: "alphabetic",
+      measureText: (text: string) => ({
+        width: text.length * (ctx.font.includes(" 40px ") ? 18 : 10),
+        actualBoundingBoxAscent: 14,
+      }),
+      clearRect() {},
+      fillText() {},
+    };
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    const { renderer } = fakeRenderer({ width: 1000, height: 600, ratio: 1 });
+    const label = renderer.createNode({ text: "Zoom in", fontSize: 20, fontFamily: "system-ui" });
+    renderer.root.insert(label);
+    renderer.flush();
+    expect(label.w).toBe(70);
+    expect(renderer.measureText("Zoom in", { fontSize: 20, fontFamily: "system-ui" }).width).toBe(70);
+
+    resize(renderer, 1000, 600, 2);
+    renderer.flush();
+    expect(label.w).toBe(63);
+    expect(renderer.measureText("Zoom in", { fontSize: 20, fontFamily: "system-ui" }).width).toBe(63);
+  });
+
   test("reveals off-screen nodes when viewport grows and culls nodes when viewport shrinks", () => {
     const { renderer, drawn } = fakeRenderer({ width: 800, height: 600 });
     const near = renderer.createNode({ x: 10, y: 10, w: 100, h: 100, color: 0xff0000ff });

@@ -1,102 +1,102 @@
 {
   "plain-api": {
     "min": 3479,
-    "gzip": 1654
+    "gzip": 1646
   },
   "plain-focus": {
     "min": 7270,
-    "gzip": 2953
+    "gzip": 2977
   },
   "plain-host": {
     "min": 4336,
-    "gzip": 1953
+    "gzip": 1946
   },
   "plain-hot-update": {
     "min": 22234,
-    "gzip": 8347
+    "gzip": 8348
   },
   "plain-player-tiktok": {
     "min": 5056,
-    "gzip": 2390
+    "gzip": 2377
   },
   "plain-player-youtube": {
     "min": 5285,
-    "gzip": 2486
+    "gzip": 2479
   },
   "plain-remote": {
     "min": 126,
-    "gzip": 126
+    "gzip": 125
   },
   "plain-renderer": {
-    "min": 47324,
-    "gzip": 18001
+    "min": 47561,
+    "gzip": 18189
   },
   "animation": {
-    "min": 49910,
-    "gzip": 19203
+    "min": 49844,
+    "gzip": 19151
   },
   "api-auth": {
     "min": 4612,
-    "gzip": 2136
+    "gzip": 2119
   },
   "api-solid": {
     "min": 4367,
-    "gzip": 1965
+    "gzip": 1962
   },
   "dynamic-texture-resize": {
-    "min": 52601,
-    "gzip": 19794
+    "min": 52852,
+    "gzip": 19992
   },
   "dynamic-texture": {
-    "min": 51802,
-    "gzip": 19499
+    "min": 52042,
+    "gzip": 19703
   },
   "focus-memory": {
     "min": 7970,
-    "gzip": 3266
+    "gzip": 3286
   },
   "focus-repeat": {
     "min": 8564,
-    "gzip": 3513
+    "gzip": 3539
   },
   "image-url": {
-    "min": 47431,
-    "gzip": 18040
+    "min": 47668,
+    "gzip": 18231
   },
   "js-crypto": {
     "min": 25797,
-    "gzip": 10275
+    "gzip": 10336
   },
   "polyfills": {
     "min": 5231,
-    "gzip": 2335
+    "gzip": 2328
   },
   "renderer-solid-nav": {
-    "min": 67134,
-    "gzip": 25729
+    "min": 67069,
+    "gzip": 25690
   },
   "renderer-solid": {
-    "min": 57670,
-    "gzip": 21829
+    "min": 57912,
+    "gzip": 22085
   },
   "resize": {
-    "min": 48123,
-    "gzip": 18301
+    "min": 48372,
+    "gzip": 18493
   },
   "solid": {
     "min": 4621,
-    "gzip": 2032
+    "gzip": 2027
   },
   "stats": {
-    "min": 48336,
-    "gzip": 18436
+    "min": 48573,
+    "gzip": 18631
   },
   "subpixel": {
-    "min": 55671,
-    "gzip": 21136
+    "min": 55821,
+    "gzip": 21321
   },
   "virtual": {
-    "min": 53446,
-    "gzip": 20667
+    "min": 53377,
+    "gzip": 20620
   }
 }

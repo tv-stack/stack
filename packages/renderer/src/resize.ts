@@ -38,6 +38,8 @@ export function resize(renderer: Renderer, width: number, height: number, ratio?
     if (st) st.clip = screen;
     if (ratioChanged) {
       if (st) st.keysFor = null;
+      // Its text is measured at the new ratio (a font's spacing can change with its size).
+      n.measure();
       n.flags |= DIRTY_VISUAL | DIRTY_TRANSFORM | (n.children.length ? DIRTY_CHILD : 0);
     } else if (waits) n.mark(DIRTY_VISUAL);
     for (let i = 0; i < n.children.length; i++) visit(n.children[i]!);

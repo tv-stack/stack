@@ -128,6 +128,11 @@ export function layoutText(
   };
 }
 
+/** `font` (a CSS font, as `cssFont` writes it) at `ratio` times its size. */
+function scaleFont(font: string, ratio: number): string {
+  return font.replace(/\s(\d+(?:\.\d+)?)px\s/, (_, size: string) => ` ${Number(size) * ratio}px `);
+}
+
 /**
  * Canvas2D text: a cached `measureText`, and lines drawn white on a canvas whose alpha becomes an
  * alpha atlas entry.
@@ -138,8 +143,15 @@ export class CanvasText {
   declare widths: Map<string, number>;
   declare measure: MeasureFn;
   declare capHeight: CapHeightFn;
+  /**
+   * Canvas pixels per stage pixel: lines are measured at the size they are drawn at, then scaled
+   * back, so a font whose spacing changes with its size (a system font's tracking) lays out as wide
+   * as its glyphs show. Set by the renderer, which clears `widths` when it changes.
+   */
+  declare ratio: number;
 
   constructor() {
+    this.ratio = 1;
     this.canvas = undefined;
     this.ctx = undefined;
     this.widths = new Map();
@@ -149,8 +161,9 @@ export class CanvasText {
       if (w === undefined) {
         const ctx = this.context();
         if (!ctx) return text.length * 10;
-        if (ctx.font !== font) ctx.font = font;
-        w = ctx.measureText(text).width;
+        const scaled = scaleFont(font, this.ratio);
+        if (ctx.font !== scaled) ctx.font = scaled;
+        w = ctx.measureText(text).width / this.ratio;
         if (this.widths.size > 20000) this.widths.clear();
         this.widths.set(key, w);
       }
@@ -195,7 +208,7 @@ export class CanvasText {
       canvas.width = w;
       canvas.height = h;
     } else ctx.clearRect(0, 0, w, h);
-    ctx.font = `${font.replace(/\s\d+(\.\d+)?px\s/, ` ${fontSize * ratio}px `)}`;
+    ctx.font = scaleFont(font, ratio);
     ctx.fillStyle = "#fff";
     // On the context's default `alphabetic` baseline, which nothing here changes.
     ctx.fillText(text, 1, baseline * ratio);
