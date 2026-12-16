@@ -44,4 +44,24 @@ describe("CanvasText", () => {
     new CanvasText().raster("Play", "normal 30px Roboto", 30, 40, 30.5, 2);
     expect(drawn).toEqual([{ text: "Play", x: 1, y: 61, baseline: "alphabetic" }]);
   });
+
+  test("a line is measured at the size it is drawn at, then scaled back to the stage", () => {
+    // A font whose spacing tightens as it grows (a system font's tracking): 10 per character at
+    // 30px, 18 (9 per stage pixel) at 60px.
+    const fonts: string[] = [];
+    const ctx = {
+      font: "",
+      measureText: (text: string) => (
+        fonts.push(ctx.font),
+        { width: text.length * (ctx.font.includes(" 60px ") ? 18 : 10) }
+      ),
+    };
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    const text = new CanvasText();
+    expect(text.measure("Play", "normal 30px Roboto")).toBe(40);
+    text.ratio = 2;
+    text.widths.clear();
+    expect(text.measure("Play", "normal 30px Roboto")).toBe(36);
+    expect(fonts).toEqual(["normal 30px Roboto", "normal 60px Roboto"]);
+  });
 });
