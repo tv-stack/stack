@@ -218,7 +218,8 @@ on from where it was and ends that much later (off on a tween, which keeps to th
 a spring). A `maxStep` you give follows the device: a frame is capped only when it is also longer
 than twice the recent frames' average, so on a TV whose every frame is long the animation keeps to
 the clock instead of running in slow motion, and only a frame much longer than its neighbours is
-cut. And `overshoot: false` (a spring) stops a spring on its target when it would go past it.
+cut. A spring sent on while it runs (a new target each key) keeps its speed and the time of its last
+frame, so a target set every frame does not slow it down. And `overshoot: false` (a spring) stops a spring on its target when it would go past it.
 
 ```ts
 animator.spring(list, { y: -960 }, { stiffness: 400, damping: 40, maxStep: 34, overshoot: false });
