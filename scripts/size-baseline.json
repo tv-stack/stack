@@ -76,8 +76,8 @@
     "gzip": 25690
   },
   "renderer-gpu": {
-    "min": 64566,
-    "gzip": 23788
+    "min": 64806,
+    "gzip": 24088
   },
   "renderer-solid": {
     "min": 57912,
@@ -88,12 +88,12 @@
     "gzip": 18493
   },
   "renderer-webgl2": {
-    "min": 55012,
-    "gzip": 20814
+    "min": 55272,
+    "gzip": 21101
   },
   "renderer-webgpu": {
-    "min": 58474,
-    "gzip": 21864
+    "min": 58454,
+    "gzip": 22022
   },
   "solid": {
     "min": 4621,

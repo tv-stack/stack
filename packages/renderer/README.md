@@ -463,7 +463,7 @@ createRenderer({ backend: (await requestWebGPU({ fallback: webgl2 })) || webgl2 
 
 | Export                                               | What it does                                                                                                                                                                                                                 |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `webgl2` (`./webgl2`)                                | The WebGL2 backend. Without a WebGL2 context it gives the WebGL1 one; where WebGL2 is there but its shaders do not build, the WebGL1 programs on the WebGL2 context.                                                         |
+| `webgl2` (`./webgl2`)                                | The WebGL2 backend. Without a WebGL2 context it gives the WebGL1 one; where WebGL2 is there but its shaders do not build, it warns in the console and gives the WebGL1 one (named `"webgl"`).                                |
 | `requestWebGPU(options?)` (`./webgpu`)               | Resolves to a backend, or `null` without `navigator.gpu`, an adapter or a device. Options: `powerPreference` (default `"high-performance"`), `fallback` (the backend used when the device is lost for good; default WebGL1). |
 | `pickBackend(backends?, powerPreference?)` (`./gpu`) | Resolves to the first of `backends` (default `["webgpu", "webgl2", "webgl"]`) the device has; WebGL1 is the last resort whether listed or not.                                                                               |
 | `createGpuRenderer(options?)` (`./gpu`)              | `pickBackend(options.backends, options.powerPreference)`, then `createRenderer` with it. An app's own `backend` is used as it is.                                                                                            |
@@ -472,8 +472,8 @@ createRenderer({ backend: (await requestWebGPU({ fallback: webgl2 })) || webgl2 
 `backend` takes a class (the renderer makes it with `new`, on its canvas) that implements the
 exported `Backend` type.
 
-What each one does with its API, beyond the WebGL1 backend (same batches, same draw calls; a batch
-wholly off the screen is skipped by all three):
+What each one does with its API, beyond the WebGL1 backend (the same batches; what is wholly off
+the screen is skipped, by WebGPU only when a whole bundle is, so it makes a few more draw calls):
 
 - **WebGL2**: the quads are **instances**. One record of 24 words per quad, in draw order, in an
   RGBA32UI texture the vertex shader reads with `texelFetch`; a batch is one
@@ -503,20 +503,21 @@ hears of every loss the same way: the backend sends `webglcontextlost` and
 benchmark's home screen (3 focus states, with and without virtual rails) and mixed scene (4 places
 down the page) drawn by each backend, and compares them with WebGL1 pixel by pixel:
 
-| State                                   | WebGL2 vs WebGL1 | WebGPU vs WebGL1                   | WebGPU drawn upside down (`--flip`) |
-| --------------------------------------- | ---------------- | ---------------------------------- | ----------------------------------- |
-| home: hero ("Play" focused)             | 0 pixels         | 784 of 2,073,600, max difference 1 | 0 pixels                            |
-| home: rail (third card focused)         | 0 pixels         | 47, max difference 1               | 0 pixels                            |
-| home: down (fourth rail, page scrolled) | 0 pixels         | 53, max difference 1               | 0 pixels                            |
-| mixed: top, 6, 14 and 22 Downs away     | 0 pixels         | 0 pixels                           | 0 pixels                            |
+| State                                   | WebGL2 vs WebGL1 | WebGPU vs WebGL1 | WebGPU upside down (`--flip`) |
+| --------------------------------------- | ---------------- | ---------------- | ----------------------------- |
+| home: hero ("Play" focused)             | 3,103 pixels     | 784 pixels       | 0 pixels                      |
+| home: rail (third card focused)         | 267 pixels       | 47 pixels        | 0 pixels                      |
+| home: down (fourth rail, page scrolled) | 1,844 pixels     | 53 pixels        | 0 pixels                      |
+| mixed: top, 6 and 22 Downs away         | 0 pixels         | 0 pixels         | 0 pixels                      |
+| mixed: 14 Downs away                    | 0 pixels         | 0 pixels         | 98 pixels                     |
 
-WebGPU's differing pixels are all on the gradient fills of the home screen, one step in one
-channel: WebGL in Chrome draws the canvas bottom row first and flips it (ANGLE), WebGPU top row
-first, so a gradient's interpolated color can land on the other side of half a step. With `--flip`
-(the capture script draws WebGPU upside down too, and turns the captures back) nothing differs.
+Of 2,073,600 pixels, and every one that differs is one step (of 255) off in a channel, which the eye
+does not see. WebGPU's on the home screen come from the direction the canvas is drawn in: WebGL in
+Chrome draws the bottom row first and flips it (ANGLE), so a gradient's interpolated color can land
+on the other side of half a step; drawn upside down too (`--flip`), they are gone.
 
-**Cost.** `pnpm size`, gzipped, on top of the plain renderer: `./webgl2` +2.7 KB, `./webgpu`
-+3.8 KB, `./gpu` (both) +5.7 KB. The `backend` option adds 10 bytes gzipped to an app that imports
+**Cost.** `pnpm size`, gzipped, on top of the plain renderer: `./webgl2` +2.9 KB, `./webgpu`
++3.8 KB, `./gpu` (both) +5.8 KB. The `backend` option adds 10 bytes gzipped to an app that imports
 none of them.
 
 ### `@tv-stack/renderer/solid`

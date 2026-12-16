@@ -208,6 +208,10 @@ create its canvas through `document`.
   channel of an R8 page); WebGPU's are the same math in WGSL (`SHADER` in `webgpu.ts`). A change
   to a shader of `gl.ts` changes all three, and so does a change to `GLBackend.draw` (what it
   skips, how it clips): then run `backends` (below).
+- WebGL2 has GLSL ES 3.00, not 3.10 (no `unpackUnorm4x8`), and the unit tests' fake WebGL accepts
+  any shader: a backend whose shader does not compile falls back to `GLBackend`, named `"webgl"`,
+  with a console warning. `backends` and `bench` fail when the backend that drew is not the one
+  asked for; on a TV, read `backend` in the result before believing its numbers.
 - WebGPU: one render pass a frame, the whole canvas (it ignores `damage`). The batches are recorded
   as render bundles (`record`, one per run of batches with the same clip and layer) when the draw
   order changes, and replayed with `executeBundles`. A clip in a layer moves its batch's `scissor`
@@ -374,8 +378,8 @@ pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --backends w
 
 `scripts/backends.mjs` captures each backend (`tvstack.html?backend=`) at fixed states of the home
 and mixed scenes by copying each drawn frame onto a 2D canvas in the frame's own task, and diffs
-them against WebGL1 (exit 1 on a difference, as on the home screen with WebGPU without `--flip`, or
-on a page that fell back). `bench.mjs --out <name>` writes `results/<name>.{json,md}`; the apps take
+them against WebGL1 (exit 1 on a difference, also the one-step ones of the home screen's gradients, or on a page that
+fell back). `bench.mjs --out <name>` writes `results/<name>.{json,md}`; the apps take
 turns within each run. `tizen.mjs --backends` runs our page on one backend per launch
 (`results/tv-tvstack-<backend>[-mixed][-warm].json`, with `backend`, the one that drew, and `apis`,
 what the TV has). `src/bench.ts` counts WebGPU draws, textures and uploads by wrapping its
