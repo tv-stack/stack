@@ -128,6 +128,7 @@ pnpm vitest run packages/micro/test/compat.test.ts
 pnpm size
 
 # Record the current sizes of every size app as the new baseline (each app's budget; only when growth is intended; commit scripts/size-baseline.json)
+# CI's gzip (Linux) comes out about 0.5% larger than a Mac's for the same bytes (min sizes match): when the gap matters, take the gzip sizes from the CI run's `pnpm size` log
 node scripts/size-check.mjs --write
 
 # Chromium 68 check of every built .js file and index.html (run `pnpm build` first)
