@@ -38,6 +38,10 @@ out highp vec2 v_uv;
 out vec3 v_params;
 out vec4 v_color;
 out vec4 v_border;
+// The 4 bytes of a word, lowest first, 0 to 1 (unpackUnorm4x8 is GLSL ES 3.10: WebGL2 has not got it).
+vec4 unpack(uint w) {
+  return vec4(uvec4(w, w >> 8, w >> 16, w >> 24) & 255u) / 255.0;
+}
 void main() {
   int q = u_base + gl_InstanceID;
   ivec2 c = ivec2((q % ${PER_ROW}) * ${TEXELS}, q / ${PER_ROW});
@@ -57,9 +61,9 @@ void main() {
   v_p = vec2(r ? loc.z : loc.x, b ? loc.w : loc.y) - v_hs;
   v_uv = vec2(r ? uv.z : uv.x, b ? uv.w : uv.y);
   v_params = vec3(sp.zw, uintBitsToFloat(t4.x));
-  vec4 k = unpackUnorm4x8(cs[gl_VertexID]);
+  vec4 k = unpack(cs[gl_VertexID]);
   v_color = vec4(k.rgb * k.a, k.a);
-  k = unpackUnorm4x8(t4.z);
+  k = unpack(t4.z);
   v_border = vec4(k.rgb * k.a, k.a);
 }`;
 
@@ -313,16 +317,16 @@ class GL2Backend implements Backend {
 
 /**
  * The WebGL2 backend, for `createRenderer({ backend: webgl2 })`. Where the canvas has no WebGL2
- * context it gives the WebGL1 backend; where WebGL2 is there but its shaders do not build, the
- * WebGL1 programs on the WebGL2 context.
+ * context it gives the WebGL1 backend; where WebGL2 is there but its shaders do not build, it warns
+ * and gives the WebGL1 backend on the WebGL2 context (its name is then `"webgl"`).
  */
 export const webgl2 = function (canvas: HTMLCanvasElement, attributes: WebGLContextAttributes): Backend {
   const gl = canvas.getContext("webgl2", attributes);
   if (gl)
     try {
       return new GL2Backend(canvas, gl);
-    } catch {
-      // The WebGL1 programs.
+    } catch (e) {
+      console.warn("The WebGL2 backend cannot start, drawing with the WebGL1 one.", e);
     }
   return new GLBackend(canvas, attributes, !!gl);
 } as unknown as BackendClass;

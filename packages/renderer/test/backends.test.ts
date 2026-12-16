@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { createRenderer, type BackendClass } from "@tv-stack/renderer";
 import { createDynamicTexture } from "@tv-stack/renderer/dynamic-texture";
 import { activeBackend, pickBackend } from "@tv-stack/renderer/gpu";
@@ -15,6 +15,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 let gpu: FakeGPU | null = null;
 afterEach(() => {
+  vi.restoreAllMocks();
   if (gpu) gpu.remove();
   gpu = null;
   delete (globalThis as { document?: unknown }).document;
@@ -79,10 +80,12 @@ describe("webgl2", () => {
   });
 
   test("the WebGL1 programs on the WebGL2 context when its shaders do not build", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const canvas = fakeCanvas({ webgl2: fakeGL(true) });
     const backend = new webgl2(asCanvas(canvas), attributes);
     expect(backend).toBeInstanceOf(GLBackend);
-    expect(nameOf(backend)).toBe("webgl2");
+    expect(nameOf(backend)).toBe("webgl");
+    expect(warn).toHaveBeenCalledOnce();
   });
 });
 

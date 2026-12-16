@@ -3,7 +3,7 @@
 // order; an instanced backend draws each batch as one run of instances, so it keeps one record
 // per quad in the order the index buffer gives, and rewrites only the records of quads that
 // changed.
-import { QUAD_FLOATS, VERTEX_FLOATS, type Backend, type Batch, type GLBackend } from "./gl";
+import { QUAD_FLOATS, VERTEX_FLOATS, type Backend, type Batch } from "./gl";
 
 /**
  * 32-bit words per instance: the corners (x0, y0, x1, y1), the local corners, the texture
@@ -150,7 +150,7 @@ export function offScreen(b: Batch, offsets: Float32Array, at: number, w: number
   return box[0]! + x >= w || box[2]! + x <= 0 || box[1]! + y >= h || box[3]! + y <= 0;
 }
 
-/** The name of the API a backend draws with: `"webgl"`, `"webgl2"` or `"webgpu"`. */
+/** The name of a backend: `"webgl"` (the root entry's, also on a WebGL2 context), `"webgl2"` or `"webgpu"`. */
 export function nameOf(b: Backend): string {
-  return b.name || ((b as GLBackend).webgl2 ? "webgl2" : "webgl");
+  return b.name || "webgl";
 }

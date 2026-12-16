@@ -145,6 +145,9 @@ async function once(app, rate, profile) {
   const heap = await cdp.send("Runtime.getHeapUsage");
   result.heapBytes = heap.usedSize;
   if (app.path.includes("backend=")) result.backend = await page.evaluate(() => window.__backend());
+  // A backend that fell back would be measured under another one's name.
+  const asked = /backend=(webgl2|webgpu)/.exec(app.path);
+  if (asked && result.backend !== asked[1]) throw new Error(`${app.name}: drawn by ${result.backend}.`);
   await context.close();
   if (errors.length) throw new Error(`${app.name}: ${errors.join("; ")}`);
   return { result, cpu };
