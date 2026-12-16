@@ -161,10 +161,9 @@ export class CanvasText {
       if (w === undefined) {
         const ctx = this.context();
         if (!ctx) return text.length * 10;
-        const r = this.ratio;
-        const scaled = r === 1 ? font : scaleFont(font, r);
+        const scaled = scaleFont(font, this.ratio);
         if (ctx.font !== scaled) ctx.font = scaled;
-        w = ctx.measureText(text).width / r;
+        w = ctx.measureText(text).width / this.ratio;
         if (this.widths.size > 20000) this.widths.clear();
         this.widths.set(key, w);
       }
