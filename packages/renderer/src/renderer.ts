@@ -867,33 +867,49 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const h = node._h * node.ws * ratio;
     return x + w + preload > 0 && x - preload < canvas.width && y + h + preload > 0 && y - preload < canvas.height;
   }
-  // No room on the GPU: layer quads far off the screen let go of their pictures (written again this
-  // frame). Returns whether any still held one, so the retry can come at once; a quad that gave its
-  // picture up holds none, so a GPU full of what is near only waits for the usual retry.
+  // No room on the GPU: layer quads far off the screen let go of their pictures and text lines
+  // (written again this frame). Returns whether any still held one, so the retry can come at once; a
+  // quad that gave them up holds none, so a GPU full of what is near only waits for the usual retry.
   function squeeze(): boolean {
     tightUntil = now() + TIGHT_MS;
     let freed = false;
-    imageUsers.forEach((set) =>
-      set.forEach((n) => {
-        const st = n.draw as DrawState | undefined;
-        if (!st || !st.layer || !st.imageEntry || isNear(n, st.layer.layerIndex)) return;
-        n.mark(DIRTY_VISUAL);
-        freed = true;
-      }),
-    );
+    const give = (n: Node) => {
+      const st = n.draw as DrawState | undefined;
+      if (!st || !st.layer || isNear(n, st.layer.layerIndex)) return;
+      let holds = !!st.imageEntry;
+      for (let i = 0; !holds && i < st.textEntries.length; i++) holds = !!st.textEntries[i];
+      if (!holds) return;
+      n.mark(DIRTY_VISUAL);
+      freed = true;
+    };
+    imageUsers.forEach((set) => set.forEach(give));
+    textUsers.forEach((set) => set.forEach(give));
     return freed;
   }
+  // Whether far layer quads give their textures up now.
+  const tight = () => tightUntil > 0 && now() < tightUntil;
 
   // Decoded images the GPU had no room for (everything in its pages was on the screen): tried again
   // a little later, when what is drawn has changed. Until then their nodes show their placeholder.
   const noRoom: Pending[] = [];
+  // Text nodes with a line the GPU had no room for: written again with the images.
+  const noRoomText = new Set<Node>();
   let noRoomTimer: ReturnType<typeof setTimeout> | undefined;
   const retryNoRoom = () => {
     noRoomTimer = undefined;
     for (const p of noRoom) ready.push(p);
     noRoom.length = 0;
+    noRoomText.forEach((n) => n.mark(DIRTY_VISUAL));
+    noRoomText.clear();
     requestFrame();
   };
+  // No room for a texture: far layer quads give theirs up, and what waits is tried again after
+  // NO_ROOM_RETRY ms, or at once when some were given up.
+  function noRoomRetry(): void {
+    const freed = squeeze();
+    if (noRoomTimer !== undefined && freed) clearTimeout(noRoomTimer);
+    if (noRoomTimer === undefined || freed) noRoomTimer = setTimeout(retryNoRoom, freed ? 0 : NO_ROOM_RETRY);
+  }
 
   function uploadReady(force: boolean, quiet: boolean): void {
     while (ready.length && (force || now() < budgetEnd)) {
@@ -910,9 +926,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         noRoom.push(p);
         // Pictures far off the screen that a layer still holds give up their place (this frame's
         // write, then the draw order built again): the retry right after can take it.
-        const freed = squeeze();
-        if (noRoomTimer !== undefined && freed) clearTimeout(noRoomTimer);
-        if (noRoomTimer === undefined || freed) noRoomTimer = setTimeout(retryNoRoom, freed ? 0 : NO_ROOM_RETRY);
+        noRoomRetry();
         break;
       }
       force = false;
@@ -950,9 +964,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, t.baseline, ratio);
     e = texts.tryAdd(key, r.w, r.h, frame) || null;
-    // No room on the GPU now: written again in a later frame.
+    // No room on the GPU now: written again once far quads gave theirs up, or a little later (not in
+    // every frame: the line is rasterised each time).
     if (!e) {
-      writeLater.add(node);
+      noRoomText.add(node);
+      noRoomRetry();
       return null;
     }
     e.onEvict = () => touchUsers(textUsers, key);
@@ -1083,7 +1099,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       entry = images.get(key) || null;
       // Short of GPU memory, a layer's quad far off the screen gives its picture up.
-      if (entry && L > 0 && !near && tightUntil > 0 && now() < tightUntil) {
+      if (entry && L > 0 && !near && tight()) {
         givenUp.push(entry);
         gave = true;
         entry = null;
@@ -1262,7 +1278,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     st.textEntries.length = lines.length;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
-      const e = inView || near ? textEntry(node, keys[i]!, line.text, t!) : texts.get(keys[i]!) || null;
+      let e = inView || near ? textEntry(node, keys[i]!, line.text, t!) : texts.get(keys[i]!) || null;
+      // Short of GPU memory, a layer's line far off the screen gives its place up, as a picture does.
+      if (e && L > 0 && !near && tight()) {
+        givenUp.push(e);
+        if (st.text[i]! >= 0 && ordered[st.text[i]!]) displayDirty = true;
+        e = null;
+      }
       st.textEntries[i] = e;
       if (!e && !(inView || near)) waits = true;
       if (!e) {
@@ -1460,6 +1482,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     unuse(imageUsers, st.imageKey, node);
     for (const k of st.textKeys) unuse(textUsers, k, node);
     writeLater.delete(node);
+    noRoomText.delete(node);
     needy.delete(node);
     if (node.layerIndex > 0) releaseLayer(node);
     node.draw = undefined;
@@ -1892,7 +1915,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       shownHash = hash;
       shown = true;
     }
-    gl.uploadIndices(indices, indexCount);
+    if (!gl.uploadIndices(indices, indexCount)) retryBuffers(false);
     displayDirty = false;
     stats.rebuilt = true;
     // Pictures given up that no quad of the order holds any more: evicted before anything else.
@@ -1903,6 +1926,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   function flushVertices(): void {
     if (!dirtySlots.length) return;
+    // The GPU had no memory for the buffer: nothing is sent until the retry sends all of it.
+    if (buffersWait) {
+      dirtySlots = [];
+      return;
+    }
     const ranges: number[] = [];
     {
       dirtySlots.sort((p, q) => p - q);
@@ -1919,8 +1947,29 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       ranges.push(a, b);
     }
-    gl.uploadVertices(data, cap, ranges);
+    // A buffer the GPU had no memory for holds what it holds: all of it is sent again later.
+    if (!gl.uploadVertices(data, cap, ranges)) retryBuffers();
     dirtySlots = [];
+  }
+
+  // Vertices or indices the GPU had no memory for: sent again whole after NO_ROOM_RETRY ms (a frame
+  // that builds the draw order again, so both go), until the GPU takes them. Nothing waits for a
+  // change on the screen, and frames in between send nothing (a full upload each frame would cost a
+  // held key on a TV).
+  let buffersTimer: ReturnType<typeof setTimeout> | undefined;
+  let buffersWait = false;
+  function retryBuffers(vertices = true): void {
+    if (vertices) buffersWait = true;
+    if (buffersTimer !== undefined || destroyed) return;
+    buffersTimer = setTimeout(() => {
+      buffersTimer = undefined;
+      buffersWait = false;
+      displayDirty = true;
+      dirtySlots.push(0);
+      // Drawn though no quad changed: the screen showed what the GPU had lost.
+      shown = true;
+      requestFrame();
+    }, NO_ROOM_RETRY);
   }
 
   // --- the loop ---
@@ -2121,6 +2170,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ready.length = 0;
     for (const p of noRoom) p.decoded!.close();
     noRoom.length = 0;
+    noRoomText.clear();
+    // New buffers: all of the quads go at the next frame.
+    buffersWait = false;
     for (const p of readyPreloads) p.decoded!.close();
     readyPreloads.length = 0;
     preloadQueue.clear();
@@ -2234,6 +2286,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     destroy() {
       destroyed = true;
       clearTimeout(noRoomTimer);
+      clearTimeout(buffersTimer);
       decoder.destroy();
       canvas.removeEventListener("webglcontextlost", onLost, false);
       canvas.removeEventListener("webglcontextrestored", onRestored, false);

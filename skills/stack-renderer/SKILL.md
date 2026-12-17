@@ -217,8 +217,18 @@ create its canvas through `document`.
   such time, `writeNode` gives a far layer quad no image (`givenUp`, then the draw order is built
   again and those entries go first), and `needy` asks for it again near the screen. It runs only
   when there is no room: a GPU with memory to spare does none of it. Test "a GPU short of memory"
-  in `renderer.test.ts` (`fakeRenderer(options, imagePages)`: past that many image pages,
-  `OUT_OF_MEMORY`).
+  in `renderer.test.ts` (`fakeRenderer(options, { imagePages, textPages, bufferBytes })`: past them,
+  `OUT_OF_MEMORY`; `gpu` changes them as the test goes). Text lines take the same path: a line with no
+  room waits in `noRoomText` and is written again with the images (never every frame), and far layer
+  lines give their entries up under `squeeze`.
+- Anything deferred or refused must come back by itself: the renderer draws only on a change, so a
+  retry that changes nothing visible sets `shown` itself. `uploadVertices` and `uploadIndices` read
+  `OUT_OF_MEMORY` after `bufferData` and keep no size the GPU did not take (`-1`); `retryBuffers`
+  sends both again whole after `NO_ROOM_RETRY` ms (frames in between send no vertices) and draws that
+  frame. Without it, every quad written before a failed grow stayed lost until something rewrote it
+  (seen on a TV as menu items, the wordmark and chips missing until focus moved onto them). Tests "a
+  GPU short of memory: what waits comes back by itself" (the fake's store keeps what was uploaded,
+  zeros past `bufferBytes`, and `gl.frames` counts the frames drawn).
 - The budget counts whole textures (pages), not the images on them. When an image needs room and
   a new page would go past the budget, `evictOne` evicts the least recently drawn entry of the
   same height and at least the same width (its hole takes the new image), and only when there is
