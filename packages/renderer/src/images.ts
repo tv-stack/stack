@@ -340,8 +340,22 @@ export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageD
   };
 
   if (worker && typeof Worker === "function" && typeof Blob === "function" && typeof URL !== "undefined") {
-    const args = [decodeFile, opaqueFile, imageSize, keepFiles, files > 0 ? Math.floor(files) : 0];
-    const workerText = "(" + workerMain + ")(" + args.join(",") + ")";
+    // Each function joined with `+`, never through an array: a build that lowers old syntax (tv-ui's
+    // oldTv()) keeps the text only of functions it sees made a string so, and the worker has no helpers.
+    const workerText =
+      "(" +
+      workerMain +
+      ")(" +
+      decodeFile +
+      "," +
+      opaqueFile +
+      "," +
+      imageSize +
+      "," +
+      keepFiles +
+      "," +
+      (files > 0 ? Math.floor(files) : 0) +
+      ")";
     try {
       const src = URL.createObjectURL(new Blob([workerText], { type: "text/javascript" }));
       w = new Worker(src);
