@@ -136,6 +136,13 @@ create its canvas through `document`.
   `reuse`, nodes that leave go to `pool` and the next items take them; the pool keeps up to
   `lanes * (2 * margin + 1)` nodes in the content. Measure a change with the grid page (below).
 - Tweens end once what is left moves less than a quarter pixel (`unit` in `animation.ts`).
+- `maxStep` (tween and spring, opt-in on a tween) caps the time one frame moves an animation on: a long
+  frame does not make it jump, the animation ends later. A given `maxStep` follows the device (the cap
+  is at least twice the animator's average frame interval, `pace`, updated after each frame's caps are
+  read), so a device whose every frame is long keeps real time. A spring that replaces a running one
+  on the same property takes its velocity and its last frame time (`make`'s `last`), so a new target
+  every frame does not restart its clock. `overshoot: false` stops a spring on its target.
+  Both are options of one animation: an animation that does not ask keeps today's motion.
 - The fragment shaders (`FRAGMENTS` in `gl.ts`, after `HEAD`) are the cost on a TV: on the 2020
   Samsung (Mali) a full-screen layer of a plain texture or color costs well under 2 ms, one with
   the rounded-rect distance about 5 ms. They run in `mediump` (texture coordinates `highp`); the

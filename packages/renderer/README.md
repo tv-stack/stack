@@ -212,6 +212,19 @@ size, `alpha` in 1/255 steps): those last frames would show nothing new. They ru
 renderer's frame loop: none running, no frames. Each returns `{ finished, stop() }`; the animator
 also has `stop(node, prop?)`, `target(node, prop)` and `running` (a count).
 
+Two opt-in options are for motion that must not jump on a slow device: `maxStep` (ms, on both; 34
+is two frames at 60 Hz) is the most one frame moves an animation on, so after a long frame it goes
+on from where it was and ends that much later (off on a tween, which keeps to the clock; 100 ms on
+a spring). A `maxStep` you give follows the device: a frame is capped only when it is also longer
+than twice the recent frames' average, so on a TV whose every frame is long the animation keeps to
+the clock instead of running in slow motion, and only a frame much longer than its neighbours is
+cut. A spring sent on while it runs (a new target each key) keeps its speed and the time of its last
+frame, so a target set every frame does not slow it down. And `overshoot: false` (a spring) stops a spring on its target when it would go past it.
+
+```ts
+animator.spring(list, { y: -960 }, { stiffness: 400, damping: 40, maxStep: 34, overshoot: false });
+```
+
 ### `@tv-stack/renderer/virtual`
 
 ```ts

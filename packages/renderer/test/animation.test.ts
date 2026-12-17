@@ -97,6 +97,140 @@ describe("springs", () => {
   });
 });
 
+describe("maxStep", () => {
+  test("a tween after a long frame moves as far as maxStep would, and ends that much later", () => {
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ x: 0 });
+    a.tween(n, { x: 100 }, { duration: 100, easing: easings.linear, maxStep: 20 });
+    at(1000);
+    at(1010);
+    expect(n.x).toBe(10);
+    at(1110); // a 100 ms frame counts as 20
+    expect(n.x).toBe(30);
+    at(1120);
+    expect(n.x).toBe(40);
+    for (let t = 1140; t <= 1180; t += 20) at(t);
+    expect(n.x).toBe(100);
+    expect(a.running).toBe(0);
+  });
+
+  test("without maxStep a tween keeps to the clock", () => {
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ x: 0 });
+    a.tween(n, { x: 100 }, { duration: 100, easing: easings.linear });
+    at(1000);
+    at(1010);
+    at(1090);
+    expect(n.x).toBe(90);
+  });
+
+  test("a spring after a long frame moves as far as maxStep would", () => {
+    const run = (maxStep?: number) => {
+      const { r, at } = fakeRenderer();
+      const a = createAnimator(r);
+      const n = new Node({ y: 0 });
+      a.spring(n, { y: -500 }, { stiffness: 400, damping: 40, maxStep });
+      at(1000);
+      at(1016);
+      at(1216); // a 200 ms frame
+      return n.y;
+    };
+    const capped = run(34);
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ y: 0 });
+    a.spring(n, { y: -500 }, { stiffness: 400, damping: 40 });
+    at(1000);
+    at(1016);
+    at(1050); // 34 ms
+    expect(capped).toBeCloseTo(n.y, 5);
+    expect(run()).toBeLessThan(capped); // the default 100 ms cap lets it go further
+  });
+});
+
+describe("maxStep on a slow device", () => {
+  test("when every frame is long, the cap follows the frames and the tween keeps to the clock after the first", () => {
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ x: 0 });
+    a.tween(n, { x: 300 }, { duration: 300, easing: easings.linear, maxStep: 34 });
+    // The first frame after the start has no average yet and moves 34 ms; every later one keeps to the clock.
+    for (let t = 1000; t <= 1300; t += 100) at(t);
+    expect(n.x).toBe(234);
+    at(1400);
+    expect(n.x).toBe(300);
+  });
+
+  test("a spring with maxStep keeps to the clock on 100 ms frames, and is still capped after one long frame on 16 ms frames", () => {
+    const run = (frames: number[]) => {
+      const { r, at } = fakeRenderer();
+      const a = createAnimator(r);
+      const n = new Node({ y: 0 });
+      a.spring(n, { y: -500 }, { stiffness: 400, damping: 40, maxStep: 34, overshoot: false });
+      let t = 1000;
+      at(t);
+      for (const f of frames) at((t += f));
+      return n.y;
+    };
+    // 100 ms frames move it about as far as 16 ms frames over the same time.
+    const slow = run([100, 100, 100]);
+    const fast = run(Array(19).fill(16) as number[]);
+    expect(Math.abs(slow - fast)).toBeLessThan(25);
+    // One 200 ms frame after 16 ms frames moves it as a 34 ms one would.
+    expect(run([16, 16, 16, 200])).toBeCloseTo(run([16, 16, 16, 34]), 5);
+  });
+
+  test("a spring sent on before every frame (a key each frame) moves by the time between frames, as one sent once does", () => {
+    const run = (again: boolean) => {
+      const { r, at } = fakeRenderer();
+      const a = createAnimator(r);
+      const n = new Node({ y: 0 });
+      const options = { stiffness: 400, damping: 40, maxStep: 34, overshoot: false };
+      a.spring(n, { y: -2000 }, options);
+      for (let t = 1000; t <= 1500; t += 100) {
+        if (again) a.spring(n, { y: -2000 }, options);
+        at(t);
+      }
+      return n.y;
+    };
+    expect(run(true)).toBeCloseTo(run(false), 5);
+  });
+});
+
+describe("overshoot", () => {
+  const fast = (overshoot?: boolean) => {
+    const { r, at } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ y: 0 });
+    // Going fast to -2000, then a near target: the velocity it keeps carries it past.
+    a.spring(n, { y: -2000 }, { stiffness: 400, damping: 40 });
+    let t = 1000;
+    for (; t < 1200; t += 16) at(t);
+    a.spring(n, { y: n.y - 20 }, { stiffness: 400, damping: 40, overshoot });
+    const target = a.target(n, "y");
+    let low = n.y;
+    for (; t < 4000 && a.running; t += 16) {
+      at(t);
+      low = Math.min(low, n.y);
+    }
+    return { low, target, y: n.y };
+  };
+
+  test("a spring may pass its target by default", () => {
+    const { low, target, y } = fast();
+    expect(low).toBeLessThan(target - 1);
+    expect(y).toBe(target);
+  });
+
+  test("with overshoot false it stops on its target instead", () => {
+    const { low, target, y } = fast(false);
+    expect(low).toBe(target);
+    expect(y).toBe(target);
+  });
+});
+
 describe("tween tails", () => {
   test("a tween ends as soon as what is left moves less than a quarter pixel", async () => {
     const { r, at, tickers } = fakeRenderer();
