@@ -97,7 +97,11 @@ export interface FakeGLStats {
 }
 
 /** A renderer on a fake WebGL canvas; `quads()` reads what the vertex buffer holds. */
-export function fakeRenderer(options: RendererOptions = {}): {
+export function fakeRenderer(
+  options: RendererOptions = {},
+  /** How many image pages (RGBA textures with no pixels yet) the GPU has memory for; past it, OUT_OF_MEMORY. */
+  imagePages = Infinity,
+): {
   renderer: Renderer;
   /** Non-empty quads: position (x0, y0, x1, y1, canvas pixels) and texture coordinates (texels of a 2048 page). */
   quads(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
@@ -134,6 +138,9 @@ export function fakeRenderer(options: RendererOptions = {}): {
   const listeners = new Map<string, Set<(e: Event) => void>>();
   let boundTexture: object | null = null;
   let contextLost = false;
+  // The error getError gives next, and the image pages that have memory.
+  let error = "NO_ERROR";
+  const pages = new Set<object>();
   const stats: FakeGLStats = {
     createdTextures: [],
     deletedTextures: [],
@@ -171,6 +178,12 @@ export function fakeRenderer(options: RendererOptions = {}): {
           return names.get(name);
         }
         switch (name) {
+          case "getError":
+            return () => {
+              const e = error;
+              error = "NO_ERROR";
+              return (gl as Record<string, unknown>)[e];
+            };
           case "getParameter":
             return () => 4096;
           case "getExtension":
@@ -209,6 +222,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
               if (!t) return;
               stats.deletedTextures.push(t);
               stats.liveTextures.delete(t);
+              pages.delete(t);
               // As WebGL does: a deleted texture is no longer bound.
               if (boundTexture === t) boundTexture = null;
             };
@@ -226,6 +240,11 @@ export function fakeRenderer(options: RendererOptions = {}): {
           case "texImage2D":
             return (...args: unknown[]) => {
               stats.texImage2D.push({ texture: boundTexture, args });
+              // An image page (RGBA, allocated with no pixels): no memory past `imagePages`.
+              if (boundTexture && args[2] === names.get("RGBA") && args[8] === null) {
+                if (pages.size >= imagePages) error = "OUT_OF_MEMORY";
+                else pages.add(boundTexture);
+              }
             };
           case "texSubImage2D":
             return (...args: unknown[]) => {

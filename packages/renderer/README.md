@@ -26,7 +26,10 @@ steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
   size: one image goes for one, and the images of rows that just left stay for when they come back.
   When the GPU has no memory for another page (a TV's), the budget comes down to what the caches
   hold, images out of view make room, and an image with none waits with its placeholder and is
-  tried again: a page without memory is never used, whose images would draw black. Uploads are spread over frames under a time budget. Images are
+  tried again: a page without memory is never used, whose images would draw black. Meanwhile the
+  quads of a translate layer (a rail, a grid, a page that scrolls) that are past the preload margin
+  give their images up, for 2 s after the last time there was no room, and ask for them again as
+  they come near, so what shows gets the room the cards far away held. Uploads are spread over frames under a time budget. Images are
   loaded, decoded and resized to the size they are drawn in a Web Worker: the main thread only
   uploads them.
 - **Images ahead of time.** `renderer.preload` (and the virtual lists' `preload`) loads the

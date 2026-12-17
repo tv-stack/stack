@@ -211,6 +211,14 @@ create its canvas through `document`.
   `NO_ROOM_RETRY` ms, its node showing its placeholder), a text line in `writeLater`. Never use a
   page without storage: every texSubImage2D to it fails without a word and its images draw black,
   cards with their titles and no picture (seen on an LG webOS 4.5 TV past about 54 MB of pictures).
+- A layer's quads are never culled, so their entries stay in the draw order (`inList`) and cannot
+  be evicted however far the layer moved them. When an image finds no room, `squeeze` marks the
+  layer quads past the preload margin that still hold an image; for `TIGHT_MS` (2 s) after the last
+  such time, `writeNode` gives a far layer quad no image (`givenUp`, then the draw order is built
+  again and those entries go first), and `needy` asks for it again near the screen. It runs only
+  when there is no room: a GPU with memory to spare does none of it. Test "a GPU short of memory"
+  in `renderer.test.ts` (`fakeRenderer(options, imagePages)`: past that many image pages,
+  `OUT_OF_MEMORY`).
 - The budget counts whole textures (pages), not the images on them. When an image needs room and
   a new page would go past the budget, `evictOne` evicts the least recently drawn entry of the
   same height and at least the same width (its hole takes the new image), and only when there is

@@ -645,3 +645,49 @@ describe("clips in translate layers", () => {
     expect(b.rebuilds()).toBe(24);
   });
 });
+
+describe("a GPU short of memory", () => {
+  // One image page holds 4 pictures of 900x900. A row (a translate layer) of 8 cards, 1000 apart.
+  const scene = async () => {
+    const files: Record<string, [number, number]> = {};
+    for (let i = 0; i < 8; i++) files[`${i}.png`] = [900, 900];
+    fakeImages(files);
+    const r = fakeRenderer({}, 1);
+    const row = r.renderer.createNode({ x: 0, y: 0, w: 8000, h: 900 });
+    row.layer = true;
+    for (let i = 0; i < 8; i++)
+      row.insert(r.renderer.createNode({ x: i * 1000, y: 0, w: 900, h: 900, src: `${i}.png` }));
+    r.renderer.root.insert(row);
+    await r.settle();
+    // The pictures drawn, by the card's place in the row; the screen is 1920 wide.
+    const drawn = () =>
+      r
+        .drawn()
+        .filter((q) => q.u1 > 0)
+        .map((q) => q.x0 / 1000)
+        .sort((a, b) => a - b);
+    const shown = () =>
+      drawn().filter((i) => i * 1000 + 900 + (r.offsets()[0] || 0) > 0 && i * 1000 + (r.offsets()[0] || 0) < 1920);
+    return { ...r, row, shown };
+  };
+
+  test("cards of a layer far off the screen give their pictures up for those that come into view", async () => {
+    const { renderer, row, shown, drawn, settle } = await scene();
+    expect(shown()).toEqual([0, 1]);
+    // Cards 5 to 7 come; 0 to 2 (loaded) are far off the screen and still in the draw order.
+    row.x = -5000;
+    renderer.flush();
+    await settle();
+    await settle();
+    expect(shown()).toEqual([5, 6]);
+    // The cards far off the screen draw no picture: their place on the page went to the others.
+    expect(drawn().filter((i) => i < 3)).toEqual([]);
+    expect(renderer.stats.imageBytes).toBeLessThanOrEqual(2048 * 2048 * 4);
+    // Back: the cards near the screen ask for their pictures again.
+    row.x = 0;
+    renderer.flush();
+    await settle();
+    await settle();
+    expect(shown()).toEqual([0, 1]);
+  });
+});

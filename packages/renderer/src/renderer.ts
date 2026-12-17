@@ -255,6 +255,9 @@ interface Preload {
 const PRELOAD_QUIET = 200;
 /** Milliseconds before images the GPU had no room for are tried again. */
 const NO_ROOM_RETRY = 250;
+// After the GPU had no room for a picture, pictures of layer quads past the preload margin are let go
+// for this long (ms): they are asked for again when they come near.
+const TIGHT_MS = 2000;
 // How long nothing must have animated for a frame to count as the first after a rest.
 const REST_MS = 50;
 
@@ -852,6 +855,35 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return true;
   }
 
+  // Until then (ms), a layer's quad past the preload margin draws no picture: its entry can be evicted.
+  let tightUntil = 0;
+  // Entries a quad gave up: once no quad of the draw order holds them, they are evicted first.
+  const givenUp: Entry<WebGLTexture>[] = [];
+  // Whether a node's box is within the preload margin of the screen.
+  function isNear(node: Node, L: number): boolean {
+    const x = node.wx * ratio + offsets[L * 2]!;
+    const y = node.wy * ratio + offsets[L * 2 + 1]!;
+    const w = node._w * node.ws * ratio;
+    const h = node._h * node.ws * ratio;
+    return x + w + preload > 0 && x - preload < canvas.width && y + h + preload > 0 && y - preload < canvas.height;
+  }
+  // No room on the GPU: layer quads far off the screen let go of their pictures (written again this
+  // frame). Returns whether any still held one, so the retry can come at once; a quad that gave its
+  // picture up holds none, so a GPU full of what is near only waits for the usual retry.
+  function squeeze(): boolean {
+    tightUntil = now() + TIGHT_MS;
+    let freed = false;
+    imageUsers.forEach((set) =>
+      set.forEach((n) => {
+        const st = n.draw as DrawState | undefined;
+        if (!st || !st.layer || !st.imageEntry || isNear(n, st.layer.layerIndex)) return;
+        n.mark(DIRTY_VISUAL);
+        freed = true;
+      }),
+    );
+    return freed;
+  }
+
   // Decoded images the GPU had no room for (everything in its pages was on the screen): tried again
   // a little later, when what is drawn has changed. Until then their nodes show their placeholder.
   const noRoom: Pending[] = [];
@@ -876,7 +908,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (!addEntry(p)) {
         pending.set(p.key, p);
         noRoom.push(p);
-        if (noRoomTimer === undefined) noRoomTimer = setTimeout(retryNoRoom, NO_ROOM_RETRY);
+        // Pictures far off the screen that a layer still holds give up their place (this frame's
+        // write, then the draw order built again): the retry right after can take it.
+        const freed = squeeze();
+        if (noRoomTimer !== undefined && freed) clearTimeout(noRoomTimer);
+        if (noRoomTimer === undefined || freed) noRoomTimer = setTimeout(retryNoRoom, freed ? 0 : NO_ROOM_RETRY);
         break;
       }
       force = false;
@@ -1034,6 +1070,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // Image (looked up first: the border goes on the top quad).
     const tex = st.texture || node._texture;
     let entry: Entry<WebGLTexture> | null = tex ? tex._entry(node) : null;
+    let gave = false;
     let variant = false;
     const fit = fitOf(node._fit);
     if (!node._texture && node._src !== null && w > 0 && h > 0) {
@@ -1045,6 +1082,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         use(imageUsers, key, node);
       }
       entry = images.get(key) || null;
+      // Short of GPU memory, a layer's quad far off the screen gives its picture up.
+      if (entry && L > 0 && !near && tightUntil > 0 && now() < tightUntil) {
+        givenUp.push(entry);
+        gave = true;
+        entry = null;
+      }
       st.imageEntry = entry;
       if (!entry && near) requestImage(key, node._src, dw, dh, fit);
       // Its load or error event, once per src (sent after the frame).
@@ -1192,6 +1235,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       // Kept as an empty quad while its next image loads (a card a rail reuses): the image that
       // comes, on the same atlas page, is drawn without a new draw order. Freed with the node.
       writeQuad(st.image, -1, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
+      // Its entry is no longer held by the draw order once that is built again.
+      if (gave && ordered[st.image]) displayDirty = true;
       slotEntry[st.image] = null;
     }
 
@@ -1850,6 +1895,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     gl.uploadIndices(indices, indexCount);
     displayDirty = false;
     stats.rebuilt = true;
+    // Pictures given up that no quad of the order holds any more: evicted before anything else.
+    for (const e of givenUp) if (!e.inList) e.used = -1e9;
+    givenUp.length = 0;
     if (damageOn) addDamage(0, 0, canvas.width, canvas.height);
   }
 
