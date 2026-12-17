@@ -23,7 +23,10 @@ steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
   under a byte budget with LRU eviction that never evicts what
   was drawn in the last 2 frames. The budget counts whole textures (an atlas page is 16 MB however
   full), so when a page is full a new image takes the place of the least recently drawn one of its
-  size: one image goes for one, and the images of rows that just left stay for when they come back. Uploads are spread over frames under a time budget. Images are
+  size: one image goes for one, and the images of rows that just left stay for when they come back.
+  When the GPU has no memory for another page (a TV's), the budget comes down to what the caches
+  hold, images out of view make room, and an image with none waits with its placeholder and is
+  tried again: a page without memory is never used, whose images would draw black. Uploads are spread over frames under a time budget. Images are
   loaded, decoded and resized to the size they are drawn in a Web Worker: the main thread only
   uploads them.
 - **Images ahead of time.** `renderer.preload` (and the virtual lists' `preload`) loads the

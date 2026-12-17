@@ -148,7 +148,8 @@ export interface Entry<T> {
 
 /** What the cache needs from the GPU: make and delete textures. */
 export interface TextureBackend<T> {
-  create(width: number, height: number): T;
+  /** A texture, or `null` when the GPU has no memory left for it. */
+  create(width: number, height: number): T | null;
   delete(texture: T): void;
 }
 
@@ -187,6 +188,8 @@ export class TextureCache<T> {
   declare evictions: number;
   /** Whether the cache had to go over its budget (everything was recent). */
   declare over: boolean;
+  /** Pages the GPU had no memory for: each one brought the budget down to what the cache held. */
+  declare refused: number;
   declare backend: TextureBackend<T>;
   declare pageSize: number;
   declare pageHeight: number;
@@ -209,6 +212,7 @@ export class TextureCache<T> {
     this.bytes = 0;
     this.evictions = 0;
     this.over = false;
+    this.refused = 0;
   }
 
   get(key: string): Entry<T> | undefined {
@@ -220,8 +224,21 @@ export class TextureCache<T> {
    * the pixels to `entry.page.texture` at `entry.rect`. With `shortLived`, the entry goes where a
    * page has room, else on its own page, never on a new shared page (one entry that comes and
    * goes would make and delete a whole page each time).
+   * Throws when there is no room (see `tryAdd`).
    */
   add(key: string, w: number, h: number, frame: number, shortLived = false): Entry<T> {
+    const entry = this.tryAdd(key, w, h, frame, shortLived);
+    if (!entry) throw new Error(`No GPU memory for an entry of ${w}x${h}.`);
+    return entry;
+  }
+
+  /**
+   * As `add`, for a backend that may refuse a texture. When the GPU has no memory for a new page, the
+   * budget comes down to what the cache holds and entries not drawn lately make room in the pages it
+   * has; with none to evict, there is no room: `undefined`, and the caller tries again later. A page
+   * without memory is never used: what was put in it would draw black for good.
+   */
+  tryAdd(key: string, w: number, h: number, frame: number, shortLived = false): Entry<T> | undefined {
     const old = this.entries.get(key);
     if (old) this.evict(old);
     const pw = w + 2 * this.padding;
@@ -239,11 +256,33 @@ export class TextureCache<T> {
           if (place) break;
         }
       }
+      // Once the GPU refused a page, none past the budget it set is asked for again.
+      if (!place && this.refused && this.bytes + bytes > this.budget) {
+        this.over = this.bytes > this.budget;
+        return undefined;
+      }
       if (!place) {
-        const page = own ? this.newPage(w, h, false) : this.newPage(this.pageSize, this.pageHeight, true);
-        const rect = own ? { x: 0, y: 0, w, h } : page.packer!.alloc(pw, ph);
-        if (!rect) throw new Error(`An entry of ${w}x${h} does not fit a page of ${this.pageSize}.`);
-        place = { page, rect };
+        let page = own ? this.newPage(w, h, false) : this.newPage(this.pageSize, this.pageHeight, true);
+        if (!page) {
+          // No GPU memory for it: the budget is what the cache holds now. Room among the pages it has,
+          // or, for an entry of its own page, memory freed by pages emptied, else none.
+          this.refused++;
+          this.budget = Math.min(this.budget, this.bytes);
+          while (!place && this.evictOne(frame, w, h)) {
+            if (!own) place = this.tryPack(pw, ph);
+            else if (this.bytes + w * h * this.bpp <= this.budget) page = this.newPage(w, h, false);
+            if (page) break;
+          }
+          if (!place && !page) {
+            this.over = this.bytes > this.budget;
+            return undefined;
+          }
+        }
+        if (!place) {
+          const rect = own ? { x: 0, y: 0, w, h } : page!.packer!.alloc(pw, ph);
+          if (!rect) throw new Error(`An entry of ${w}x${h} does not fit a page of ${this.pageSize}.`);
+          place = { page: page!, rect };
+        }
       }
     }
     this.over = this.bytes > this.budget;
@@ -316,10 +355,12 @@ export class TextureCache<T> {
     return true;
   }
 
-  private newPage(w: number, h: number, atlas: boolean): Page<T> {
+  private newPage(w: number, h: number, atlas: boolean): Page<T> | undefined {
+    const texture = this.backend.create(w, h);
+    if (texture === null) return undefined;
     const page: Page<T> = {
       id: ++pageIds,
-      texture: this.backend.create(w, h),
+      texture,
       width: w,
       height: h,
       packer: atlas ? new ShelfPacker(w, h) : undefined,

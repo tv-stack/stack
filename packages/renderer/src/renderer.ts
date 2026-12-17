@@ -253,6 +253,8 @@ interface Preload {
 
 /** Milliseconds without animation before a preload is uploaded. */
 const PRELOAD_QUIET = 200;
+/** Milliseconds before images the GPU had no room for are tried again. */
+const NO_ROOM_RETRY = 250;
 // How long nothing must have animated for a frame to count as the first after a rest.
 const REST_MS = 50;
 
@@ -828,9 +830,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     };
   }
 
-  function addEntry(p: Pending): void {
+  /** Uploads a decoded image; false when the GPU has no room for it now (it waits in `noRoom`). */
+  function addEntry(p: Pending): boolean {
     const d = p.decoded!;
-    const entry = images.add(p.key, d.width, d.height, frame, p.variant);
+    const entry = images.tryAdd(p.key, d.width, d.height, frame, p.variant);
+    if (!entry) return false;
     entry.opaque = d.opaque;
     entry.nw = d.nw;
     entry.nh = d.nh;
@@ -845,7 +849,19 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       touchUsers(imageUsers, p.key);
       touchUsers(variantUsers, p.key);
     }
+    return true;
   }
+
+  // Decoded images the GPU had no room for (everything in its pages was on the screen): tried again
+  // a little later, when what is drawn has changed. Until then their nodes show their placeholder.
+  const noRoom: Pending[] = [];
+  let noRoomTimer: ReturnType<typeof setTimeout> | undefined;
+  const retryNoRoom = () => {
+    noRoomTimer = undefined;
+    for (const p of noRoom) ready.push(p);
+    noRoom.length = 0;
+    requestFrame();
+  };
 
   function uploadReady(force: boolean, quiet: boolean): void {
     while (ready.length && (force || now() < budgetEnd)) {
@@ -857,7 +873,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         p.decoded!.close();
         continue;
       }
-      addEntry(p);
+      if (!addEntry(p)) {
+        pending.set(p.key, p);
+        noRoom.push(p);
+        if (noRoomTimer === undefined) noRoomTimer = setTimeout(retryNoRoom, NO_ROOM_RETRY);
+        break;
+      }
       force = false;
     }
     // One preload a frame, after what nodes wait for, in a frame with no animation and time left.
@@ -878,7 +899,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (!quiet || ready.length || now() >= budgetEnd) break;
       readyPreloads.shift();
       pending.delete(p.key);
-      addEntry(p);
+      // No room: a preload is not needed yet, and a node that asks for it has it decoded again.
+      if (!addEntry(p)) p.decoded!.close();
       break;
     }
   }
@@ -891,7 +913,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       return null;
     }
     const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, t.baseline, ratio);
-    e = texts.add(key, r.w, r.h, frame);
+    e = texts.tryAdd(key, r.w, r.h, frame) || null;
+    // No room on the GPU now: written again in a later frame.
+    if (!e) {
+      writeLater.add(node);
+      return null;
+    }
     e.onEvict = () => touchUsers(textUsers, key);
     gl.upload(e.page.texture, e.rect.x, e.rect.y, r.canvas, true, r.w * r.h);
     return e;
@@ -2044,6 +2071,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     gl.init();
     pending.clear();
     ready.length = 0;
+    for (const p of noRoom) p.decoded!.close();
+    noRoom.length = 0;
     for (const p of readyPreloads) p.decoded!.close();
     readyPreloads.length = 0;
     preloadQueue.clear();
@@ -2156,6 +2185,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       ),
     destroy() {
       destroyed = true;
+      clearTimeout(noRoomTimer);
       decoder.destroy();
       canvas.removeEventListener("webglcontextlost", onLost, false);
       canvas.removeEventListener("webglcontextrestored", onRestored, false);

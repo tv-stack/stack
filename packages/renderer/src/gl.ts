@@ -245,14 +245,25 @@ export class GLBackend {
     this.bound = null;
   }
 
-  /** A texture of `w` x `h`: RGBA, or one alpha byte per texel (text). Not filled. */
-  createTexture(w: number, h: number, alpha: boolean): WebGLTexture {
+  /**
+   * A texture of `w` x `h`: RGBA, or one alpha byte per texel (text). Not filled. `null` when the GPU
+   * has no memory for it (a TV's GPU holds far less than a desktop's): a texture without storage
+   * draws black, and every upload to it fails without a word.
+   */
+  createTexture(w: number, h: number, alpha: boolean): WebGLTexture | null {
     const gl = this.gl;
+    // Errors left by earlier calls, so the one read below is this texture's (a few at most).
+    for (let i = 0; i < 4 && gl.getError() !== gl.NO_ERROR; i++) {}
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     this.bound = t;
     const format = alpha ? gl.ALPHA : gl.RGBA;
     gl.texImage2D(gl.TEXTURE_2D, 0, format, w, h, 0, format, gl.UNSIGNED_BYTE, null);
+    if (gl.getError() === gl.OUT_OF_MEMORY) {
+      gl.deleteTexture(t);
+      this.bound = null;
+      return null;
+    }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);

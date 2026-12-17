@@ -1,102 +1,102 @@
 {
   "plain-api": {
     "min": 3479,
-    "gzip": 1646
+    "gzip": 1654
   },
   "plain-focus": {
     "min": 7270,
-    "gzip": 2977
+    "gzip": 2953
   },
   "plain-host": {
     "min": 4336,
-    "gzip": 1946
+    "gzip": 1953
   },
   "plain-hot-update": {
     "min": 22234,
-    "gzip": 8348
+    "gzip": 8347
   },
   "plain-player-tiktok": {
     "min": 5056,
-    "gzip": 2377
+    "gzip": 2390
   },
   "plain-player-youtube": {
     "min": 5285,
-    "gzip": 2479
+    "gzip": 2486
   },
   "plain-remote": {
     "min": 126,
-    "gzip": 125
+    "gzip": 126
   },
   "plain-renderer": {
     "min": 47561,
-    "gzip": 18189
+    "gzip": 18109
   },
   "animation": {
-    "min": 49844,
-    "gzip": 19151
+    "min": 50240,
+    "gzip": 19260
   },
   "api-auth": {
     "min": 4612,
-    "gzip": 2119
+    "gzip": 2136
   },
   "api-solid": {
     "min": 4367,
-    "gzip": 1962
+    "gzip": 1965
   },
   "dynamic-texture-resize": {
     "min": 52852,
-    "gzip": 19992
+    "gzip": 19908
   },
   "dynamic-texture": {
     "min": 52042,
-    "gzip": 19703
+    "gzip": 19616
   },
   "focus-memory": {
     "min": 7970,
-    "gzip": 3286
+    "gzip": 3266
   },
   "focus-repeat": {
     "min": 8564,
-    "gzip": 3539
+    "gzip": 3513
   },
   "image-url": {
     "min": 47668,
-    "gzip": 18231
+    "gzip": 18153
   },
   "js-crypto": {
     "min": 25797,
-    "gzip": 10336
+    "gzip": 10275
   },
   "polyfills": {
     "min": 5231,
-    "gzip": 2328
+    "gzip": 2335
   },
   "renderer-solid-nav": {
-    "min": 67069,
-    "gzip": 25690
+    "min": 67465,
+    "gzip": 25774
   },
   "renderer-solid": {
     "min": 57912,
-    "gzip": 22085
+    "gzip": 21941
   },
   "resize": {
     "min": 48372,
-    "gzip": 18493
+    "gzip": 18416
   },
   "solid": {
     "min": 4621,
-    "gzip": 2027
+    "gzip": 2032
   },
   "stats": {
     "min": 48573,
-    "gzip": 18631
+    "gzip": 18550
   },
   "subpixel": {
     "min": 55821,
-    "gzip": 21321
+    "gzip": 21189
   },
   "virtual": {
-    "min": 53377,
-    "gzip": 20620
+    "min": 53773,
+    "gzip": 20724
   }
 }
