@@ -154,17 +154,76 @@ function decodeFile(
     });
 }
 
+/** Bytes of image files the built-in decoder keeps by default (`imageFiles`). */
+export const IMAGE_FILES = 32 * 1024 * 1024;
+
+/**
+ * `load` with the files it gave kept in memory, `max` bytes at most, the least recently asked for
+ * going first: a picture the atlas evicted and a node asks for again is decoded from its bytes, never
+ * fetched again (a browser's HTTP cache may be off, small or slow on a TV). Two asks while a file is
+ * on its way share one request; a failed one is asked for again next time. A file larger than `max`
+ * is not kept; `max` 0 keeps none. Runs in the worker as its text, and on the main thread: it uses
+ * nothing from outside.
+ */
+export function keepFiles(
+  load: (url: string) => Promise<ArrayBuffer>,
+  max: number,
+): (url: string) => Promise<ArrayBuffer> {
+  // In the order they were last asked for; a size once the file is in.
+  const files = new Map<string, Promise<ArrayBuffer>>();
+  const sizes = new Map<string, number>();
+  let bytes = 0;
+  return (url) => {
+    const had = files.get(url);
+    if (had) {
+      files.delete(url);
+      files.set(url, had);
+      return had;
+    }
+    if (!(max > 0)) return load(url);
+    const p = load(url);
+    files.set(url, p);
+    p.then(
+      (buffer) => {
+        if (files.get(url) !== p) return;
+        const n = buffer.byteLength;
+        if (n > max) {
+          files.delete(url);
+          return;
+        }
+        sizes.set(url, n);
+        bytes += n;
+        // Indexed walk of the keys, no for...of: this text runs as it is in an old TV's worker.
+        const keys = files.keys();
+        for (let k = keys.next(); bytes > max && !k.done; k = keys.next()) {
+          const size = sizes.get(k.value);
+          if (size === undefined || k.value === url) continue;
+          files.delete(k.value);
+          sizes.delete(k.value);
+          bytes -= size;
+        }
+      },
+      () => {
+        if (files.get(url) === p) files.delete(url);
+      },
+    );
+    return p;
+  };
+}
+
 /**
  * The worker's code. It runs in the worker (as the text of this function), so it uses nothing
  * from outside it. For each `{ id, url, w, h, fit }` it fetches the image, decodes it with
  * `decode` and sends the bitmap back (transferred, so no copy) with whether the file is opaque and
  * its own size. `{ id, error }` on failure; `{ ready, ok }` first, which says whether the worker
- * can decode at all.
+ * can decode at all. The files are kept by `keep` (`keepFiles`), `max` bytes at most.
  */
 function workerMain(
   decode: typeof decodeFile,
   opaqueFile: (b: Uint8Array) => boolean,
   imageSize: (b: Uint8Array) => number[],
+  keep: typeof keepFiles,
+  max: number,
 ): void {
   const scope = self as unknown as {
     onmessage: (e: MessageEvent) => void;
@@ -173,7 +232,7 @@ function workerMain(
   const ok = typeof createImageBitmap === "function" && typeof XMLHttpRequest === "function";
   // XMLHttpRequest, not fetch: a packaged TV app loads its own files from file: URLs, which fetch
   // refuses (status 0 is a file read).
-  const load = (url: string): Promise<ArrayBuffer> =>
+  const fetchFile = (url: string): Promise<ArrayBuffer> =>
     new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("GET", url);
@@ -185,6 +244,7 @@ function workerMain(
       xhr.onerror = () => reject(new Error("network error"));
       xhr.send();
     });
+  const load = keep(fetchFile, max);
   scope.postMessage({ ready: true, ok });
   scope.onmessage = (e: MessageEvent) => {
     const d = e.data as { id: number; url: string; w: number; h: number; fit: number };
@@ -216,9 +276,15 @@ function loadFile(url: string): Promise<ArrayBuffer> {
  * Decodes on the main thread's event loop: the file and `createImageBitmap`, else an `<img>` at its
  * own size (the renderer then fits it with texture coordinates).
  */
-function decodeHere(url: string, w: number, h: number, fit: number): Promise<Decoded> {
+function decodeHere(
+  url: string,
+  w: number,
+  h: number,
+  fit: number,
+  load: (url: string) => Promise<ArrayBuffer>,
+): Promise<Decoded> {
   if (typeof createImageBitmap === "function")
-    return loadFile(url)
+    return load(url)
       .then((buffer) => decodeFile(buffer, w, h, fit, opaqueFile, imageSize))
       .then(fromBitmap);
   return new Promise((resolve, reject) => {
@@ -241,8 +307,13 @@ function decodeHere(url: string, w: number, h: number, fit: number): Promise<Dec
  * from a `blob:` URL that has `XMLHttpRequest` and `createImageBitmap`), the load, the decode and the
  * resize run in a Web Worker: the main thread only receives the bitmap. Otherwise, or when the
  * worker cannot start (a Content-Security-Policy without `worker-src blob:`), on the main thread.
+ * Either keeps `files` bytes of the image files it loaded (`keepFiles`), so a picture decoded again
+ * is not downloaded again.
  */
-export function createImageDecoder(worker: boolean): ImageDecoder {
+export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageDecoder {
+  let here: ((url: string) => Promise<ArrayBuffer>) | null = null;
+  const decodeOnMain = (url: string, w: number, h: number, fit: number) =>
+    decodeHere(url, w, h, fit, here || (here = keepFiles(loadFile, files)));
   let w: Worker | null = null;
   let ok: boolean | null = null;
   let ids = 0;
@@ -259,7 +330,7 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
     w = null;
     waiting.forEach((p, id) => {
       waiting.delete(id);
-      decodeHere(p.url, p.w, p.h, p.fit).then(p.resolve, p.reject);
+      decodeOnMain(p.url, p.w, p.h, p.fit).then(p.resolve, p.reject);
     });
     queue.length = 0;
   };
@@ -269,12 +340,24 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
   };
 
   if (worker && typeof Worker === "function" && typeof Blob === "function" && typeof URL !== "undefined") {
+    // Each function joined with `+`, never through an array: a build that lowers old syntax (tv-ui's
+    // oldTv()) keeps the text only of functions it sees made a string so, and the worker has no helpers.
+    const workerText =
+      "(" +
+      workerMain +
+      ")(" +
+      decodeFile +
+      "," +
+      opaqueFile +
+      "," +
+      imageSize +
+      "," +
+      keepFiles +
+      "," +
+      (files > 0 ? Math.floor(files) : 0) +
+      ")";
     try {
-      const src = URL.createObjectURL(
-        new Blob(["(" + workerMain + ")(" + decodeFile + "," + opaqueFile + "," + imageSize + ")"], {
-          type: "text/javascript",
-        }),
-      );
+      const src = URL.createObjectURL(new Blob([workerText], { type: "text/javascript" }));
       w = new Worker(src);
       URL.revokeObjectURL(src);
       w.onmessage = (e: MessageEvent) => {
@@ -319,7 +402,7 @@ export function createImageDecoder(worker: boolean): ImageDecoder {
       return ok !== false && w !== null;
     },
     decode(url, width, height, fit = 0) {
-      if (ok === false || !w) return decodeHere(url, width, height, fit);
+      if (ok === false || !w) return decodeOnMain(url, width, height, fit);
       // The worker runs at a blob: URL: give it absolute URLs.
       const abs = new URL(url, location.href).href;
       return new Promise((resolve, reject) => {

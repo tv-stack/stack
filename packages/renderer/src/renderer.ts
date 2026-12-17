@@ -16,7 +16,7 @@ import {
   type Batch,
   type Scissor,
 } from "./gl";
-import { createImageDecoder, type Decoded, type ImageDecoder } from "./images";
+import { createImageDecoder, IMAGE_FILES, type Decoded, type ImageDecoder } from "./images";
 import { runLayout } from "./layout";
 import {
   DIRTY_ALPHA,
@@ -75,6 +75,12 @@ export interface RendererOptions {
    * `imageWorker: false`, think about `resizeImages: false` too. Default `true`.
    */
   imageWorker?: boolean;
+  /**
+   * Bytes of image files (as downloaded, before decoding) the built-in decoder keeps in memory, the
+   * least recently asked for going first: a picture evicted from the atlas and drawn again is decoded
+   * from them, not downloaded again. 0 keeps none. Not read with `imageDecoder`. Default 32 MB.
+   */
+  imageFiles?: number;
   /**
    * Redraws only the part of the screen that changed (needs a preserved drawing buffer, which
    * costs a copy on some GPUs). Default `false`.
@@ -227,6 +233,11 @@ export interface DrawState {
   event: string | null;
   /** The box last given to `onLayout`. */
   box: string;
+  /**
+   * In a subtree the draw order leaves out (`hidden`, or a parent at alpha 0): it loads no picture
+   * and rasters no text line, since nothing it got would be drawn, and it would be the first evicted.
+   */
+  hid: boolean;
 }
 
 interface Pending {
@@ -328,7 +339,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
-  const decoder = options.imageDecoder || createImageDecoder(options.imageWorker !== false);
+  const decoder =
+    options.imageDecoder ||
+    createImageDecoder(
+      options.imageWorker !== false,
+      options.imageFiles === undefined ? IMAGE_FILES : options.imageFiles,
+    );
   let preload = (options.preloadMargin === undefined ? 540 : options.preloadMargin) * ratio;
   const clearRgba = toRgba(options.clearColor === undefined ? 0x000000ff : options.clearColor);
   const clear: [number, number, number, number] = [
@@ -705,6 +721,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         waited: false,
         event: null,
         box: "",
+        hid: false,
       };
       node.draw = st;
     }
@@ -1057,8 +1074,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       st.inView = drawn;
       displayDirty = true;
     }
+    // A node the draw order leaves out is never near: what it would load is not drawn, so it would be
+    // evicted first and asked for again at once, in a loop for as long as the GPU is full (a page
+    // kept hidden behind the one shown). It loads once it shows (`update` writes it again then).
     const near =
-      ax + w + preload > 0 && ax - preload < canvas.width && ay + h + preload > 0 && ay - preload < canvas.height;
+      !st.hid &&
+      ax + w + preload > 0 &&
+      ax - preload < canvas.width &&
+      ay + h + preload > 0 &&
+      ay - preload < canvas.height;
     let waits = false;
 
     // Shadow.
@@ -1130,7 +1154,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       // 1:1, so as sharp as at scale 1); until then this one, scaled.
       const vw = Math.round(w);
       const vh = Math.round(h);
-      const want = resizeImages && inView && (vw > dw || vh > dh) ? imageKeyFor(node._src, vw, vh, fit, 1)[0] : null;
+      const want =
+        resizeImages && inView && !st.hid && (vw > dw || vh > dh) ? imageKeyFor(node._src, vw, vh, fit, 1)[0] : null;
       if (want !== st.variantKey) dropVariant(st, node);
       st.wantKey = want;
       if (want !== null) {
@@ -1288,7 +1313,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     st.textEntries.length = lines.length;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
-      let e = inView || near ? textEntry(node, keys[i]!, line.text, t!) : texts.get(keys[i]!) || null;
+      let e = (inView && !st.hid) || near ? textEntry(node, keys[i]!, line.text, t!) : texts.get(keys[i]!) || null;
       // Short of GPU memory, a layer's line far off the screen gives its place up, as a picture does.
       if (e && L > 0 && !near && tight()) {
         givenUp.push(e);
@@ -1296,7 +1321,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         e = null;
       }
       st.textEntries[i] = e;
-      if (!e && !(inView || near)) waits = true;
+      if (!e && !((inView && !st.hid) || near)) waits = true;
       if (!e) {
         emptyText(st, i, x, y);
         continue;
@@ -1500,10 +1525,26 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   // Walks the dirty parts of the tree: world transforms, alpha, quads. `layer` is the layer the
   // node is in; `full` rewrites everything (the first frame, a restored context).
-  function update(node: Node, parent: Node | null, force: boolean, layer: Node | null, full: boolean): void {
+  // `hid`: a parent is left out of the draw order (`collect`'s rule).
+  function update(
+    node: Node,
+    parent: Node | null,
+    force: boolean,
+    layer: Node | null,
+    full: boolean,
+    hid: boolean,
+  ): void {
     const f = node.flags;
     node.flags = 0;
     const st = state(node);
+    // Left out of the draw order from now on, or back in it: written again with its whole subtree,
+    // layers included, so what shows asks for its pictures and text lines.
+    const out = hid || node._hidden || (node._alpha <= 0 && node.children.length > 0);
+    const turned = st.hid !== out;
+    if (turned) {
+      st.hid = out;
+      force = true;
+    }
     if (st.layer !== layer) {
       st.layer = layer;
       force = true;
@@ -1563,12 +1604,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         writeNode(node);
     }
     // A layer that only moved leaves its children as they are: the GPU moves them.
-    const childForce = isLayer ? relayer || (moved && (node.ws !== ows || node.wa !== owa)) : moved || relayer;
+    const childForce =
+      (isLayer ? relayer || (moved && (node.ws !== ows || node.wa !== owa)) : moved || relayer) || turned;
     if (childForce || full || f & DIRTY_CHILD) {
       const inner = isLayer ? node : layer;
       // Indexed loops in the walks of every frame: an old engine (Chromium 53 on a TV) runs `for...of` far slower.
       const children = node.children;
-      for (let i = 0; i < children.length; i++) update(children[i]!, node, childForce, inner, full);
+      for (let i = 0; i < children.length; i++) update(children[i]!, node, childForce, inner, full, out);
     }
   }
 
@@ -2072,7 +2114,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     layersMoved = false;
     const settleLayers = unrounded;
     unrounded = false;
-    update(root, null, false, null, first);
+    update(root, null, false, null, first, false);
     first = false;
     // A layer drawn between pixels last frame: its origin again, on whole pixels if it did not move.
     if (settleLayers) layersMoved = true;

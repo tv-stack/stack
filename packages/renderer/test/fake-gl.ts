@@ -25,10 +25,11 @@ export interface BitmapCall {
 
 /**
  * Installs XMLHttpRequest and createImageBitmap on the global object: `files[url]` is the file's
- * size (or `null`: a 404). Returns the createImageBitmap calls.
+ * size (or `null`: a 404). Returns the createImageBitmap calls, with `loads`: the URL of each
+ * request sent, in order (a download).
  */
-export function fakeImages(files: Record<string, [number, number] | null>): BitmapCall[] {
-  const calls: BitmapCall[] = [];
+export function fakeImages(files: Record<string, [number, number] | null>): BitmapCall[] & { loads: string[] } {
+  const calls = Object.assign([] as BitmapCall[], { loads: [] as string[] });
   const g = globalThis as Record<string, unknown>;
   g.self = globalThis;
   g.XMLHttpRequest = class {
@@ -42,6 +43,7 @@ export function fakeImages(files: Record<string, [number, number] | null>): Bitm
       this.url = url;
     }
     send() {
+      calls.loads.push(this.url);
       setTimeout(() => {
         const f = files[this.url];
         if (!f) {

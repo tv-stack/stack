@@ -228,6 +228,18 @@ create its canvas through `document`.
   `OUT_OF_MEMORY`; `gpu` changes them as the test goes). Text lines take the same path: a line with no
   room waits in `noRoomText` and is written again with the images (never every frame), and far layer
   lines give their entries up under `squeeze`.
+- A node in a subtree the draw order leaves out (`DrawState.hid`: `hidden`, or under a parent at alpha
+  0 with children, `collect`'s rule; set by `update`, which writes the whole subtree again, layers
+  included, when it turns) is never `near`: it loads no picture and rasters no text. Its entry would
+  not be `inList`, so the next upload would evict it and `onEvict` would ask again: a page kept
+  hidden behind the one shown asked for its pictures 400 times each in a minute on a full 48 MB TV
+  atlas. The decoder keeps the files it loaded (`keepFiles` in `images.ts`, `imageFiles` bytes, 32 MB
+  by default; passed to the worker as text like `decodeFile`, so it uses nothing from outside and no
+  `for...of`; every function of the worker text is joined with `+`, never through an array or `join`:
+  tv-ui's `oldTv()` keeps the text only of functions it sees made a string that way, and lowered ones
+  need helpers the worker lacks, `_slicedToArray is not defined`): a picture decoded again is never downloaded again. Tests "each picture is downloaded
+  once" in `renderer.test.ts` (`fakeImages(...).loads`, every request sent) and `keepFiles` in
+  `images.test.ts`.
 - Anything deferred or refused must come back by itself: the renderer draws only on a change, so a
   retry that changes nothing visible sets `shown` itself. `uploadVertices` and `uploadIndices` read
   `OUT_OF_MEMORY` after `bufferData` and keep no size the GPU did not take (`-1`); `retryBuffers`
