@@ -235,7 +235,9 @@ create its canvas through `document`.
   hidden behind the one shown asked for its pictures 400 times each in a minute on a full 48 MB TV
   atlas. The decoder keeps the files it loaded (`keepFiles` in `images.ts`, `imageFiles` bytes, 32 MB
   by default; passed to the worker as text like `decodeFile`, so it uses nothing from outside and no
-  `for...of`): a picture decoded again is never downloaded again. Tests "each picture is downloaded
+  `for...of`; every function of the worker text is joined with `+`, never through an array or `join`:
+  tv-ui's `oldTv()` keeps the text only of functions it sees made a string that way, and lowered ones
+  need helpers the worker lacks, `_slicedToArray is not defined`): a picture decoded again is never downloaded again. Tests "each picture is downloaded
   once" in `renderer.test.ts` (`fakeImages(...).loads`, every request sent) and `keepFiles` in
   `images.test.ts`.
 - Anything deferred or refused must come back by itself: the renderer draws only on a change, so a
