@@ -92,13 +92,35 @@ export interface FakeGLStats {
   vertexUploads: number;
   indexUploads: number;
   drawTextures: (object | null)[];
+  /** Bytes of the vertex buffer's store. */
+  vertexBytes(): number;
+  /** Frames drawn (cleared and drawn) so far. */
+  frames: number;
   loseContext(): void;
   restoreContext(): void;
 }
 
+/** The memory of {@link fakeRenderer}'s GPU; past it, OUT_OF_MEMORY. A test may change it as it goes. */
+export interface FakeGPU {
+  /** How many image pages (RGBA textures with no pixels yet) it has memory for. */
+  imagePages?: number;
+  /** How many text pages (alpha textures with no pixels yet) it has memory for. */
+  textPages?: number;
+  /**
+   * The largest vertex or index buffer it stores. Past it, the buffer gets a store of the size asked
+   * for with nothing in it (zeros), as a TV's driver may leave it.
+   */
+  bufferBytes?: number;
+}
+
 /** A renderer on a fake WebGL canvas; `quads()` reads what the vertex buffer holds. */
-export function fakeRenderer(options: RendererOptions = {}): {
+export function fakeRenderer(
+  options: RendererOptions = {},
+  gpu: FakeGPU = {},
+): {
   renderer: Renderer;
+  /** The GPU's memory, as given (change it to give more or less). */
+  gpu: FakeGPU;
   /** Non-empty quads: position (x0, y0, x1, y1, canvas pixels) and texture coordinates (texels of a 2048 page). */
   quads(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
   /** The quads the last drawn frame drew (by its draw calls), in draw order, as `quads` gives them. */
@@ -134,6 +156,16 @@ export function fakeRenderer(options: RendererOptions = {}): {
   const listeners = new Map<string, Set<(e: Event) => void>>();
   let boundTexture: object | null = null;
   let contextLost = false;
+  // The error getError gives next, and the image and text pages that have memory.
+  let error = "NO_ERROR";
+  const pages = new Set<object>();
+  const textPages = new Set<object>();
+  // A new store for a buffer: a copy of `data`, or zeros past the GPU's memory.
+  const store = <T extends Float32Array | Uint16Array | Uint32Array>(data: T): T => {
+    if (data.byteLength <= (gpu.bufferBytes === undefined ? Infinity : gpu.bufferBytes)) return data.slice() as T;
+    error = "OUT_OF_MEMORY";
+    return new (data.constructor as new (n: number) => T)(data.length);
+  };
   const stats: FakeGLStats = {
     createdTextures: [],
     deletedTextures: [],
@@ -146,6 +178,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
     vertexUploads: 0,
     indexUploads: 0,
     drawTextures: [],
+    vertexBytes: () => vertices.byteLength,
+    frames: 0,
     loseContext() {
       contextLost = true;
       extra = new Float32Array(0);
@@ -171,6 +205,12 @@ export function fakeRenderer(options: RendererOptions = {}): {
           return names.get(name);
         }
         switch (name) {
+          case "getError":
+            return () => {
+              const e = error;
+              error = "NO_ERROR";
+              return (gl as Record<string, unknown>)[e];
+            };
           case "getParameter":
             return () => 4096;
           case "getExtension":
@@ -209,6 +249,8 @@ export function fakeRenderer(options: RendererOptions = {}): {
               if (!t) return;
               stats.deletedTextures.push(t);
               stats.liveTextures.delete(t);
+              pages.delete(t);
+              textPages.delete(t);
               // As WebGL does: a deleted texture is no longer bound.
               if (boundTexture === t) boundTexture = null;
             };
@@ -226,6 +268,14 @@ export function fakeRenderer(options: RendererOptions = {}): {
           case "texImage2D":
             return (...args: unknown[]) => {
               stats.texImage2D.push({ texture: boundTexture, args });
+              // An image or text page (RGBA or alpha, allocated with no pixels): no memory past the GPU's.
+              if (boundTexture && args[8] === null) {
+                const text = args[2] === names.get("ALPHA");
+                const set = text ? textPages : pages;
+                const room = text ? gpu.textPages : gpu.imagePages;
+                if (set.size >= (room === undefined ? Infinity : room)) error = "OUT_OF_MEMORY";
+                else set.add(boundTexture);
+              }
             };
           case "texSubImage2D":
             return (...args: unknown[]) => {
@@ -248,24 +298,33 @@ export function fakeRenderer(options: RendererOptions = {}): {
                 return;
               }
               if (target === names.get("ARRAY_BUFFER") && data instanceof Float32Array) {
-                vertices = data;
+                vertices = store(data);
                 stats.vertexUploads++;
               }
               if (
                 target === names.get("ELEMENT_ARRAY_BUFFER") &&
                 (data instanceof Uint16Array || data instanceof Uint32Array)
               ) {
-                indices = data;
+                indices = store(data);
                 stats.indexUploads++;
               }
             };
           case "bufferSubData":
-            return (target: number) => {
+            return (target: number, offset: number, data: Float32Array | Uint16Array | Uint32Array) => {
+              if (target === names.get("ARRAY_BUFFER") && boundBuffer !== mainBuffer) {
+                extra.set(data as Float32Array, offset / 4);
+                return;
+              }
+              // What the store holds, as a GPU keeps it: a part past its end is not written.
+              const to = target === names.get("ARRAY_BUFFER") ? vertices : indices;
+              const at = offset / to.BYTES_PER_ELEMENT;
+              if (at + data.length <= to.length) to.set(data, at);
               if (target === names.get("ARRAY_BUFFER")) stats.vertexUploads++;
               if (target === names.get("ELEMENT_ARRAY_BUFFER")) stats.indexUploads++;
             };
           case "clear":
             return () => {
+              stats.frames++;
               calls = [];
               callScissors = [];
               stats.drawTextures = [];
@@ -326,6 +385,7 @@ export function fakeRenderer(options: RendererOptions = {}): {
   };
   return {
     renderer,
+    gpu,
     gl: stats,
     quads() {
       const out = [];

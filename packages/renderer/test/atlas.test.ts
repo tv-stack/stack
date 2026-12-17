@@ -181,3 +181,49 @@ describe("TextureCache", () => {
     expect(made.filter((m) => m[0] === "-")).toHaveLength(2);
   });
 });
+
+describe("TextureCache without GPU memory", () => {
+  test("a page the GPU has no memory for is never used: entries out of view make room in the pages it has", () => {
+    const made: string[] = [];
+    let room = 2;
+    const cache = new TextureCache<string>(
+      {
+        create: (w, h) => (room-- > 0 ? (made.push(`+${w}x${h}`), `${w}x${h}#${room}`) : null),
+        delete: (t) => void made.push("-" + t),
+      },
+      { pageSize: 100, budget: Infinity, bytesPerPixel: 1, padding: 0 },
+    );
+    // Two pages of four entries each.
+    for (let i = 0; i < 8; i++) cache.add(`e${i}`, 50, 50, 1);
+    expect(cache.pages.length).toBe(2);
+    // A ninth at frame 10: no third page; the budget comes down to the two, and the oldest entry makes room.
+    const ninth = cache.tryAdd("e8", 50, 50, 10)!;
+    expect(ninth).toBeDefined();
+    expect(cache.pages.length).toBe(2);
+    expect(cache.pages).toContain(ninth.page);
+    expect(cache.refused).toBe(1);
+    expect(cache.budget).toBe(2 * 100 * 100);
+    expect(cache.get("e0")).toBeUndefined();
+    // Everything drawn in the last frames: no room now, and nothing in a page without memory.
+    for (const e of cache.entries.values()) e.used = 20;
+    expect(cache.tryAdd("e9", 50, 50, 20)).toBeUndefined();
+    expect(() => cache.add("e9", 50, 50, 20)).toThrow();
+    // Later, once they are out of view, it has its place.
+    expect(cache.pages).toContain(cache.tryAdd("e9", 50, 50, 30)!.page);
+    expect(made).toEqual(["+100x100", "+100x100"]);
+  });
+
+  test("an entry of its own page waits for the memory a page emptied gives back", () => {
+    let room = 1;
+    const cache = new TextureCache<string>(
+      { create: (w, h) => (room > 0 ? (room--, `${w}x${h}`) : null), delete: () => void room++ },
+      { pageSize: 100, budget: Infinity, bytesPerPixel: 1, padding: 0 },
+    );
+    cache.add("a", 80, 80, 1);
+    // No memory for a second own page while "a" is drawn; once it is not, "a" goes and "b" has its page.
+    expect(cache.tryAdd("b", 80, 80, 2)).toBeUndefined();
+    const b = cache.tryAdd("b", 80, 80, 10)!;
+    expect(b.page.width).toBe(80);
+    expect(cache.get("a")).toBeUndefined();
+  });
+});

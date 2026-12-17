@@ -245,14 +245,25 @@ export class GLBackend {
     this.bound = null;
   }
 
-  /** A texture of `w` x `h`: RGBA, or one alpha byte per texel (text). Not filled. */
-  createTexture(w: number, h: number, alpha: boolean): WebGLTexture {
+  /**
+   * A texture of `w` x `h`: RGBA, or one alpha byte per texel (text). Not filled. `null` when the GPU
+   * has no memory for it (a TV's GPU holds far less than a desktop's): a texture without storage
+   * draws black, and every upload to it fails without a word.
+   */
+  createTexture(w: number, h: number, alpha: boolean): WebGLTexture | null {
     const gl = this.gl;
+    // Errors left by earlier calls, so the one read below is this texture's (a few at most).
+    for (let i = 0; i < 4 && gl.getError() !== gl.NO_ERROR; i++) {}
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     this.bound = t;
     const format = alpha ? gl.ALPHA : gl.RGBA;
     gl.texImage2D(gl.TEXTURE_2D, 0, format, w, h, 0, format, gl.UNSIGNED_BYTE, null);
+    if (gl.getError() === gl.OUT_OF_MEMORY) {
+      gl.deleteTexture(t);
+      this.bound = null;
+      return null;
+    }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -276,15 +287,23 @@ export class GLBackend {
   }
 
   /** Uploads quads `from` to `to` (exclusive) of `data`, growing the buffer to `capacity` quads. */
-  uploadVertices(data: Float32Array, capacity: number, ranges: number[]): void {
+  /**
+   * Uploads the quads: all of them when the buffer's size changes, else the slots in `ranges`. `false`
+   * when the GPU had no memory for a new size: what the buffer holds is then unknown (a TV's driver
+   * may give a store of the new size with nothing in it), so the next call uploads all of it again.
+   */
+  uploadVertices(data: Float32Array, capacity: number, ranges: number[]): boolean {
     const gl = this.gl;
     const bytes = capacity * QUAD_FLOATS * 4;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     if (bytes !== this.vboBytes) {
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      if (!this.store(gl.ARRAY_BUFFER, data)) {
+        this.vboBytes = -1;
+        return false;
+      }
       this.vboBytes = bytes;
       this.uploadBytes += bytes;
-      return;
+      return true;
     }
     for (let i = 0; i < ranges.length; i += 2) {
       const a = ranges[i]! * QUAD_FLOATS;
@@ -292,17 +311,32 @@ export class GLBackend {
       gl.bufferSubData(gl.ARRAY_BUFFER, a * 4, data.subarray(a, b));
       this.uploadBytes += (b - a) * 4;
     }
+    return true;
   }
 
-  uploadIndices(indices: Uint16Array | Uint32Array, count: number): void {
+  /** Uploads the draw order's indices; `false` as `uploadVertices` gives it (the next call sends them all again). */
+  uploadIndices(indices: Uint16Array | Uint32Array, count: number): boolean {
     const gl = this.gl;
     const view = indices.subarray(0, count);
     const bytes = indices.byteLength;
     if (bytes !== this.iboBytes) {
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.DYNAMIC_DRAW);
+      if (!this.store(gl.ELEMENT_ARRAY_BUFFER, indices)) {
+        this.iboBytes = -1;
+        return false;
+      }
       this.iboBytes = bytes;
     } else gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, view);
     this.uploadBytes += view.byteLength;
+    return true;
+  }
+
+  // A new store for the bound buffer, with `data` in it; false when the GPU had no memory for it.
+  private store(target: number, data: Float32Array | Uint16Array | Uint32Array): boolean {
+    const gl = this.gl;
+    // Errors left by earlier calls, so the one read below is this store's (a few at most).
+    for (let i = 0; i < 4 && gl.getError() !== gl.NO_ERROR; i++) {}
+    gl.bufferData(target, data, gl.DYNAMIC_DRAW);
+    return gl.getError() !== gl.OUT_OF_MEMORY;
   }
 
   /** Sets the layers' offsets (x, y pairs in canvas pixels, layer 0 first). */

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { imageSize } from "../src/images";
 import { fakeImages, fakeRenderer, pngHeader } from "./fake-gl";
 
@@ -643,5 +643,164 @@ describe("clips in translate layers", () => {
     }
     expect(a.rebuilds()).toBe(0);
     expect(b.rebuilds()).toBe(24);
+  });
+});
+
+describe("a GPU short of memory", () => {
+  // One image page holds 4 pictures of 900x900. A row (a translate layer) of 8 cards, 1000 apart.
+  const scene = async () => {
+    const files: Record<string, [number, number]> = {};
+    for (let i = 0; i < 8; i++) files[`${i}.png`] = [900, 900];
+    fakeImages(files);
+    const r = fakeRenderer({}, { imagePages: 1 });
+    const row = r.renderer.createNode({ x: 0, y: 0, w: 8000, h: 900 });
+    row.layer = true;
+    for (let i = 0; i < 8; i++)
+      row.insert(r.renderer.createNode({ x: i * 1000, y: 0, w: 900, h: 900, src: `${i}.png` }));
+    r.renderer.root.insert(row);
+    await r.settle();
+    // The pictures drawn, by the card's place in the row; the screen is 1920 wide.
+    const placed = () =>
+      r
+        .drawn()
+        .filter((q) => q.u1 > 0)
+        .map((q) => q.x0 / 1000)
+        .sort((a, b) => a - b);
+    const shown = () =>
+      placed().filter((i) => i * 1000 + 900 + (r.offsets()[0] || 0) > 0 && i * 1000 + (r.offsets()[0] || 0) < 1920);
+    return { ...r, row, shown, placed };
+  };
+
+  test("cards of a layer far off the screen give their pictures up for those that come into view", async () => {
+    const { renderer, row, shown, placed, settle } = await scene();
+    expect(shown()).toEqual([0, 1]);
+    // Cards 5 to 7 come; 0 to 2 (loaded) are far off the screen and still in the draw order.
+    row.x = -5000;
+    renderer.flush();
+    await settle();
+    await settle();
+    expect(shown()).toEqual([5, 6]);
+    // The cards far off the screen draw no picture: their place on the page went to the others.
+    expect(placed().filter((i) => i < 3)).toEqual([]);
+    expect(renderer.stats.imageBytes).toBeLessThanOrEqual(2048 * 2048 * 4);
+    // Back: the cards near the screen ask for their pictures again.
+    row.x = 0;
+    renderer.flush();
+    await settle();
+    await settle();
+    expect(shown()).toEqual([0, 1]);
+  });
+});
+
+describe("a GPU short of memory: what waits comes back by itself", () => {
+  test("quads written before the GPU had no memory for a larger vertex buffer are drawn again once it has", async () => {
+    const r = fakeRenderer();
+    const add = (from: number, n: number) => {
+      for (let i = from; i < from + n; i++)
+        r.renderer.root.insert(
+          r.renderer.createNode({ x: (i % 40) * 40, y: Math.floor(i / 40) * 20, w: 30, h: 10, color: 0xff0000ff }),
+        );
+    };
+    add(0, 600);
+    r.renderer.flush();
+    expect(r.drawn()).toHaveLength(600);
+    // A buffer for 1024 quads is all the GPU holds: the store for 2048 comes with nothing in it.
+    r.gpu.bufferBytes = r.gl.vertexBytes();
+    add(600, 600);
+    r.renderer.flush();
+    expect(r.drawn().length).toBeLessThan(1200);
+    // Memory again (pages let go elsewhere): every quad comes back with no change to any node.
+    r.gpu.bufferBytes = undefined;
+    const frames = r.gl.frames;
+    await new Promise((done) => setTimeout(done, 300));
+    r.renderer.flush();
+    expect(r.gl.frames).toBeGreaterThan(frames);
+    expect(r.drawn()).toHaveLength(1200);
+  });
+
+  test("text lines of a layer far off the screen give their place up for those that come into view", async () => {
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          font: "",
+          clearRect() {},
+          fillText() {},
+          measureText: (text: string) => ({ width: text.length * 10, actualBoundingBoxAscent: 140 }),
+        }),
+      }),
+    });
+    // One text page (2048 x 512) holds 4 lines of 900 x 240. A row (a translate layer) of 8 lines, 1000 apart.
+    const r = fakeRenderer({}, { textPages: 1 });
+    const row = r.renderer.createNode({ x: 0, y: 0, w: 8000, h: 240 });
+    row.layer = true;
+    for (let i = 0; i < 8; i++)
+      row.insert(
+        r.renderer.createNode({ x: i * 1000, y: 0, text: String(i).repeat(88), fontSize: 200, lineHeight: 240 }),
+      );
+    r.renderer.root.insert(row);
+    await r.settle();
+    const shown = () =>
+      r
+        .drawn()
+        .filter((q) => q.u1 > 0)
+        .map((q) => Math.round((q.x0 + (r.offsets()[0] || 0)) / 1000) + 0)
+        .filter((i) => i >= 0 && i < 2)
+        .sort((a, b) => a - b);
+    expect(shown()).toEqual([0, 1]);
+    row.x = -5000;
+    r.renderer.flush();
+    for (let i = 0; i < 3; i++) await r.settle();
+    expect(shown()).toEqual([0, 1]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("a deleted texture page", () => {
+  test("a quad kept empty while its next picture loads never binds its last picture's page once that page is deleted", async () => {
+    fakeImages({ "a.png": [100, 100] });
+    // No byte to spare: a picture no quad drew for 2 frames is evicted, and its page with it.
+    const { renderer, gl, settle } = fakeRenderer({ imageBudget: 0 });
+    const card = renderer.createNode({ x: 20, y: 20, w: 100, h: 100, src: "a.png" });
+    const other = renderer.createNode({ x: 200, w: 50, h: 50, color: 0xff0000ff });
+    renderer.root.insert(card);
+    renderer.root.insert(other);
+    await settle();
+    expect(gl.drawTextures.filter(Boolean)).not.toHaveLength(0);
+    // The card's next picture never comes (a reused card on a slow network): its quad waits, empty.
+    card.set({ src: "missing.png" });
+    renderer.flush();
+    // Each frame's draw calls bind no texture deleted by then.
+    const boundDeleted: object[] = [];
+    const check = () => {
+      for (const t of gl.drawTextures) if (t && gl.deletedTextures.includes(t)) boundDeleted.push(t);
+    };
+    for (let i = 0; i < 8; i++) {
+      // Frames that draw: a node that moves, and one that comes (the draw order built again).
+      other.set({ x: 200 + i });
+      if (i === 2) renderer.root.insert(renderer.createNode({ x: 400, w: 10, h: 10, color: 0x00ff00ff }));
+      renderer.flush();
+      check();
+    }
+    await settle();
+    check();
+    expect(gl.deletedTextures).toHaveLength(1);
+    expect(boundDeleted).toEqual([]);
+  });
+
+  test("after a context loss the lost pages are let go without a call to the new context, and the pictures come back", async () => {
+    fakeImages({ "a.png": [100, 100] });
+    const { renderer, gl, drawn, settle } = fakeRenderer();
+    renderer.root.insert(renderer.createNode({ x: 20, y: 20, w: 100, h: 100, src: "a.png" }));
+    await settle();
+    expect(drawn()).toHaveLength(1);
+    const old = gl.createdTextures.slice();
+    gl.loseContext();
+    gl.restoreContext();
+    await settle();
+    expect(gl.deletedTextures.filter((t) => old.includes(t))).toEqual([]);
+    expect(gl.drawTextures.filter((t) => t && old.includes(t))).toEqual([]);
+    expect(drawn()).toHaveLength(1);
   });
 });

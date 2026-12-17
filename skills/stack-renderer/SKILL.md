@@ -204,6 +204,38 @@ create its canvas through `document`.
   `writeNode` may allocate (it runs when a look changes).
 - The texture caches never evict what was drawn in the last 2 frames (`keepFrames`); they go over
   the budget instead and say so (`over`). Keep that rule and its test in `atlas.test.ts`.
+- A quad kept empty while its next picture loads (a reused card) keeps its last picture's page in the
+  draw order (`slotPage`), so the picture that comes on the same page needs no new order. When a page
+  is deleted (`Page.deleted`), the backend's `delete` builds the order again if a batch was on it, and
+  `rebuild` drops a deleted page from its slots: a draw never binds a deleted texture (WebGL warns
+  "bindTexture: attempt to bind a deleted texture"). After a context loss the caches let their pages
+  go before `gl.init()`, while `lost` keeps their deletes away from the new context. Tests "a deleted
+  texture page" in `renderer.test.ts` (the fake GL's `drawTextures` and `deletedTextures`).
+- A GPU may have no memory for a new page (a TV's holds far less than a desktop's): `createTexture`
+  reads `gl.getError()` after `texImage2D` and gives `null` for `OUT_OF_MEMORY`, and `tryAdd` then
+  brings the budget down to what the cache holds (`refused` counts it), makes room by eviction in
+  the pages it has, or gives `undefined`: the image waits in `noRoom` (tried again after
+  `NO_ROOM_RETRY` ms, its node showing its placeholder), a text line in `writeLater`. Never use a
+  page without storage: every texSubImage2D to it fails without a word and its images draw black,
+  cards with their titles and no picture (seen on an LG webOS 4.5 TV past about 54 MB of pictures).
+- A layer's quads are never culled, so their entries stay in the draw order (`inList`) and cannot
+  be evicted however far the layer moved them. When an image finds no room, `squeeze` marks the
+  layer quads past the preload margin that still hold an image; for `TIGHT_MS` (2 s) after the last
+  such time, `writeNode` gives a far layer quad no image (`givenUp`, then the draw order is built
+  again and those entries go first), and `needy` asks for it again near the screen. It runs only
+  when there is no room: a GPU with memory to spare does none of it. Test "a GPU short of memory"
+  in `renderer.test.ts` (`fakeRenderer(options, { imagePages, textPages, bufferBytes })`: past them,
+  `OUT_OF_MEMORY`; `gpu` changes them as the test goes). Text lines take the same path: a line with no
+  room waits in `noRoomText` and is written again with the images (never every frame), and far layer
+  lines give their entries up under `squeeze`.
+- Anything deferred or refused must come back by itself: the renderer draws only on a change, so a
+  retry that changes nothing visible sets `shown` itself. `uploadVertices` and `uploadIndices` read
+  `OUT_OF_MEMORY` after `bufferData` and keep no size the GPU did not take (`-1`); `retryBuffers`
+  sends both again whole after `NO_ROOM_RETRY` ms (frames in between send no vertices) and draws that
+  frame. Without it, every quad written before a failed grow stayed lost until something rewrote it
+  (seen on a TV as menu items, the wordmark and chips missing until focus moved onto them). Tests "a
+  GPU short of memory: what waits comes back by itself" (the fake's store keeps what was uploaded,
+  zeros past `bufferBytes`, and `gl.frames` counts the frames drawn).
 - The budget counts whole textures (pages), not the images on them. When an image needs room and
   a new page would go past the budget, `evictOne` evicts the least recently drawn entry of the
   same height and at least the same width (its hole takes the new image), and only when there is

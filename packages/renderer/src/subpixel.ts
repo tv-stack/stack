@@ -236,10 +236,11 @@ class SubpixelRenderer extends GLBackend {
     return v;
   }
 
-  uploadVertices(data: Float32Array, capacity: number, ranges: number[]): void {
-    super.uploadVertices(data, capacity, ranges);
+  uploadVertices(data: Float32Array, capacity: number, ranges: number[]): boolean {
+    const stored = super.uploadVertices(data, capacity, ranges);
     this.data = data;
     for (const v of ranges) this.written.push(v);
+    return stored;
   }
 
   draw(
