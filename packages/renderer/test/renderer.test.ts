@@ -804,3 +804,81 @@ describe("a deleted texture page", () => {
     expect(drawn()).toHaveLength(1);
   });
 });
+
+describe("each picture is downloaded once", () => {
+  // One image page holds 4 pictures of 900x900. Two pages of 4 cards each (translate layers, as a
+  // page that scrolls), at the same place: one shown, the other kept hidden behind it.
+  const scene = () => {
+    const files: Record<string, [number, number]> = {};
+    for (let i = 0; i < 8; i++) files[`${i}.png`] = [900, 900];
+    const images = fakeImages(files);
+    const r = fakeRenderer({}, { imagePages: 1 });
+    const page = (from: number) => {
+      const p = r.renderer.createNode({ x: 0, y: 0, w: 1920, h: 1080 });
+      p.layer = true;
+      for (let i = 0; i < 4; i++)
+        p.insert(
+          r.renderer.createNode({ x: (i % 2) * 950, y: (i >> 1) * 950, w: 900, h: 900, src: `${from + i}.png` }),
+        );
+      r.renderer.root.insert(p);
+      return p;
+    };
+    const a = page(0);
+    const b = page(4);
+    b.hidden = true;
+    const rest = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((done) => setTimeout(done, 300));
+        await r.settle();
+      }
+    };
+    const pictures = () => r.drawn().filter((q) => q.u1 > 0).length;
+    return { ...r, images, a, b, rest, pictures };
+  };
+
+  test("a page kept hidden loads no picture, so it never evicts what shows nor asks again and again", async () => {
+    const { images, rest, pictures, renderer } = scene();
+    await rest();
+    expect(pictures()).toBe(4);
+    expect([...images.loads].sort()).toEqual(["0.png", "1.png", "2.png", "3.png"]);
+    expect(images).toHaveLength(4);
+    const frames = renderer.stats.frames;
+    await rest();
+    // Nothing left to do: no decode, no frame.
+    expect(images).toHaveLength(4);
+    expect(renderer.stats.frames).toBe(frames);
+  });
+
+  test("pages shown in turn decode their pictures again from the files kept, never downloading one twice", async () => {
+    const { images, a, b, rest, pictures, renderer } = scene();
+    await rest();
+    for (let round = 0; round < 3; round++) {
+      a.hidden = true;
+      b.hidden = false;
+      renderer.flush();
+      await rest();
+      expect(pictures()).toBe(4);
+      a.hidden = false;
+      b.hidden = true;
+      renderer.flush();
+      await rest();
+      expect(pictures()).toBe(4);
+    }
+    // Only 4 pictures fit: each page's were evicted for the other's and decoded again each time.
+    expect(images.length).toBeGreaterThan(8);
+    expect(images.loads).toHaveLength(8);
+    expect(new Set(images.loads).size).toBe(8);
+  }, 20000);
+
+  test("with imageFiles 0 the files are not kept: a picture decoded again is downloaded again", async () => {
+    const files: Record<string, [number, number]> = { "a.png": [100, 100] };
+    const images = fakeImages(files);
+    const r = fakeRenderer({ imageFiles: 0 });
+    const node = r.renderer.createNode({ x: 0, y: 0, w: 100, h: 100, src: "a.png" });
+    r.renderer.root.insert(node);
+    await r.settle();
+    node.w = 50;
+    await r.settle();
+    expect(images.loads).toEqual(["a.png", "a.png"]);
+  });
+});

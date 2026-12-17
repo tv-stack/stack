@@ -96,6 +96,7 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 | `preloadMargin`     | 540             | Images this far outside the screen (stage pixels) are loaded ahead.                                                                                                                                                                                                                                                                                               |
 | `resizeImages`      | `true`          | Decodes images at their drawn size, so an atlas holds no more pixels than the screen shows. `false` keeps the file's size and lets the GPU scale it.                                                                                                                                                                                                              |
 | `imageWorker`       | `true`          | Loads, decodes and resizes images in a Web Worker (from a `blob:` URL). Falls back to the main thread where a worker cannot start (a CSP without `worker-src blob:`) or lacks `createImageBitmap`. Resizing on the main thread stalls frames in Chrome (10 dropped frames per run at 6x in the benchmark): without the worker, think about `resizeImages: false`. |
+| `imageFiles`        | 32 MB           | Bytes of image files (as downloaded) the built-in decoder keeps in memory, the least recently asked for going first: a picture evicted from the atlas and drawn again is decoded from them, never downloaded again. `0` keeps none.                                                                                                                               |
 | `imageDecoder`      | built in        | Loads and decodes the images instead of the built-in decoder (then `imageWorker` is not read). See `@tv-stack/renderer/image-url`.                                                                                                                                                                                                                                |
 | `damage`            | `false`         | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                                                                                                                                                                                                                              |
 | `subpixel`          |                 | `subpixel` from [`/subpixel`](#tv-stackrenderersubpixel): draws everything at its exact place with antialiased edges. Without it, text goes on whole canvas pixels and straight edges are not antialiased.                                                                                                                                                        |
@@ -961,7 +962,12 @@ speed; the edge distance is computed from the quad's center, which keeps it with
 pixel on quads up to 1024 px wide. Whether an image is opaque is read from its file's first
 bytes (a JPEG, a PNG without alpha or `tRNS`); anything else counts as transparent. Without a worker, the same runs on the main thread's event loop, and an
 `<img>` with `decode()` where `createImageBitmap` is missing. `renderer.stats.imageWorker` says
-which one runs.
+which one runs. Either keeps the files it loaded, `imageFiles` bytes of them (32 MB by default), so a
+picture the atlas evicted is decoded again from its bytes and each one is downloaded once, even with
+the browser's cache off or full. A node in a subtree the draw order leaves out (`hidden`, or under a
+parent at alpha 0) loads no picture and rasters no text: nothing it got would be drawn, so it would
+be the first evicted and ask again at once (a page kept hidden behind the one shown, with the atlas
+full, asked for its pictures hundreds of times a minute). It loads when it shows.
 
 ## Limits (step 0)
 
