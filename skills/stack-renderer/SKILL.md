@@ -204,6 +204,13 @@ create its canvas through `document`.
   `writeNode` may allocate (it runs when a look changes).
 - The texture caches never evict what was drawn in the last 2 frames (`keepFrames`); they go over
   the budget instead and say so (`over`). Keep that rule and its test in `atlas.test.ts`.
+- A quad kept empty while its next picture loads (a reused card) keeps its last picture's page in the
+  draw order (`slotPage`), so the picture that comes on the same page needs no new order. When a page
+  is deleted (`Page.deleted`), the backend's `delete` builds the order again if a batch was on it, and
+  `rebuild` drops a deleted page from its slots: a draw never binds a deleted texture (WebGL warns
+  "bindTexture: attempt to bind a deleted texture"). After a context loss the caches let their pages
+  go before `gl.init()`, while `lost` keeps their deletes away from the new context. Tests "a deleted
+  texture page" in `renderer.test.ts` (the fake GL's `drawTextures` and `deletedTextures`).
 - A GPU may have no memory for a new page (a TV's holds far less than a desktop's): `createTexture`
   reads `gl.getError()` after `texImage2D` and gives `null` for `OUT_OF_MEMORY`, and `tryAdd` then
   brings the budget down to what the cache holds (`refused` counts it), makes room by eviction in

@@ -352,7 +352,7 @@ export class DynamicTexture implements NodeTexture {
       page.bytes = bytes;
       drawn.rect = rect;
     } else {
-      const page = { id: -1, texture, width: w, height: h, packer: undefined, bytes, entries: 1 };
+      const page = { id: -1, texture, width: w, height: h, packer: undefined, bytes, entries: 1, deleted: false };
       this._drawn = { key: "", page, rect, used: 0, inList: false, onEvict: undefined, opaque: false };
     }
     host.bytes += bytes;

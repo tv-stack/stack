@@ -125,6 +125,8 @@ export interface Page<T> {
   readonly bytes: number;
   /** Entries on the page. */
   entries: number;
+  /** Set once its texture is deleted: a quad that still names the page draws no texture. */
+  deleted: boolean;
 }
 
 /** An image or a text line in the cache. */
@@ -366,6 +368,7 @@ export class TextureCache<T> {
       packer: atlas ? new ShelfPacker(w, h) : undefined,
       bytes: w * h * this.bpp,
       entries: 0,
+      deleted: false,
     };
     this.pages.push(page);
     this.bytes += page.bytes;
@@ -377,6 +380,7 @@ export class TextureCache<T> {
     if (i < 0) return;
     this.pages.splice(i, 1);
     this.bytes -= page.bytes;
+    page.deleted = true;
     this.backend.delete(page.texture);
   }
 }

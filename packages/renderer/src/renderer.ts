@@ -340,7 +340,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   const backend = (alpha: boolean) => ({
     create: (w: number, h: number) => gl.createTexture(w, h, alpha),
-    delete: (t: WebGLTexture) => gl.deleteTexture(t),
+    delete: (t: WebGLTexture) => {
+      // A texture of a lost context is gone with it: nothing to delete in the new one.
+      if (!lost) gl.deleteTexture(t);
+      // A batch of the draw order still on it (a quad kept empty while its next picture loads names
+      // its last one's page): the order is built again before the next draw, which never binds it.
+      for (let i = 0; i < batchCount; i++)
+        if (batches[i]!.texture === t) {
+          displayDirty = true;
+          break;
+        }
+    },
   });
   const images = new TextureCache<WebGLTexture>(backend(false), {
     pageSize,
@@ -1820,7 +1830,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ordered.fill(0);
     for (let i = 0; i < n; i++) {
       const slot = order[i]!;
-      const page = slotPage[slot];
+      let page = slotPage[slot];
+      // Its texture deleted (the last picture of a quad that waits for its next one): none.
+      if (page && page.deleted) page = slotPage[slot] = null;
       const clip = orderClip[i]!;
       const e = slotEntry[slot];
       if (e) {
@@ -2163,6 +2175,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     lost = true;
   };
   const onRestored = () => {
+    // The pages of the lost context go first, while `lost` keeps their textures from the new one.
+    images.reset();
+    texts.reset();
     lost = false;
     stats.contextLosses++;
     gl.init();
@@ -2176,8 +2191,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const p of readyPreloads) p.decoded!.close();
     readyPreloads.length = 0;
     preloadQueue.clear();
-    images.reset();
-    texts.reset();
     // Every quad again: a full upload of the vertex buffer.
     const all = (n: Node) => {
       n.mark(DIRTY_VISUAL | DIRTY_TRANSFORM);

@@ -756,3 +756,51 @@ describe("a GPU short of memory: what waits comes back by itself", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("a deleted texture page", () => {
+  test("a quad kept empty while its next picture loads never binds its last picture's page once that page is deleted", async () => {
+    fakeImages({ "a.png": [100, 100] });
+    // No byte to spare: a picture no quad drew for 2 frames is evicted, and its page with it.
+    const { renderer, gl, settle } = fakeRenderer({ imageBudget: 0 });
+    const card = renderer.createNode({ x: 20, y: 20, w: 100, h: 100, src: "a.png" });
+    const other = renderer.createNode({ x: 200, w: 50, h: 50, color: 0xff0000ff });
+    renderer.root.insert(card);
+    renderer.root.insert(other);
+    await settle();
+    expect(gl.drawTextures.filter(Boolean)).not.toHaveLength(0);
+    // The card's next picture never comes (a reused card on a slow network): its quad waits, empty.
+    card.set({ src: "missing.png" });
+    renderer.flush();
+    // Each frame's draw calls bind no texture deleted by then.
+    const boundDeleted: object[] = [];
+    const check = () => {
+      for (const t of gl.drawTextures) if (t && gl.deletedTextures.includes(t)) boundDeleted.push(t);
+    };
+    for (let i = 0; i < 8; i++) {
+      // Frames that draw: a node that moves, and one that comes (the draw order built again).
+      other.set({ x: 200 + i });
+      if (i === 2) renderer.root.insert(renderer.createNode({ x: 400, w: 10, h: 10, color: 0x00ff00ff }));
+      renderer.flush();
+      check();
+    }
+    await settle();
+    check();
+    expect(gl.deletedTextures).toHaveLength(1);
+    expect(boundDeleted).toEqual([]);
+  });
+
+  test("after a context loss the lost pages are let go without a call to the new context, and the pictures come back", async () => {
+    fakeImages({ "a.png": [100, 100] });
+    const { renderer, gl, drawn, settle } = fakeRenderer();
+    renderer.root.insert(renderer.createNode({ x: 20, y: 20, w: 100, h: 100, src: "a.png" }));
+    await settle();
+    expect(drawn()).toHaveLength(1);
+    const old = gl.createdTextures.slice();
+    gl.loseContext();
+    gl.restoreContext();
+    await settle();
+    expect(gl.deletedTextures.filter((t) => old.includes(t))).toEqual([]);
+    expect(gl.drawTextures.filter((t) => t && old.includes(t))).toEqual([]);
+    expect(drawn()).toHaveLength(1);
+  });
+});
