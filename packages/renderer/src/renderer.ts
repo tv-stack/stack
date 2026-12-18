@@ -82,6 +82,12 @@ export interface RendererOptions {
    */
   imageFiles?: number;
   /**
+   * Milliseconds after which a picture that failed to load or decode is asked for again, one try after
+   * each; its nodes get their error event after the last. A file that downloaded is decoded again from
+   * the bytes kept (`imageFiles`), not downloaded again. `[]` never tries again. Default 1, 3 and 9 s.
+   */
+  imageRetry?: number[];
+  /**
    * Redraws only the part of the screen that changed (needs a preserved drawing buffer, which
    * costs a copy on some GPUs). Default `false`.
    */
@@ -253,6 +259,8 @@ interface Pending {
   forNode: boolean;
   /** Preloads that hold it; a preload-only image no one holds is dropped. */
   holders: number;
+  /** Tries that failed (`imageRetry`). */
+  tries: number;
 }
 
 interface Preload {
@@ -268,6 +276,8 @@ interface Preload {
 const PRELOAD_QUIET = 200;
 /** Milliseconds before images the GPU had no room for are tried again. */
 const NO_ROOM_RETRY = 250;
+/** Default `imageRetry`: a TV short of memory refuses a decode now and then. */
+const IMAGE_RETRY = [1000, 3000, 9000];
 // After the GPU had no room for a picture, pictures of layer quads past the preload margin are let go
 // for this long (ms): they are asked for again when they come near.
 const TIGHT_MS = 2000;
@@ -341,6 +351,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
+  const retryAfter = options.imageRetry || IMAGE_RETRY;
   const decoder =
     options.imageDecoder ||
     createImageDecoder(
@@ -766,10 +777,26 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (!preload) had.forNode = true;
       return;
     }
-    const p: Pending = { key, users: new Set(), decoded: null, failed: null, variant, forNode: !preload, holders: 0 };
+    const p: Pending = {
+      key,
+      users: new Set(),
+      decoded: null,
+      failed: null,
+      variant,
+      forNode: !preload,
+      holders: 0,
+      tries: 0,
+    };
     pending.set(key, p);
     if (preload) preloading++;
     else nodeDecodes++;
+    decodeFor(p, url, w, h, fit, preload);
+  }
+
+  // Timers of failed pictures asked for again.
+  const retries = new Set<ReturnType<typeof setTimeout>>();
+  function decodeFor(p: Pending, url: string, w: number, h: number, fit: number, preload: boolean): void {
+    const key = p.key;
     decoder.decode(url, w, h, fit).then(
       (d) => {
         if (preload) preloading--;
@@ -788,10 +815,25 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       (e: Error) => {
         if (preload) preloading--;
         else nodeDecodes--;
-        p.failed = e;
-        // Its nodes send their error event.
-        if (imageUsers.has(key)) touchUsers(imageUsers, key);
         pumpPreloads();
+        if (pending.get(key) !== p) return;
+        // Asked for again a little later, while a node or a preload still wants it; meanwhile its
+        // nodes wait as for a picture on its way. No one wants it: forgotten, and asked for anew.
+        if (p.tries < retryAfter.length) {
+          const t = setTimeout(() => {
+            retries.delete(t);
+            if (destroyed || pending.get(key) !== p) return;
+            if (!(imageUsers.has(key) || p.variant || p.holders > 0)) return pending.delete(key);
+            if (p.forNode) nodeDecodes++;
+            else preloading++;
+            decodeFor(p, url, w, h, fit, !p.forNode);
+          }, retryAfter[p.tries++]);
+          retries.add(t);
+          return;
+        }
+        // Given up: its nodes send their error event.
+        p.failed = e;
+        if (imageUsers.has(key)) touchUsers(imageUsers, key);
       },
     );
   }
@@ -2386,6 +2428,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       destroyed = true;
       clearTimeout(noRoomTimer);
       clearTimeout(buffersTimer);
+      retries.forEach(clearTimeout);
       decoder.destroy();
       canvas.removeEventListener("webglcontextlost", onLost, false);
       canvas.removeEventListener("webglcontextrestored", onRestored, false);
