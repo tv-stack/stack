@@ -40,7 +40,7 @@ export function webosAppInfo(config: TvsConfig): Record<string, unknown> {
     icon: "icon.png",
     ...(webos.largeIcon ? { largeIcon: "largeIcon.png" } : {}),
     resolution: webos.resolution ?? "1920x1080",
-    disableBackHistoryAPI: webos.disableBackHistoryAPI ?? false,
+    disableBackHistoryAPI: webos.disableBackHistoryAPI ?? true,
     ...webos.appinfo,
   };
 }
