@@ -238,6 +238,8 @@ export interface DrawState {
    * and rasters no text line, since nothing it got would be drawn, and it would be the first evicted.
    */
   hid: boolean;
+  /** In a text group (`textGroup`) that is not ready: its lines are kept empty. */
+  held: boolean;
 }
 
 interface Pending {
@@ -722,6 +724,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         event: null,
         box: "",
         hid: false,
+        held: false,
       };
       node.draw = st;
     }
@@ -1311,9 +1314,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const color = node._color & 0xff ? node._color : 0xffffffff;
     const tc = packColor(color, a);
     st.textEntries.length = lines.length;
+    let ready = true;
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
-      let e = (inView && !st.hid) || near ? textEntry(node, keys[i]!, line.text, t!) : texts.get(keys[i]!) || null;
+      let e = (inView && !st.hid) || near ? textEntry(node, keys[i]!, lines[i]!.text, t!) : texts.get(keys[i]!) || null;
       // Short of GPU memory, a layer's line far off the screen gives its place up, as a picture does.
       if (e && L > 0 && !near && tight()) {
         givenUp.push(e);
@@ -1321,7 +1324,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         e = null;
       }
       st.textEntries[i] = e;
+      if (!e) ready = false;
       if (!e && !((inView && !st.hid) || near)) waits = true;
+    }
+    // In a text group, its lines show only with those of every other text node of the group.
+    let group: Node | null = lines.length ? node : null;
+    while (group && !group.textGroup) group = group.parent;
+    const held = !!group && !(ready && linesIn(group, node));
+    st.held = held;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!;
+      const e = held ? null : st.textEntries[i]!;
       if (!e) {
         emptyText(st, i, x, y);
         continue;
@@ -1368,6 +1381,29 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (after !== before) displayDirty = true;
     if (L > 0 && waits) needy.add(node);
     else needy.delete(node);
+    // The group changed with this node (held or shown): the others follow in this frame, so the
+    // lines come and go together. Each is written at most twice a frame (a group only gets ready).
+    if (group) follow(group, node, held);
+  }
+
+  // Whether every text node under `n` but `node` has its lines on the atlas (a hidden one draws
+  // nothing, and does not count).
+  function linesIn(n: Node, node: Node): boolean {
+    const o = n.draw as DrawState | undefined;
+    const t = n.textLayout;
+    if (n !== node && n._text !== null && !(o && o.hid) && !(t && !t.lines.length)) {
+      if (!o || !t || o.keysFor !== t) return false;
+      for (let k = 0; k < o.textKeys.length; k++) if (!texts.get(o.textKeys[k]!)) return false;
+    }
+    for (let i = 0; i < n.children.length; i++) if (!linesIn(n.children[i]!, node)) return false;
+    return true;
+  }
+
+  // The text nodes under `n` held otherwise than `held` are written again.
+  function follow(n: Node, node: Node, held: boolean): void {
+    const o = n.draw as DrawState | undefined;
+    if (n !== node && n._text !== null && o && !o.hid && o.held !== held) writeNode(n);
+    for (let i = 0; i < n.children.length; i++) follow(n.children[i]!, node, held);
   }
 
   // A quad's texture. A quad of the draw order that takes another page goes to another batch: the
@@ -1432,6 +1468,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const t = node._text !== null ? node.textLayout : undefined;
     const lines = t ? t.lines : null;
     if (lines && near) for (let i = 0; i < lines.length; i++) if (!st.textEntries[i]) return false;
+    // Its layer took an index late, or another one: a shift keeps each quad's layer, so it is written.
+    const q = st.fill >= 0 ? st.fill : st.image >= 0 ? st.image : st.shadow >= 0 ? st.shadow : st.text[0]!;
+    if (q >= 0 && slotLayer[q] !== L) return false;
     if (dx === 0 && dy === 0) return true;
     written++;
     if (L === 0) {

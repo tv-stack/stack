@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { imageSize } from "../src/images";
+import { MAX_LAYERS } from "../src/gl";
 import { fakeImages, fakeRenderer, pngHeader } from "./fake-gl";
 
 const globals = ["XMLHttpRequest", "createImageBitmap", "self"];
@@ -242,6 +243,58 @@ describe("imageSize", () => {
   });
 });
 
+describe("text groups", () => {
+  test("a card's year shows only with its title", () => {
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          font: "",
+          clearRect() {},
+          fillText() {},
+          measureText: (text: string) => ({ width: text.length * 10, actualBoundingBoxAscent: 14 }),
+        }),
+      }),
+    });
+    const r = fakeRenderer();
+    const R = r.renderer;
+    // "2005" is on the atlas already: another card drew it.
+    R.root.insert(R.createNode({ text: "2005", fontSize: 20 }));
+    R.flush();
+    const card = (x: number, group: boolean) => {
+      const c = R.createNode({ x, y: 100, w: 300, h: 100 });
+      c.textGroup = group;
+      c.insert(R.createNode({ text: "Kamen Rider " + x, fontSize: 20 }));
+      c.insert(R.createNode({ y: 40, text: "2005", fontSize: 20 }));
+      R.root.insert(c);
+    };
+    card(0, false);
+    card(500, true);
+    const at = (x: number) => r.drawn().filter((q) => q.y0 >= 100 && q.x0 >= x - 2 && q.x0 < x + 300).length;
+    // Past the upload budget: the new titles wait for the next frame.
+    let t = 0;
+    const spy = vi.spyOn(performance, "now").mockImplementation(() => (t += 5000));
+    R.flush();
+    spy.mockRestore();
+    // Without a group the year shows alone; in one, it waits for its title.
+    expect(at(0)).toBe(1);
+    expect(at(500)).toBe(0);
+    R.flush();
+    expect(at(0)).toBe(2);
+    expect(at(500)).toBe(2);
+    // A new title that waits takes the year away with it until it comes.
+    const title = R.root.children[2]!.children[0]!;
+    const again = vi.spyOn(performance, "now").mockImplementation(() => (t += 5000));
+    title.text = "Kamen Rider Black";
+    R.flush();
+    again.mockRestore();
+    expect(at(500)).toBe(0);
+    R.flush();
+    expect(at(500)).toBe(2);
+  });
+});
+
 describe("translate layers", () => {
   // A layer with one box in it, and the box's quad where the layer's offset puts it.
   const scene = () => {
@@ -279,6 +332,33 @@ describe("translate layers", () => {
     expect(x()).toBe(-11);
     renderer.flush();
     expect(x()).toBe(-11);
+  });
+
+  test("a layer that gets its index late draws what it holds where it is", () => {
+    // Every layer index taken: the row is made without one, its box written on the screen. When an
+    // index comes free, the row takes it and the box goes into the row's space. Shifted there and not
+    // written, its quad kept layer 0 and drew at the row's coordinates (a row's titles over another
+    // row on a webOS 4.5 TV, after many pages had made their rails).
+    const r = fakeRenderer();
+    const others = [];
+    for (let i = 1; i < MAX_LAYERS; i++) {
+      const n = r.renderer.createNode({ w: 10, h: 10 });
+      n.layer = true;
+      r.renderer.root.insert(n);
+      others.push(n);
+    }
+    const row = r.renderer.createNode({ x: 500, y: 600, w: 400, h: 100 });
+    row.layer = true;
+    row.insert(r.renderer.createNode({ x: 10, y: 10, w: 50, h: 50, color: 0xff0000ff }));
+    r.renderer.root.insert(row);
+    r.renderer.flush();
+    expect(row.layerIndex).toBe(0);
+    expect(r.onScreen()).toEqual([{ x: 510, y: 610 }]);
+    r.renderer.root.remove(others[0]!);
+    row.y = 700;
+    r.renderer.flush();
+    expect(row.layerIndex).toBeGreaterThan(0);
+    expect(r.onScreen()).toEqual([{ x: 510, y: 710 }]);
   });
 
   test("a layer that jumps between pixels is on whole pixels once it holds still", () => {
