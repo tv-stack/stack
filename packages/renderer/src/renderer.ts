@@ -60,6 +60,14 @@ export interface RendererOptions {
    * frame so scrolling does not drop frames. At least one upload is done per frame. Default 4.
    */
   uploadBudget?: number;
+  /**
+   * Bytes of pixels uploaded per frame, past the first upload of the frame, which always goes. A
+   * WebGL upload hands its pixels to the GPU and returns before the GPU has copied them, so
+   * `uploadBudget`'s time does not see what it costs: without this, a fling past a row of new
+   * pictures could upload several megabytes in one frame, and that frame is late on a phone or a TV.
+   * The rest go up in the next frames. Default 2 MB (one large landscape picture, or a few posters).
+   */
+  uploadByteBudget?: number;
   /** Images this far outside the screen (stage pixels) are loaded ahead. Default 540. */
   preloadMargin?: number;
   /**
@@ -393,6 +401,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
+  const uploadByteBudget = options.uploadByteBudget === undefined ? 2 * 1024 * 1024 : options.uploadByteBudget;
+  /** Whether a decoded picture fits in this frame's uploads: its time and bytes. */
+  const fitsFrame = (d: Decoded): boolean =>
+    now() < budgetEnd && gl.uploadBytes + d.width * d.height * 4 <= uploadByteBudget;
   const resizeImages = options.resizeImages !== false;
   const retryAfter = options.imageRetry || IMAGE_RETRY;
   const report =
@@ -1098,7 +1110,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function uploadReady(force: boolean, quiet: boolean): void {
-    while (ready.length && (force || now() < budgetEnd)) {
+    while (ready.length && (force || fitsFrame(ready[0]!.decoded!))) {
       const p = ready.shift()!;
       pending.delete(p.key);
       // No node draws it any more (a reused card took another image before this one came, a node
@@ -1132,7 +1144,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         p.decoded!.close();
         continue;
       }
-      if (!quiet || ready.length || now() >= budgetEnd) break;
+      if (!quiet || ready.length || !fitsFrame(p.decoded!)) break;
       readyPreloads.shift();
       pending.delete(p.key);
       // No room: a preload is not needed yet, and a node that asks for it has it decoded again.

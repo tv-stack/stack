@@ -370,6 +370,43 @@ describe("the GPU's limits", () => {
   });
 });
 
+describe("the uploads of a frame", () => {
+  // How many of the pictures went up in each frame that uploaded one, until each of `n` nodes shows its picture.
+  const frames = async (n: number, w: number, h: number, options = {}) => {
+    const files: Record<string, [number, number]> = {};
+    for (let i = 0; i < n; i++) files[`p${i}.png`] = [w, h];
+    fakeImages(files);
+    const r = fakeRenderer(options);
+    const counts: number[] = [];
+    const ours = () => r.uploads().filter(([a, b]) => a === w && b === h).length;
+    let seen = 0;
+    r.renderer.onFrame(() => {
+      const now = ours();
+      if (now > seen) counts.push(now - seen);
+      seen = now;
+    });
+    for (let i = 0; i < n; i++)
+      r.renderer.root.insert(
+        r.renderer.createNode({ x: (i % 4) * w, y: Math.floor(i / 4) * h, w, h, src: `p${i}.png` }),
+      );
+    await vi.waitFor(() => expect(ours()).toBe(n), { interval: 5 });
+    return counts;
+  };
+
+  test("pictures that come together go up a few megabytes a frame, the first of a frame always", async () => {
+    // Large landscape pictures (1.3 MB each): one a frame, as many frames as pictures.
+    expect(await frames(4, 800, 400)).toEqual([1, 1, 1, 1]);
+    // Posters (0.5 MB each): three a frame, under the 2 MB a frame takes by default.
+    expect(Math.max(...(await frames(8, 300, 450)))).toBe(3);
+    // A picture larger than the budget still goes, alone.
+    expect(await frames(1, 1920, 1080)).toEqual([1]);
+  });
+
+  test("uploadByteBudget sets the bytes a frame takes", async () => {
+    expect(await frames(4, 800, 400, { uploadByteBudget: 8 * 1024 * 1024 })).toEqual([4]);
+  });
+});
+
 describe("callbacks that throw", () => {
   test("an onLoad that throws goes to onError, and the next events are still sent, once", async () => {
     fakeImages({ "a.png": [10, 10], "b.png": [10, 10] });
