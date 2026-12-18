@@ -101,7 +101,7 @@ describe("image fit", () => {
 describe("image events", () => {
   test("onLoad once per src with the file's size; onError for a file that does not load", async () => {
     fakeImages({ "a.png": [800, 400], "b.png": [64, 32] });
-    const { renderer, settle } = fakeRenderer();
+    const { renderer, settle } = fakeRenderer({ imageRetry: [] });
     const loads: unknown[] = [];
     const errors: string[] = [];
     const node = renderer.createNode({
@@ -128,6 +128,51 @@ describe("image events", () => {
       { width: 800, height: 400 },
       { width: 64, height: 32 },
     ]);
+  });
+
+  test("a decode that fails is tried again from the bytes already downloaded, then drawn", async () => {
+    const calls = fakeImages({ "a.png": [800, 400] });
+    const g = globalThis as Record<string, unknown>;
+    const make = g.createImageBitmap as (...args: unknown[]) => Promise<unknown>;
+    // The first two decodes fail (each tries with the resize options, then without).
+    let refused = 0;
+    g.createImageBitmap = (...args: unknown[]) =>
+      refused++ < 4 ? Promise.reject(new Error("out of memory")) : make(...args);
+    const { renderer, quads, settle } = fakeRenderer({ imageRetry: [1, 1, 1] });
+    const loads: unknown[] = [];
+    const errors: string[] = [];
+    renderer.root.insert(
+      renderer.createNode({
+        w: 300,
+        h: 300,
+        src: "a.png",
+        onLoad: (_n, size) => loads.push(size),
+        onError: (_n, e) => errors.push(e.message),
+      }),
+    );
+    for (let i = 0; i < 6 && !loads.length; i++) await settle();
+    expect(loads).toEqual([{ width: 800, height: 400 }]);
+    expect(errors).toEqual([]);
+    expect(imageQuad(quads()).x1).toBe(300);
+    // Downloaded once, decoded three times.
+    expect(calls.loads).toEqual(["a.png"]);
+    expect(refused).toBe(5);
+  });
+
+  test("a picture that keeps failing is tried after each imageRetry delay, then gives its error once", async () => {
+    const calls = fakeImages({ "missing.png": null });
+    const { renderer, settle } = fakeRenderer({ imageRetry: [1, 1, 1] });
+    const errors: string[] = [];
+    renderer.root.insert(
+      renderer.createNode({ w: 300, h: 300, src: "missing.png", onError: (_n, e) => errors.push(e.message) }),
+    );
+    for (let i = 0; i < 6 && !errors.length; i++) await settle();
+    expect(errors).toHaveLength(1);
+    // A download that failed is asked for again: the first try and three more, then nothing.
+    expect(calls.loads).toEqual(["missing.png", "missing.png", "missing.png", "missing.png"]);
+    await settle();
+    expect(calls.loads).toHaveLength(4);
+    expect(errors).toHaveLength(1);
   });
 
   test("a node that finds its image already loaded by another still gets its onLoad", async () => {
@@ -840,8 +885,9 @@ describe("a GPU short of memory: what waits comes back by itself", () => {
 describe("a deleted texture page", () => {
   test("a quad kept empty while its next picture loads never binds its last picture's page once that page is deleted", async () => {
     fakeImages({ "a.png": [100, 100] });
-    // No byte to spare: a picture no quad drew for 2 frames is evicted, and its page with it.
-    const { renderer, gl, settle } = fakeRenderer({ imageBudget: 0 });
+    // No byte to spare: a picture no quad drew for 2 frames is evicted, and its page with it. The
+    // missing picture is not tried again (it would be, in a later test's files).
+    const { renderer, gl, settle } = fakeRenderer({ imageBudget: 0, imageRetry: [] });
     const card = renderer.createNode({ x: 20, y: 20, w: 100, h: 100, src: "a.png" });
     const other = renderer.createNode({ x: 200, w: 50, h: 50, color: 0xff0000ff });
     renderer.root.insert(card);
