@@ -230,7 +230,11 @@ create its canvas through `document`.
   lines give their entries up under `squeeze`.
 - A node in a subtree the draw order leaves out (`DrawState.hid`: `hidden`, or under a parent at alpha
   0 with children, `collect`'s rule; set by `update`, which writes the whole subtree again, layers
-  included, when it turns) is never `near`: it loads no picture and rasters no text. Its entry would
+  included, when it turns) is never `near`: it loads no picture and rasters no text. Shown again where
+  it was, it moves by nothing, so `shiftNode` checks `near` and a missing texture before it returns on
+  a zero move: a node that lost its picture while hidden is written again then, not left blank (the
+  `needy` sweep runs only in a frame where layers move, every 4th while something animates, and never
+  for a node outside a layer; a genre grid stayed blank after Back on an LG webOS 4.5 TV). Its entry would
   not be `inList`, so the next upload would evict it and `onEvict` would ask again: a page kept
   hidden behind the one shown asked for its pictures 400 times each in a minute on a full 48 MB TV
   atlas. The decoder keeps the files it loaded (`keepFiles` in `images.ts`, `imageFiles` bytes, 32 MB

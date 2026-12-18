@@ -967,7 +967,8 @@ picture the atlas evicted is decoded again from its bytes and each one is downlo
 the browser's cache off or full. A node in a subtree the draw order leaves out (`hidden`, or under a
 parent at alpha 0) loads no picture and rasters no text: nothing it got would be drawn, so it would
 be the first evicted and ask again at once (a page kept hidden behind the one shown, with the atlas
-full, asked for its pictures hundreds of times a minute). It loads when it shows.
+full, asked for its pictures hundreds of times a minute). It loads when it shows, also where it shows
+again in the same place: a picture evicted while it was hidden is asked for again then.
 
 ## Limits (step 0)
 

@@ -807,15 +807,16 @@ describe("a deleted texture page", () => {
 
 describe("each picture is downloaded once", () => {
   // One image page holds 4 pictures of 900x900. Two pages of 4 cards each (translate layers, as a
-  // page that scrolls), at the same place: one shown, the other kept hidden behind it.
-  const scene = () => {
+  // page that scrolls; plain boxes with `layered` false), at the same place: one shown, the other
+  // kept hidden behind it.
+  const scene = (layered = true) => {
     const files: Record<string, [number, number]> = {};
     for (let i = 0; i < 8; i++) files[`${i}.png`] = [900, 900];
     const images = fakeImages(files);
     const r = fakeRenderer({}, { imagePages: 1 });
     const page = (from: number) => {
       const p = r.renderer.createNode({ x: 0, y: 0, w: 1920, h: 1080 });
-      p.layer = true;
+      p.layer = layered;
       for (let i = 0; i < 4; i++)
         p.insert(
           r.renderer.createNode({ x: (i % 2) * 950, y: (i >> 1) * 950, w: 900, h: 900, src: `${from + i}.png` }),
@@ -869,6 +870,35 @@ describe("each picture is downloaded once", () => {
     expect(images.loads).toHaveLength(8);
     expect(new Set(images.loads).size).toBe(8);
   }, 20000);
+
+  // A page shown again where it was moves nothing: its cards are written again for what they lost
+  // while hidden, not only moved by nothing (a genre grid blank after Back, on an LG webOS 4.5 TV).
+  test.each([
+    ["boxes", false, false],
+    ["layers, while something animates", true, true],
+  ])(
+    "a page shown again asks for the pictures it lost while hidden (%s)",
+    async (_, layered, animating) => {
+      const { images, a, b, rest, pictures, renderer } = scene(layered);
+      if (animating) renderer.addTicker(() => true);
+      await rest();
+      expect(pictures()).toBe(4);
+      for (let round = 0; round < 3; round++) {
+        a.hidden = true;
+        b.hidden = false;
+        renderer.flush();
+        await rest();
+        expect(pictures()).toBe(4);
+        a.hidden = false;
+        b.hidden = true;
+        renderer.flush();
+        await rest();
+        expect(pictures()).toBe(4);
+      }
+      expect(new Set(images.loads).size).toBe(8);
+    },
+    20000,
+  );
 
   test("with imageFiles 0 the files are not kept: a picture decoded again is downloaded again", async () => {
     const files: Record<string, [number, number]> = { "a.png": [100, 100] };
