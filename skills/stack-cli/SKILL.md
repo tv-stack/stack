@@ -117,7 +117,8 @@ aarch64-sim --no-sign --debug`; a device build needs the team and exports an `.i
 - The shell (`tauri/mobile`): Kotlin `MobileShellPlugin` (edge to edge with insets as padding, bar
   colors and icons, orientation, an `OnBackPressedCallback` that sends Escape to the page and waits
   for the page's `back` command, else goes back or closes), Swift `MobileShellPlugin` (scroll
-  bounce back on, colors, the status bar style), `src/init.js` (ES5: the theme color through a
+  bounce back on, colors, the status bar style, a `UIScreenEdgePanGestureRecognizer` on the left
+  edge that sends the page the same Escape key as Back), `src/init.js` (ES5: the theme color through a
   `MutationObserver`, the Back answer from a bubble listener on `window`). Each command it calls
   is in `build.rs` `COMMANDS` and `permissions/default.toml`.
 - A plugin of `@tv-stack/native`: a crate in `packages/native/tauri/<name>/` (`tauri-plugin-tvs-<name>`,
