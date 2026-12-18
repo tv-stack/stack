@@ -2,10 +2,23 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import type { DesktopBundle, DesktopPlatformName, TvsConfig } from "../config";
 import { TvsError } from "./errors";
-import { placeholderPng } from "./files";
 import type { ResolvedConfig } from "./load-config";
 import type { Device, Platform, PlatformContext } from "./platform";
 import { type Host, type ToolSpec, requireTool, runTool } from "./runner";
+import {
+  CARGO_TOOL,
+  checkSrcTauri,
+  makeIcons,
+  mergeJson,
+  projectPlugins,
+  RUSTC_TOOL,
+  tauriScaffold,
+  tauriTool,
+  writeScaffold,
+  writeTauriPlugins,
+} from "./tauri";
+
+export { CARGO_TOOL, crateName, mergeJson, RUSTC_TOOL, tauriTool } from "./tauri";
 
 /** The default folder of the Tauri project, beside `src/`. */
 export const DESKTOP_PROJECT = "desktop";
@@ -77,19 +90,6 @@ export function desktopBundles(config: TvsConfig, platform: DesktopPlatformName)
 
 const ICONS = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"];
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Merges `over` into `base`: objects merge key by key, every other value replaces. */
-export function mergeJson(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...base };
-  for (const [key, value] of Object.entries(over)) {
-    out[key] = isObject(value) && isObject(out[key]) ? mergeJson(out[key], value) : value;
-  }
-  return out;
-}
-
 /**
  * The contents of `src-tauri/tauri.conf.json` for the app: name, version, identifier, the window
  * (opening `web.entry`), the built web app as the frontend (`web.dir`, relative to `src-tauri`),
@@ -135,54 +135,9 @@ export function writeTauriConfig(app: ResolvedConfig): string {
   return file;
 }
 
-/** The Rust package name of the app: its name in lowercase letters, digits and `-`. */
-export function crateName(config: TvsConfig): string {
-  const name = config.name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return /^[a-z]/.test(name) ? name : `app${name ? "-" + name : ""}`;
-}
-
-/**
- * The files of a new Tauri project, by path relative to the project folder: a Rust package with
- * the minimal `main.rs` (it opens the window `tauri.conf.json` describes; app authors write no
- * Rust), its build script, and a `.gitignore` for Cargo's output.
- */
+/** The files of a new desktop project: the Tauri project template the mobile apps share (`tauriScaffold`). */
 export function desktopScaffold(config: TvsConfig): Record<string, string> {
-  return {
-    "src-tauri/Cargo.toml": `[package]
-name = ${JSON.stringify(crateName(config))}
-# The app's version is the one of tvs.config.ts, written into tauri.conf.json.
-version = ${JSON.stringify(config.version)}
-edition = "2021"
-publish = false
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
-
-[dependencies]
-tauri = { version = "2", features = [] }
-`,
-    "src-tauri/build.rs": `fn main() {
-    tauri_build::build()
-}
-`,
-    "src-tauri/src/main.rs": `// Opens the window of tauri.conf.json, which tvs writes from tvs.config.ts: the app itself is
-// the web build in it.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-fn main() {
-    tauri::Builder::default()
-        .run(tauri::generate_context!())
-        .expect("the app could not start");
-}
-`,
-    "src-tauri/.gitignore": `# Cargo's output and the schemas the Tauri build writes.
-/target/
-/gen/schemas
-`,
-  };
+  return tauriScaffold(config);
 }
 
 /**
@@ -191,50 +146,10 @@ fn main() {
  */
 export function initDesktop(app: ResolvedConfig, force = false): string[] {
   const dir = desktopProjectDir(app);
-  const written: string[] = [];
-  for (const [rel, text] of Object.entries(desktopScaffold(app.config))) {
-    const file = join(dir, rel);
-    if (existsSync(file) && !force) continue;
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, text);
-    written.push(file);
-  }
+  const written = writeScaffold(dir, app.config, force);
+  writeTauriPlugins(app.root, join(dir, "src-tauri"), projectPlugins(app.config, false));
   written.push(writeTauriConfig(app));
   return written;
-}
-
-/** rustc, the Rust compiler. */
-export const RUSTC_TOOL: ToolSpec = {
-  name: "rustc",
-  role: "compile the desktop app's Rust shell",
-  env: "RUSTC",
-  homePaths: [".cargo/bin/rustc"],
-  hint: "Install Rust with rustup, the Rust toolchain installer (on Windows, its MSVC toolchain), then open a new terminal.",
-};
-
-/** cargo, Rust's build tool, which the Tauri CLI runs. */
-export const CARGO_TOOL: ToolSpec = {
-  name: "cargo",
-  role: "build the desktop app (the Tauri CLI runs it)",
-  env: "CARGO",
-  homePaths: [".cargo/bin/cargo"],
-  hint: RUSTC_TOOL.hint,
-};
-
-/**
- * The Tauri 2 CLI: the app's own (`node_modules/.bin/tauri` from `@tauri-apps/cli` in its
- * devDependencies), else a `tauri` on the `PATH`.
- */
-export function tauriTool(root: string): ToolSpec {
-  return {
-    name: "tauri",
-    role: "the Tauri 2 CLI (@tauri-apps/cli)",
-    hint: "Add the Tauri CLI to the app: pnpm add -D @tauri-apps/cli@^2",
-    find: (host) => {
-      const file = join(root, "node_modules", ".bin", host.os === "win32" ? "tauri.cmd" : "tauri");
-      return host.runner.exists(file) ? file : host.runner.which("tauri", host.env);
-    },
-  };
 }
 
 /** The Xcode Command Line Tools (clang and the macOS SDK), which Rust links with on macOS. */
@@ -313,15 +228,7 @@ export function desktopTools(platform: DesktopPlatformName, root: string): ToolS
 
 /** The Tauri project's `src-tauri/` folder, checked: it must hold `Cargo.toml`. */
 export function srcTauriDir(app: ResolvedConfig): string {
-  const dir = join(desktopProjectDir(app), "src-tauri");
-  if (!existsSync(join(dir, "Cargo.toml"))) {
-    throw new TvsError(
-      "BAD_CONFIG",
-      `There is no Tauri project in ${dirname(dir)} (src-tauri/Cargo.toml). Run tvs init desktop to write one, ` +
-        "or set desktop.project to its folder.",
-    );
-  }
-  return dir;
+  return checkSrcTauri(desktopProjectDir(app), "desktop", "desktop.project");
 }
 
 /**
@@ -340,24 +247,16 @@ async function prepare(
   const tools = desktopTools(platform, ctx.app.root);
   const [, cargo, tauri] = tools.map((t) => requireTool(t, ctx));
   const bin = join(ctx.app.root, "node_modules", ".bin");
-  const env = { ...ctx.env, PATH: [dirname(cargo), bin, ctx.env.PATH ?? ""].join(delimiter) };
+  const env = {
+    ...ctx.env,
+    PATH: [dirname(cargo), bin, ctx.env.PATH ?? ""].join(delimiter),
+    // The Tauri CLI looks for its project from the app's folder, which may hold another (mobile/).
+    TAURI_APP_PATH: srcTauri,
+    TAURI_FRONTEND_PATH: ctx.app.root,
+  };
   writeTauriConfig(ctx.app);
-  if (!existsSync(join(srcTauri, "icons", "icon.png"))) {
-    let source = ctx.app.icon;
-    if (source && !existsSync(source)) throw new TvsError("BAD_CONFIG", `The icon ${source} does not exist.`);
-    if (!source) {
-      ctx.log(`No icon in the config: ${platform} gets a plain placeholder icon (set icon to a square PNG).`);
-      source = join(ctx.app.outDir, "desktop-icon.png");
-      mkdirSync(dirname(source), { recursive: true });
-      writeFileSync(source, placeholderPng(1024));
-    }
-    await runTool({ ...ctx, env }, tauri, ["icon", source, "--output", join(srcTauri, "icons")], {
-      label: "tauri icon",
-      cwd: srcTauri,
-    });
-    // tauri icon also writes the phone icons; a desktop app has no use for them.
-    for (const phone of ["android", "ios"]) rmSync(join(srcTauri, "icons", phone), { recursive: true, force: true });
-  }
+  writeTauriPlugins(ctx.app.root, srcTauri, projectPlugins(ctx.app.config, false));
+  await makeIcons({ ...ctx }, tauri, srcTauri, env, platform, false);
   return { tauri, srcTauri, env };
 }
 

@@ -165,7 +165,7 @@ describe("tvs build <desktop>", () => {
       cwd: bare,
     });
     expect(r.lines.join("\n")).toContain("placeholder icon");
-    expect(readFileSync(join(bare, "dist-tv/desktop-icon.png")).toString("ascii", 1, 4)).toBe("PNG");
+    expect(readFileSync(join(bare, "dist-tv/app-icon.png")).toString("ascii", 1, 4)).toBe("PNG");
   });
 
   it("fails clearly when the web build or the packages are missing", async () => {
@@ -262,22 +262,31 @@ describe("tvs init desktop", () => {
     const r = await tvs(["init", "desktop"], { runner: fakeRunner({}), cwd: dir });
     expect(r.code).toBe(0);
     const src = join(dir, "desktop/src-tauri");
-    for (const f of ["Cargo.toml", "build.rs", "src/main.rs", ".gitignore", "tauri.conf.json"])
+    for (const f of [
+      "Cargo.toml",
+      "build.rs",
+      "src/lib.rs",
+      "src/main.rs",
+      "src/plugins.rs",
+      ".gitignore",
+      "tauri.conf.json",
+    ])
       expect(existsSync(join(src, f))).toBe(true);
     expect(readFileSync(join(src, "Cargo.toml"), "utf8")).toContain('name = "news-more"');
     writeFileSync(join(src, "src/main.rs"), "// mine");
     await tvs(["init", "desktop"], { runner: fakeRunner({}), cwd: dir });
     expect(readFileSync(join(src, "src/main.rs"), "utf8")).toBe("// mine");
     await tvs(["init", "desktop", "--force"], { runner: fakeRunner({}), cwd: dir });
-    expect(readFileSync(join(src, "src/main.rs"), "utf8")).toContain("tauri::generate_context!()");
+    expect(readFileSync(join(src, "src/main.rs"), "utf8")).toContain("news_more_lib::run()");
+    expect(readFileSync(join(src, "src/lib.rs"), "utf8")).toContain("tauri::generate_context!()");
   });
 
   it("needs tvs.config.ts first, and refuses other init targets", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tvs-"));
     const r = await tvs(["init", "desktop"], { runner: fakeRunner({}), cwd: dir });
     expect(r.errors[0]).toContain("Run tvs init");
-    const other = await tvs(["init", "android"], { runner: fakeRunner({}), cwd: dir });
-    expect(other.errors[0]).toContain('Unknown init target "android"');
+    const other = await tvs(["init", "roku"], { runner: fakeRunner({}), cwd: dir });
+    expect(other.errors[0]).toContain('Unknown init target "roku"');
   });
 });
 
@@ -404,11 +413,15 @@ describe("tauriConfig", () => {
     expect(Object.keys(files)).toEqual([
       "src-tauri/Cargo.toml",
       "src-tauri/build.rs",
+      "src-tauri/src/lib.rs",
       "src-tauri/src/main.rs",
       "src-tauri/.gitignore",
     ]);
     expect(files["src-tauri/Cargo.toml"]).toContain('version = "1.2.0"');
     expect(files["src-tauri/Cargo.toml"]).toContain('tauri = { version = "2"');
-    expect(files["src-tauri/src/main.rs"]).toContain("tauri::Builder::default()");
+    expect(files["src-tauri/src/lib.rs"]).toContain("plugins::add(tauri::Builder::default())");
+    expect(files["src-tauri/src/lib.rs"]).toContain("#[cfg_attr(mobile, tauri::mobile_entry_point)]");
+    expect(files["src-tauri/src/main.rs"]).toContain("news_lib::run()");
+    expect(files["src-tauri/Cargo.toml"]).toContain('crate-type = ["staticlib", "cdylib", "rlib"]');
   });
 });

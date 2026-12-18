@@ -37,13 +37,7 @@ describe("tvs", () => {
   it("refuses unknown commands, platforms and options", async () => {
     const runner = fakeRunner(ALL_TOOLS);
     const dir = makeApp(CONFIG);
-    for (const argv of [
-      ["deploy"],
-      ["build"],
-      ["build", "android"],
-      ["install", "all"],
-      ["build", "tizen", "--nope"],
-    ]) {
+    for (const argv of [["deploy"], ["build"], ["build", "roku"], ["install", "all"], ["build", "tizen", "--nope"]]) {
       const r = await tvs(argv, { runner, cwd: dir });
       expect(r.code).toBe(1);
       expect(r.errors[0]).toMatch(/Unknown|needs a platform|Run tvs --help/);

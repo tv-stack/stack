@@ -15,6 +15,10 @@
     "min": 22234,
     "gzip": 8347
   },
+  "plain-native": {
+    "min": 409,
+    "gzip": 286
+  },
   "plain-player-tiktok": {
     "min": 5056,
     "gzip": 2390
@@ -66,6 +70,18 @@
   "js-crypto": {
     "min": 25797,
     "gzip": 10275
+  },
+  "native-photos": {
+    "min": 2583,
+    "gzip": 1401
+  },
+  "native-pick": {
+    "min": 1480,
+    "gzip": 883
+  },
+  "native-share": {
+    "min": 2303,
+    "gzip": 1286
   },
   "polyfills": {
     "min": 5231,

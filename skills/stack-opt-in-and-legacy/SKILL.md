@@ -42,6 +42,9 @@ and gzips it.
 
 - **No app** holds a module of `@tv-stack/nativescript` (`NATIVESCRIPT`): it is the Apple TV host,
   imported only by an app's `nativescript/` project, never by a web build.
+- `plain-native` is `@tv-stack/native`'s root (`isNativeApp`, the errors): it holds none of
+  `photos`, `share` or `pick` (in `OPT_IN`), and no other plain app holds anything of
+  `native/dist/`. `native-photos`, `native-share` and `native-pick` are each subpath over it.
 
 Adding an opt-in subpath:
 

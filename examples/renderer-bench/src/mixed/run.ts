@@ -428,8 +428,11 @@ export function mixedMounted(name: string): void {
   }
   // Back (a TV remote's Back key, Escape, Backspace) returns to the launcher.
   document.addEventListener("keydown", (e) => {
-    if (e.isTrusted && (e.keyCode === 10009 || e.keyCode === 461 || e.keyCode === 27 || e.keyCode === 8))
+    if (e.isTrusted && (e.keyCode === 10009 || e.keyCode === 461 || e.keyCode === 27 || e.keyCode === 8)) {
+      // Handled: a phone shell (Android's Back button) then keeps the app open.
+      e.preventDefault();
       location.href = "./index.html" + keepReport(location.search);
+    }
   });
 }
 

@@ -32,6 +32,7 @@
     "@solidjs/compiler": "^2.0.4",
     "@tauri-apps/cli": "2.13.1",
     "@tv-stack/cli": "workspace:*",
+    "@tv-stack/native": "workspace:*",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.2",
     "vite": "^8.3.4"

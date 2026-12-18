@@ -87,8 +87,8 @@ async function ns(ctx: PlatformContext, args: string[]): Promise<void> {
   });
 }
 
-/** Reads `xcrun simctl list devices available --json`: the Apple TV simulators. */
-export function parseSimctlDevices(json: string): Device[] {
+/** Reads `xcrun simctl list devices available --json`: the simulators of `os` (default the Apple TV ones). */
+export function parseSimctlDevices(json: string, os: "tvOS" | "iOS" = "tvOS"): Device[] {
   let data: { devices?: Record<string, { udid: string; name: string; state: string }[]> };
   try {
     data = JSON.parse(json);
@@ -97,10 +97,14 @@ export function parseSimctlDevices(json: string): Device[] {
   }
   const out: Device[] = [];
   for (const [runtime, list] of Object.entries(data.devices ?? {})) {
-    if (!/tvOS/i.test(runtime)) continue;
-    const version = /tvOS[-.](\d+)[-.](\d+)/i.exec(runtime);
+    if (!new RegExp(`[.-]${os}[-.]`, "i").test(runtime)) continue;
+    const version = new RegExp(`${os}[-.](\\d+)[-.](\\d+)`, "i").exec(runtime);
     for (const d of list)
-      out.push({ id: d.udid, name: version ? `${d.name} (tvOS ${version[1]}.${version[2]})` : d.name, state: d.state });
+      out.push({
+        id: d.udid,
+        name: version ? `${d.name} (${os} ${version[1]}.${version[2]})` : d.name,
+        state: d.state,
+      });
   }
   return out;
 }

@@ -47,7 +47,11 @@ cli (`/cli/`): `index` (what `tvs` is, install, the config, every command, Tizen
 packaging, Apple TV through NativeScript and what does not work there, a short desktop section,
 the platform interface, errors, limits) and `desktop` (the desktop guide: the Tauri 2 project
 beside `src/`, the generated `tauri.conf.json`, the `desktop` options, run and build, the packages
-of each OS and no cross-building, the tools `tvs doctor` checks, signing, the example, limits).
+of each OS and no cross-building, the tools `tvs doctor` checks, signing, the example, limits) and
+`mobile` (the phone guide: the Tauri 2 project beside `src/`, what the mobile shell does by
+default, the `mobile`, `android` and `ios` options, the Android and iOS tools, debug and release
+builds, Android signing from the environment, runs on emulators, simulators and phones, the
+plugins of `@tv-stack/native` with their API and platforms, the example, limits).
 
 player (`/player/`): one page, `index` (what it is, install, a YouTube and a TikTok example,
 remote keys, the capability table, old engines and limits), linking to the package README for

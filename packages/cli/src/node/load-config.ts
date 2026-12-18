@@ -149,6 +149,67 @@ export function resolveConfig(value: unknown, file: string): ResolvedConfig {
     if (d.devUrl !== undefined && !/^https?:\/\/[^\s/]+/.test(String(d.devUrl)))
       problems.push(`desktop.devUrl must be an http:// or https:// address (got ${JSON.stringify(d.devUrl)})`);
   }
+  if (c.mobile) {
+    const m = c.mobile;
+    const identifier = m.identifier ?? c.id;
+    if (typeof identifier !== "string" || !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(identifier))
+      problems.push(
+        `mobile.identifier ${JSON.stringify(identifier)} must be reverse-DNS, each part a letter then letters, digits ` +
+          "or '_' (an Android package name: no '-')" +
+          (m.identifier === undefined ? " (set mobile.identifier)" : ""),
+      );
+    if (m.themeColor !== undefined && !/^#[0-9a-fA-F]{6}$/.test(String(m.themeColor)))
+      problems.push(`mobile.themeColor must be #rrggbb (got ${JSON.stringify(m.themeColor)})`);
+    if (m.orientation !== undefined && !["any", "portrait", "landscape"].includes(m.orientation))
+      problems.push('mobile.orientation must be "any", "portrait" or "landscape"');
+    if (m.devCommand !== undefined && m.devCommand !== false && !str(m.devCommand))
+      problems.push("mobile.devCommand must be a command line or false");
+    if (m.devUrl !== undefined && !/^https?:\/\/[^\s/]+/.test(String(m.devUrl)))
+      problems.push(`mobile.devUrl must be an http:// or https:// address (got ${JSON.stringify(m.devUrl)})`);
+  }
+  if (c.android) {
+    const a = c.android;
+    if (a.minSdk !== undefined && !(Number.isInteger(a.minSdk) && a.minSdk >= 21))
+      problems.push("android.minSdk must be an API level of 21 or more");
+    if (
+      a.versionCode !== undefined &&
+      !(Number.isInteger(a.versionCode) && a.versionCode > 0 && a.versionCode <= 2100000000)
+    )
+      problems.push("android.versionCode must be a whole number from 1 to 2100000000");
+    if (
+      a.release !== undefined &&
+      (!Array.isArray(a.release) || !a.release.length || a.release.some((k) => k !== "aab" && k !== "apk"))
+    )
+      problems.push(`android.release must be a list of "aab" and "apk" (got ${JSON.stringify(a.release)})`);
+    const signing = a.signing as Record<string, unknown> | undefined;
+    if (signing) {
+      for (const key of Object.keys(signing))
+        if (/pass/i.test(key))
+          problems.push(
+            `android.signing.${key}: passwords never go in the config; set TVS_ANDROID_KEYSTORE_PASSWORD and TVS_ANDROID_KEY_PASSWORD`,
+          );
+      if (signing.keystore !== undefined && !str(signing.keystore))
+        problems.push("android.signing.keystore must be a path");
+      if (signing.alias !== undefined && !str(signing.alias))
+        problems.push("android.signing.alias must be a key alias");
+    }
+  }
+  if (c.ios) {
+    const i = c.ios;
+    if (i.developmentTeam !== undefined && !/^[A-Z0-9]{10}$/.test(String(i.developmentTeam)))
+      problems.push(
+        `ios.developmentTeam must be the 10-character Apple team id (got ${JSON.stringify(i.developmentTeam)})`,
+      );
+    if (i.minimumSystemVersion !== undefined && !/^\d+(\.\d+){0,2}$/.test(String(i.minimumSystemVersion)))
+      problems.push('ios.minimumSystemVersion must be a version such as "15.0"');
+    if (i.exportMethod !== undefined && !["app-store-connect", "release-testing", "debugging"].includes(i.exportMethod))
+      problems.push('ios.exportMethod must be "app-store-connect", "release-testing" or "debugging"');
+  }
+  if (c.plugins !== undefined) {
+    const known = ["photos", "share", "pick"];
+    if (!Array.isArray(c.plugins) || c.plugins.some((p) => !known.includes(p)))
+      problems.push(`plugins must be a list of ${known.join(", ")} (got ${JSON.stringify(c.plugins)})`);
+  }
   if (problems.length) {
     throw new TvsError("BAD_CONFIG", `${basename(file)} is not valid:\n  - ${problems.join("\n  - ")}`);
   }

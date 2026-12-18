@@ -4,8 +4,9 @@
 // - the root LICENSE is missing or is not the GNU AGPL version 3 text;
 // - a package.json of the workspace (the root, packages/* and examples/*) has a "license" other
 //   than "AGPL-3.0-only";
-// - the Rust package of an example's desktop app (examples/*/desktop/src-tauri/Cargo.toml) has no
-//   license = "AGPL-3.0-only";
+// - the Rust package of an example's desktop or phone app (examples/*/desktop/src-tauri/Cargo.toml,
+//   examples/*/mobile/src-tauri/Cargo.toml) or a package's Rust plugin (packages/*/tauri/*/Cargo.toml)
+//   has no license = "AGPL-3.0-only";
 // - a package in packages/* has no LICENSE file, or one that differs from the root LICENSE (npm
 //   packs the LICENSE of the package's own folder, not the repo's).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -34,10 +35,18 @@ for (const dir of [".", ...packages, ...dirs("examples")]) {
     errors.push(`${dir}/package.json: "license" is ${JSON.stringify(pkg.license)}, expected "${LICENSE}"`);
   }
 }
-for (const dir of dirs("examples")) {
-  const cargo = join(root, dir, "desktop", "src-tauri", "Cargo.toml");
-  if (existsSync(cargo) && !/^license\s*=\s*"AGPL-3\.0-only"\s*$/m.test(readFileSync(cargo, "utf8"))) {
-    errors.push(`${dir}/desktop/src-tauri/Cargo.toml: expected license = "${LICENSE}"`);
+const cargos = [
+  ...dirs("examples").flatMap((dir) => [`${dir}/desktop/src-tauri/Cargo.toml`, `${dir}/mobile/src-tauri/Cargo.toml`]),
+  ...packages.flatMap((dir) =>
+    existsSync(join(root, dir, "tauri"))
+      ? readdirSync(join(root, dir, "tauri")).map((crate) => `${dir}/tauri/${crate}/Cargo.toml`)
+      : [],
+  ),
+];
+for (const cargo of cargos) {
+  const path = join(root, cargo);
+  if (existsSync(path) && !/^license\s*=\s*"AGPL-3\.0-only"\s*$/m.test(readFileSync(path, "utf8"))) {
+    errors.push(`${cargo}: expected license = "${LICENSE}"`);
   }
 }
 for (const dir of packages) {
