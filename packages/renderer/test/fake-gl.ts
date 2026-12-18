@@ -113,6 +113,10 @@ export interface FakeGPU {
    * for with nothing in it (zeros), as a TV's driver may leave it.
    */
   bufferBytes?: number;
+  /** MAX_TEXTURE_SIZE. Default 4096. */
+  maxTexture?: number;
+  /** No OES_element_index_uint (16-bit indices only). */
+  noUint?: boolean;
 }
 
 /** A renderer on a fake WebGL canvas; `quads()` reads what the vertex buffer holds. */
@@ -216,9 +220,9 @@ export function fakeRenderer(
               return (gl as Record<string, unknown>)[e];
             };
           case "getParameter":
-            return () => 4096;
+            return () => gpu.maxTexture || 4096;
           case "getExtension":
-            return () => ({});
+            return (ext: string) => (gpu.noUint && ext === "OES_element_index_uint" ? null : {});
           case "getShaderParameter":
           case "getProgramParameter":
             return () => true;

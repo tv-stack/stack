@@ -268,8 +268,9 @@ export class TextureCache<T> {
       // pictures over a long session, until those of one screen no longer fit.
       if (this.budget < this.limit && frame - this.refusedAt >= this.retryFrames) this.budget = this.limit;
       const bytes = own ? w * h * this.bpp : this.pageSize * this.pageHeight * this.bpp;
+      const evictOne = this.evictor(frame, w, h);
       while (this.bytes + bytes > this.budget) {
-        if (!this.evictOne(frame, w, h)) break;
+        if (!evictOne()) break;
         if (!own) {
           place = this.tryPack(pw, ph);
           if (place) break;
@@ -288,7 +289,7 @@ export class TextureCache<T> {
           this.refused++;
           this.refusedAt = frame;
           this.budget = Math.min(this.budget, this.bytes);
-          while (!place && this.evictOne(frame, w, h)) {
+          while (!place && evictOne()) {
             if (!own) place = this.tryPack(pw, ph);
             else if (this.bytes + w * h * this.bpp <= this.budget) page = this.newPage(w, h, false);
             if (page) break;
@@ -323,7 +324,9 @@ export class TextureCache<T> {
 
   /** Evicts entries not drawn lately until the cache is within its budget. */
   trim(frame: number): void {
-    while (this.bytes > this.budget && this.evictOne(frame)) {}
+    if (this.bytes <= this.budget) return;
+    const evictOne = this.evictor(frame);
+    while (this.bytes > this.budget && evictOne()) {}
     this.over = this.bytes > this.budget;
   }
 
@@ -356,23 +359,33 @@ export class TextureCache<T> {
     return undefined;
   }
 
-  // The entry to evict, of those not drawn in the last `keepFrames` frames: the least recently
-  // used one of `h` rows and at least `w` columns (its space takes the new entry, so one image
-  // goes for one, wherever the others are), else the least recently used one.
-  private evictOne(frame: number, w?: number, h?: number): boolean {
-    let lru: Entry<T> | undefined;
-    let best = 0;
-    this.entries.forEach((e) => {
-      if (e.inList || e.used > frame - this.keepFrames) return;
-      const score = e.used - (e.rect.h === h && e.rect.w >= w! ? 1e9 : 0);
-      if (!lru || score < best) {
-        lru = e;
-        best = score;
+  // Evicts one entry a call, false when none is left to evict. The order: of the entries not drawn in the
+  // last `keepFrames` frames, those of `h` rows and at least `w` columns first (their space takes the new
+  // entry, so one image goes for one, wherever the others are), each kind least recently used first. The
+  // entries are walked and sorted once, at the first call: making room for one entry that takes many
+  // evictions (a full, fragmented text atlas) is one pass, not one per eviction.
+  private evictor(frame: number, w?: number, h?: number): () => boolean {
+    let list: Entry<T>[] | undefined;
+    let i = 0;
+    return () => {
+      if (!list) {
+        const all: { e: Entry<T>; s: number; n: number }[] = [];
+        this.entries.forEach((e) => {
+          if (e.inList || e.used > frame - this.keepFrames) return;
+          all.push({ e, s: e.used - (e.rect.h === h && e.rect.w >= w! ? 1e9 : 0), n: all.length });
+        });
+        // The insertion order breaks ties: an old engine's sort is not stable.
+        all.sort((a, b) => a.s - b.s || a.n - b.n);
+        list = all.map((a) => a.e);
       }
-    });
-    if (!lru) return false;
-    this.evict(lru);
-    return true;
+      while (i < list.length) {
+        const e = list[i++]!;
+        if (this.entries.get(e.key) !== e) continue;
+        this.evict(e);
+        return true;
+      }
+      return false;
+    };
   }
 
   private newPage(w: number, h: number, atlas: boolean): Page<T> | undefined {

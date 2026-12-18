@@ -283,8 +283,16 @@ create its canvas through `document`.
   (seen on a TV as menu items, the wordmark and chips missing until focus moved onto them). Tests "a
   GPU short of memory: what waits comes back by itself" (the fake's store keeps what was uploaded,
   zeros past `bufferBytes`, and `gl.frames` counts the frames drawn).
+- The GPU's limits: no texture past `MAX_TEXTURE_SIZE` (`maxTexture`; one past it gets `INVALID_VALUE`, not
+  `OUT_OF_MEMORY`, so it would have no storage and draw nothing for good): `imageKeyFor` decodes at most
+  that big (no drawn-size variant past it), `addEntry` gives up a decoded file past it (`failedAt`
+  Infinity: not asked again while its nodes draw it), `raster` cuts a text line there. Without
+  `OES_element_index_uint`, `collect` leaves out the slots past 16384 (`slotLimit`) and `onError` hears it
+  once, rather than `rebuild` throwing every frame. Tests "the GPU's limits" (`fakeRenderer(options, {
+maxTexture, noUint })`).
 - The budget counts whole textures (pages), not the images on them. When an image needs room and
-  a new page would go past the budget, `evictOne` evicts the least recently drawn entry of the
+  a new page would go past the budget, the cache evicts (`evictor`: the entries walked and sorted
+  once per `tryAdd` or `trim`, not once per eviction; test "TextureCache eviction cost") the least recently drawn entry of the
   same height and at least the same width (its hole takes the new image), and only when there is
   none the least recently drawn of any size. Plain LRU there freed holes of other sizes, so it
   evicted dozens of images (until a page emptied) for each new one, and the mixed scene uploaded

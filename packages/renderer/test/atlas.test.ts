@@ -182,6 +182,28 @@ describe("TextureCache", () => {
   });
 });
 
+describe("TextureCache eviction cost", () => {
+  test("making room with many evictions walks the entries once, in least recently drawn order", () => {
+    const { cache } = setup(100 * 100);
+    for (let i = 0; i < 16; i++) cache.add(`e${i}`, 25, 25, 1 + (i % 4));
+    const evicted: string[] = [];
+    for (const e of cache.entries.values()) e.onEvict = () => evicted.push(e.key);
+    const forEach = cache.entries.forEach.bind(cache.entries);
+    let walks = 0;
+    (cache.entries as { forEach: typeof forEach }).forEach = (...args) => {
+      walks++;
+      return forEach(...args);
+    };
+    // An own page of 80x80 goes past the budget until the whole atlas page is emptied: 16 evictions.
+    expect(cache.tryAdd("big", 80, 80, 10)).toBeDefined();
+    expect(evicted).toHaveLength(16);
+    expect(walks).toBe(1);
+    // Least recently drawn first, the insertion order between equals.
+    expect(evicted.slice(0, 4)).toEqual(["e0", "e4", "e8", "e12"]);
+    expect(evicted.slice(-4)).toEqual(["e3", "e7", "e11", "e15"]);
+  });
+});
+
 describe("TextureCache without GPU memory", () => {
   test("a page the GPU has no memory for is never used: entries out of view make room in the pages it has", () => {
     const made: string[] = [];

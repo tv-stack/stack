@@ -165,7 +165,9 @@ export function createAnimator(renderer: Renderer): Animator {
           x = passed ? k.to : next;
           dt -= h;
         }
-        end = passed || (Math.abs(x - k.to) < k.precision && Math.abs(k.velocity) < k.precision);
+        // A step that left the numbers (a velocity carried from a NaN) ends on the target: never ending, it
+        // would ask for a frame every vsync for good.
+        end = passed || !isFinite(x) || (Math.abs(x - k.to) < k.precision && Math.abs(k.velocity) < k.precision);
         value = end ? k.to : x;
       }
       (k.node as unknown as Record<string, number>)[k.prop] = value;
@@ -193,6 +195,8 @@ export function createAnimator(renderer: Renderer): Animator {
     for (const key in to) {
       const prop = key as AnimatedProp;
       const value = to[prop]!;
+      // A target that is not a number (a size divided by 0) is not animated: a spring would never settle.
+      if (!isFinite(value)) continue;
       const i = find(node, prop);
       let velocity = 0;
       let last = -1;

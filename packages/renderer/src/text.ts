@@ -197,12 +197,21 @@ export class CanvasText {
   /**
    * Draws one line at `ratio` (canvas pixels per stage pixel) on a canvas of exactly its size, its
    * alphabetic baseline `baseline` stage pixels from the top (the layout's, which centers the caps).
+   * At most `max` canvas pixels each way (the GPU's largest texture): a longer line is cut there.
    */
-  raster(text: string, font: string, fontSize: number, lineHeight: number, baseline: number, ratio: number) {
+  raster(
+    text: string,
+    font: string,
+    fontSize: number,
+    lineHeight: number,
+    baseline: number,
+    ratio: number,
+    max = Infinity,
+  ) {
     const ctx = this.context()!;
     const canvas = this.canvas!;
-    const w = Math.max(1, Math.ceil(this.measure(text, font) * ratio) + 2);
-    const h = Math.max(1, Math.ceil(lineHeight * ratio));
+    const w = Math.min(max, Math.max(1, Math.ceil(this.measure(text, font) * ratio) + 2));
+    const h = Math.min(max, Math.max(1, Math.ceil(lineHeight * ratio)));
     // Exactly the line's size: a canvas is uploaded whole.
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
