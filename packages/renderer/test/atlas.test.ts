@@ -58,6 +58,15 @@ function setup(budget: number, pageSize = 100) {
 }
 
 describe("TextureCache", () => {
+  test("a page is marked reused once an entry left it (its padding then holds old texels)", () => {
+    const { cache } = setup(Infinity);
+    const a = cache.add("a", 40, 40, 1);
+    cache.add("b", 40, 40, 1);
+    expect(a.page.reused).toBeFalsy();
+    cache.evict(a);
+    expect(cache.add("c", 40, 40, 2).page.reused).toBe(true);
+  });
+
   test("entries share an atlas page; big ones get their own page", () => {
     const { cache, made } = setup(Infinity);
     const a = cache.add("a", 40, 40, 1);

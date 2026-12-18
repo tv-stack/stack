@@ -127,6 +127,11 @@ export interface Page<T> {
   entries: number;
   /** Set once its texture is deleted: a quad that still names the page draws no texture. */
   deleted: boolean;
+  /**
+   * Set once an entry left the page: its places may hold texels of a picture that is gone, padding
+   * included (a new page is all transparent). An entry put there then needs its padding cleared.
+   */
+  reused?: boolean;
 }
 
 /** An image or a text line in the cache. */
@@ -337,6 +342,7 @@ export class TextureCache<T> {
     const page = entry.page;
     page.entries--;
     if (page.packer) {
+      page.reused = true;
       const p = this.padding;
       page.packer.free({ x: entry.rect.x - p, y: entry.rect.y - p, w: entry.rect.w + 2 * p, h: entry.rect.h + 2 * p });
     }

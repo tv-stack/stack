@@ -117,6 +117,13 @@ create its canvas through `document`.
   on its own small page, never on a new 2048 page. Check sharpness with the variance of the
   Laplacian of a poster in a canvas capture (a good downscale of the bench's posters is about
   135-150).
+- Atlas padding: an entry's upload writes only its own texels, and bilinear filtering reads up to half
+  a texel past its edge (a quad at a fractional place, a contained icon centered in a button). A page
+  is transparent when made; once an entry left it (`Page.reused`, set by `evict`), a place may still
+  hold a freed picture's texels in the new entry's padding, which drew a thin line or box around
+  transparent logos and icons. So an upload to a reused page clears its 1-texel ring
+  (`GLBackend.clearPadding`: four strips, only on reused pages, for images and text). Check: the
+  "icons in a reused atlas place" part of `pnpm subpixel:check` (WebGL 1 and 2, white and dark fills).
 - Preloading: `renderer.preload(src, w, h)` puts the image's key (`imageKeyFor`: the same key a
   node of that size uses) in `preloadQueue`; `pumpPreloads` sends at most 2 to the decoder, none
   while a node's image decodes (`nodeDecodes`) and none before the first frame (it cost 120 ms of

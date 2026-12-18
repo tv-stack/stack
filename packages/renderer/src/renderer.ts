@@ -1028,6 +1028,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       touchUsers(variantUsers, p.key);
     };
     gl.upload(entry.page.texture, entry.rect.x, entry.rect.y, d.source, false, d.width * d.height * 4);
+    // A place a freed picture left holds its texels, padding included: cleared, or they show as a thin
+    // line at the edge of a transparent picture at a fractional place (a page no entry left is clear).
+    const rc = entry.rect;
+    if (entry.page.reused) gl.clearPadding(entry.page.texture, rc.x, rc.y, rc.w, rc.h, false);
     d.close();
     // Nothing draws a preloaded image yet: no frame to draw for it.
     if (imageUsers.has(p.key) || variantUsers.has(p.key)) {
@@ -1155,6 +1159,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     e.onEvict = () => touchUsers(textUsers, key);
     gl.upload(e.page.texture, e.rect.x, e.rect.y, r.canvas, true, r.w * r.h);
+    if (e.page.reused) gl.clearPadding(e.page.texture, e.rect.x, e.rect.y, r.w, r.h, true);
     return e;
   }
 
