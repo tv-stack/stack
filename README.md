@@ -58,6 +58,7 @@ pnpm test             # Vitest, from source
 pnpm size             # bundle-size check (after build)
 pnpm legacy           # Chromium 68 check of the built JavaScript (after build)
 pnpm subpixel:check   # the pixels of @tv-stack/renderer/subpixel in headless Chrome (after build)
+pnpm backdrop:check   # the pixels of @tv-stack/renderer/backdrop in headless Chrome (after build)
 pnpm example:check    # the built example in headless Chrome (after build)
 pnpm license:check    # every package.json is AGPL-3.0-only, every package ships LICENSE
 pnpm format:check

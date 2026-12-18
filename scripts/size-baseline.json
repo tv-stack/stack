@@ -47,6 +47,10 @@
     "min": 4367,
     "gzip": 1965
   },
+  "backdrop": {
+    "min": 66918,
+    "gzip": 25197
+  },
   "dynamic-texture-resize": {
     "min": 59455,
     "gzip": 22264

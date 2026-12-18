@@ -17,7 +17,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "example:check": "node scripts/example-check.mjs",
-    "subpixel:check": "node scripts/subpixel-check.mjs"
+    "subpixel:check": "node scripts/subpixel-check.mjs",
+    "backdrop:check": "node scripts/backdrop-check.mjs"
   },
   "devDependencies": {
     "@js-stack/api": "workspace:*",

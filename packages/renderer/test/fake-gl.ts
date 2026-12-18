@@ -94,6 +94,12 @@ export interface FakeGLStats {
   vertexUploads: number;
   indexUploads: number;
   drawTextures: (object | null)[];
+  /** Framebuffers made and deleted (`/backdrop`). */
+  createdFramebuffers: number;
+  deletedFramebuffers: number;
+  /** Draw calls into a framebuffer, and `drawArrays` calls (the passes of `/backdrop`), so far. */
+  framebufferDraws: number;
+  passes: number;
   /** Bytes of the vertex buffer's store. */
   vertexBytes(): number;
   /** Frames drawn (cleared and drawn) so far. */
@@ -117,6 +123,8 @@ export interface FakeGPU {
   maxTexture?: number;
   /** No OES_element_index_uint (16-bit indices only). */
   noUint?: boolean;
+  /** Framebuffers are never complete (a GPU that cannot draw into a texture). */
+  noFramebuffer?: boolean;
 }
 
 /** A renderer on a fake WebGL canvas; `quads()` reads what the vertex buffer holds. */
@@ -163,6 +171,7 @@ export function fakeRenderer(
   const revNames = new Map<number, string>();
   const listeners = new Map<string, Set<(e: Event) => void>>();
   let boundTexture: object | null = null;
+  let framebuffer: unknown = null;
   let contextLost = false;
   // The error getError gives next, and the image and text pages that have memory.
   let error = "NO_ERROR";
@@ -186,6 +195,10 @@ export function fakeRenderer(
     vertexUploads: 0,
     indexUploads: 0,
     drawTextures: [],
+    createdFramebuffers: 0,
+    deletedFramebuffers: 0,
+    framebufferDraws: 0,
+    passes: 0,
     vertexBytes: () => vertices.byteLength,
     frames: 0,
     loseContext() {
@@ -330,8 +343,30 @@ export function fakeRenderer(
               if (target === names.get("ARRAY_BUFFER")) stats.vertexUploads++;
               if (target === names.get("ELEMENT_ARRAY_BUFFER")) stats.indexUploads++;
             };
+          case "createFramebuffer":
+            return () => {
+              stats.createdFramebuffers++;
+              return {};
+            };
+          case "deleteFramebuffer":
+            return () => {
+              stats.deletedFramebuffers++;
+            };
+          case "bindFramebuffer":
+            return (_target: number, fb: unknown) => {
+              framebuffer = fb;
+            };
+          case "checkFramebufferStatus":
+            return () =>
+              (gl as Record<string, unknown>)[gpu.noFramebuffer ? "FRAMEBUFFER_UNSUPPORTED" : "FRAMEBUFFER_COMPLETE"];
+          case "drawArrays":
+            return () => {
+              stats.passes++;
+            };
           case "clear":
             return () => {
+              // A clear of a framebuffer is not a frame of the canvas.
+              if (framebuffer) return;
               stats.frames++;
               calls = [];
               callScissors = [];
@@ -348,6 +383,10 @@ export function fakeRenderer(
             };
           case "drawElements":
             return (_mode: number, count: number, _type: number, offset: number) => {
+              if (framebuffer) {
+                stats.framebufferDraws++;
+                return;
+              }
               calls.push(offset / indices.BYTES_PER_ELEMENT, count);
               callScissors.push(scissorOn ? scissor : null);
               stats.drawTextures.push(boundTexture);

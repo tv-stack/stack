@@ -35,6 +35,10 @@
       "types": "./dist/dynamic-texture.d.ts",
       "import": "./dist/dynamic-texture.js"
     },
+    "./backdrop": {
+      "types": "./dist/backdrop.d.ts",
+      "import": "./dist/backdrop.js"
+    },
     "./resize": {
       "types": "./dist/resize.d.ts",
       "import": "./dist/resize.js"
