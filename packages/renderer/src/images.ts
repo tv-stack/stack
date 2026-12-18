@@ -154,6 +154,13 @@ function decodeFile(
     });
 }
 
+/**
+ * Milliseconds a download may take before it fails (and is tried again, `imageRetry`): a request that
+ * never answers (a socket left half open by a Wi-Fi drop) would otherwise hold its picture, and the
+ * connection it takes, for good.
+ */
+export const IMAGE_TIMEOUT = 30000;
+
 /** Bytes of image files the built-in decoder keeps by default (`imageFiles`). */
 export const IMAGE_FILES = 32 * 1024 * 1024;
 
@@ -216,7 +223,8 @@ export function keepFiles(
  * from outside it. For each `{ id, url, w, h, fit }` it fetches the image, decodes it with
  * `decode` and sends the bitmap back (transferred, so no copy) with whether the file is opaque and
  * its own size. `{ id, error }` on failure; `{ ready, ok }` first, which says whether the worker
- * can decode at all. The files are kept by `keep` (`keepFiles`), `max` bytes at most.
+ * can decode at all. The files are kept by `keep` (`keepFiles`), `max` bytes at most; a download that
+ * has not answered after `timeout` ms fails.
  */
 function workerMain(
   decode: typeof decodeFile,
@@ -224,6 +232,7 @@ function workerMain(
   imageSize: (b: Uint8Array) => number[],
   keep: typeof keepFiles,
   max: number,
+  timeout: number,
 ): void {
   const scope = self as unknown as {
     onmessage: (e: MessageEvent) => void;
@@ -237,11 +246,13 @@ function workerMain(
       const xhr = new XMLHttpRequest();
       xhr.open("GET", url);
       xhr.responseType = "arraybuffer";
+      xhr.timeout = timeout;
       xhr.onload = () =>
         (xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response
           ? resolve(xhr.response as ArrayBuffer)
           : reject(new Error("HTTP " + xhr.status));
       xhr.onerror = () => reject(new Error("network error"));
+      xhr.ontimeout = () => reject(new Error("no answer in " + timeout + " ms"));
       xhr.send();
     });
   const load = keep(fetchFile, max);
@@ -263,11 +274,13 @@ function loadFile(url: string): Promise<ArrayBuffer> {
     const xhr = new XMLHttpRequest();
     xhr.open("GET", url);
     xhr.responseType = "arraybuffer";
+    xhr.timeout = IMAGE_TIMEOUT;
     xhr.onload = () =>
       (xhr.status === 0 || (xhr.status >= 200 && xhr.status < 300)) && xhr.response
         ? resolve(xhr.response as ArrayBuffer)
         : reject(new Error(`Image ${url}: HTTP ${xhr.status}`));
     xhr.onerror = () => reject(new Error(`Image ${url} did not load.`));
+    xhr.ontimeout = () => reject(new Error(`Image ${url}: no answer in ${IMAGE_TIMEOUT} ms.`));
     xhr.send();
   });
 }
@@ -355,6 +368,8 @@ export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageD
       keepFiles +
       "," +
       (files > 0 ? Math.floor(files) : 0) +
+      "," +
+      IMAGE_TIMEOUT +
       ")";
     try {
       const src = URL.createObjectURL(new Blob([workerText], { type: "text/javascript" }));

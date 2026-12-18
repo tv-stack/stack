@@ -103,6 +103,8 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 | `subpixel`          |                      | `subpixel` from [`/subpixel`](#tv-stackrenderersubpixel): draws everything at its exact place with antialiased edges. Without it, text goes on whole canvas pixels and straight edges are not antialiased.                                                                                                                                                        |
 | `webgl2`            | `false`              | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                                                                                                                                                                                                                               |
 | `contextAttributes` |                      | Extra context attributes.                                                                                                                                                                                                                                                                                                                                         |
+| `onError`           | thrown again         | Gets what a callback threw (`onLoad`, `onError`, `onLayout`, a ticker, an `onFrame` listener): the frame goes on and the next events are still sent; a ticker that threw is taken out. Without it the error is thrown again outside the frame (`setTimeout`), so the console and `window.onerror` see it.                                                         |
+| `onContextLost`     |                      | Called when the WebGL context is lost. Nothing is drawn until the browser restores it, then everything is drawn again (`stats.contextLosses`). A browser that never restores it (a GPU process that crashed too often) leaves the canvas black: an app may reload the page when no restore comes within a few seconds.                                            |
 
 The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `createNode(props)`,
 `requestFrame()`, `addTicker(tick)` (runs before each frame while it returns `true`),
@@ -203,7 +205,9 @@ leaves the layout (`absolute`, another parent, `layout: null`) is placed by `x` 
 `drawCalls`, `quads`, `uploadBytes`, `textureBytes` (`imageBytes` + `textBytes`),
 `pendingUploads`, `frameMs` and its parts (`uploadMs`, `layoutMs`, `updateMs`, `drawMs`),
 `written` (nodes rewritten or shifted), `rebuilt` (the draw order was rebuilt), `contextLosses`,
-`imageWorker` (images are decoded in a worker).
+`imageWorker` (images are decoded in a worker), `imageBudget` and `textBudget` (the bytes the caches
+keep now: lower for a while after the GPU refused a page, then tried again up to the option), with
+`imageRefused` and `textRefused` (how many pages the GPU refused).
 
 ## Opt-in parts
 
@@ -970,7 +974,10 @@ picture the atlas evicted is decoded again from its bytes and each one is downlo
 the browser's cache off or full. A picture that fails to load or decode (a TV short of memory refuses a
 decode now and then) is asked for again after 1, 3 and 9 s (`imageRetry`), from the bytes kept when the
 download itself went well, and given up quietly after the last try: only then do its nodes get their
-error event. A node in a subtree the draw order leaves out (`hidden`, or under a
+error event. A download that has not answered after 30 s fails (and is tried again), so a request left
+hanging by a Wi-Fi drop does not hold its picture, or the preloads behind it, for good. A picture given
+up is asked for again by a node made later, or by a node written again (shown, scrolled near) 30 s
+after; such a node gets its `onLoad` (or `onError`) again. A node in a subtree the draw order leaves out (`hidden`, or under a
 parent at alpha 0) loads no picture and rasters no text: nothing it got would be drawn, so it would
 be the first evicted and ask again at once (a page kept hidden behind the one shown, with the atlas
 full, asked for its pictures hundreds of times a minute). It loads when it shows, also where it shows

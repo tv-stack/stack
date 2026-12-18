@@ -108,6 +108,18 @@ export interface RendererOptions {
   webgl2?: boolean;
   /** Extra context attributes. */
   contextAttributes?: WebGLContextAttributes;
+  /**
+   * Gets what a callback threw (`onLoad`, `onError`, `onLayout`, a ticker, an `onFrame` listener): the
+   * frame goes on, and the next events are sent. A ticker that threw is taken out. Default: thrown again
+   * outside the frame (`setTimeout`), so the console and `window.onerror` see it.
+   */
+  onError?: (error: unknown) => void;
+  /**
+   * Called when the WebGL context is lost. Nothing is drawn until the browser restores it (then everything
+   * is drawn again, `stats.contextLosses`); a browser that does not (a GPU process that crashed too
+   * often) leaves the canvas black for good, so an app may reload the page if no restore comes soon.
+   */
+  onContextLost?: () => void;
 }
 
 /**
@@ -136,6 +148,14 @@ export interface RendererStats {
   textureBytes: number;
   imageBytes: number;
   textBytes: number;
+  /**
+   * The bytes of images and of text the caches keep now: `imageBudget` and `textBudget`, or less for a
+   * while after the GPU refused a page (`imageRefused`, `textRefused`: how many times it did).
+   */
+  imageBudget: number;
+  textBudget: number;
+  imageRefused: number;
+  textRefused: number;
   /** Images waiting for upload. */
   pendingUploads: number;
   /** Preloads not uploaded yet (waiting, decoding or decoded). */
@@ -261,6 +281,8 @@ interface Pending {
   holders: number;
   /** Tries that failed (`imageRetry`). */
   tries: number;
+  /** When it was given up (`now()`), with `failed`. */
+  failedAt: number;
 }
 
 interface Preload {
@@ -278,6 +300,9 @@ const PRELOAD_QUIET = 200;
 const NO_ROOM_RETRY = 250;
 /** Default `imageRetry`: a TV short of memory refuses a decode now and then. */
 const IMAGE_RETRY = [1000, 3000, 9000];
+// After this long (ms), a picture given up is asked for again by a node that is written (shown, scrolled
+// near): a network that was down for a while is likely back.
+const FAILED_MS = 30000;
 // After the GPU had no room for a picture, pictures of layer quads past the preload margin are let go
 // for this long (ms): they are asked for again when they come near.
 const TIGHT_MS = 2000;
@@ -308,6 +333,19 @@ export interface RendererOwner extends NodeOwner {
    * pixels in a texture, another canvas size. `ratio` is the pixel ratio from now on.
    */
   redraw(x: number, y: number, w: number, h: number, ratio: number): void;
+}
+
+/**
+ * Runs `fn(arg)`; what it throws goes to `report` and `fallback` is returned. Its own function, so the
+ * frame loop has no try/catch (an old engine, Chromium 53, would not optimise it).
+ */
+function attempt<A, R>(fn: (arg: A) => R, arg: A, fallback: R, report: (error: unknown) => void): R {
+  try {
+    return fn(arg);
+  } catch (e) {
+    report(e);
+    return fallback;
+  }
 }
 
 const raf: (cb: (t: number) => void) => unknown =
@@ -352,6 +390,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const resizeImages = options.resizeImages !== false;
   const retryAfter = options.imageRetry || IMAGE_RETRY;
+  const report =
+    options.onError ||
+    ((e: unknown) => {
+      setTimeout(() => {
+        throw e;
+      }, 0);
+    });
   const decoder =
     options.imageDecoder ||
     createImageDecoder(
@@ -753,7 +798,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const set = map.get(key);
     if (set) {
       set.delete(node);
-      if (!set.size) map.delete(key);
+      if (!set.size) {
+        map.delete(key);
+        // A picture given up that no node draws any more is forgotten: the next node asks for it anew.
+        const p = map === imageUsers ? pending.get(key) : undefined;
+        if (p && p.failed) pending.delete(key);
+      }
     }
   }
 
@@ -773,7 +823,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     preload = false,
   ): void {
     const had = pending.get(key);
-    if (had) {
+    // Given up a while ago (the network was down): a node that asks for it again asks anew, and gets its
+    // load or error event again.
+    if (had && had.failed && !preload && now() - had.failedAt >= FAILED_MS) {
+      pending.delete(key);
+      const set = imageUsers.get(key);
+      if (set)
+        set.forEach((n) => {
+          const st = n.draw as DrawState | undefined;
+          if (st) st.event = null;
+        });
+    } else if (had) {
       if (!preload) had.forNode = true;
       return;
     }
@@ -786,6 +846,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       forNode: !preload,
       holders: 0,
       tries: 0,
+      failedAt: 0,
     };
     pending.set(key, p);
     if (preload) preloading++;
@@ -833,6 +894,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         }
         // Given up: its nodes send their error event.
         p.failed = e;
+        p.failedAt = now();
         if (imageUsers.has(key)) touchUsers(imageUsers, key);
       },
     );
@@ -2127,6 +2189,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     textureBytes: 0,
     imageBytes: 0,
     textBytes: 0,
+    imageBudget: 0,
+    textBudget: 0,
+    imageRefused: 0,
+    textRefused: 0,
     pendingUploads: 0,
     preloads: 0,
     frameMs: 0,
@@ -2160,7 +2226,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     gl.uploadBytes = 0;
     let again = false;
     for (let i = 0; i < tickers.length; i++) {
-      if (!tickers[i]!(t)) tickers.splice(i--, 1);
+      if (!attempt(tickers[i]!, t, false, report)) tickers.splice(i--, 1);
       else again = true;
     }
     if (settling.size) settle();
@@ -2252,6 +2318,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.imageBytes = images.bytes;
     stats.textBytes = texts.bytes;
     stats.textureBytes = images.bytes + texts.bytes;
+    stats.imageBudget = images.budget;
+    stats.textBudget = texts.budget;
+    stats.imageRefused = images.refused;
+    stats.textRefused = texts.refused;
     stats.pendingUploads = ready.length + pending.size;
     if (preloadQueue.size) pumpPreloads();
     stats.preloads = preloadQueue.size + readyPreloads.length + preloading;
@@ -2263,7 +2333,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.written = written;
     stats.imageWorker = decoder.worker;
     sendEvents();
-    for (const l of listeners) l(stats);
+    for (let i = 0; i < listeners.length; i++) attempt(listeners[i]!, stats, undefined, report);
     if (again || ready.length || readyPreloads.length || writeLater.size || root.flags || settling.size || unrounded)
       requestFrame();
   }
@@ -2271,24 +2341,27 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // Calls `onLayout` for the nodes whose box changed, and the image events, after the frame (they
   // may change the tree: the next frame draws that).
   function sendEvents(): void {
-    for (const n of laidOut) {
+    // Taken out first: a callback that throws (sent to `report`) leaves no event to send again.
+    const nodes = laidOut.splice(0);
+    const list = events.splice(0);
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i]!;
       const box: Layout = { x: n._x + n._lx, y: n._y + n._ly, w: n._w, h: n._h };
       const st = n.draw as DrawState | undefined;
       // An earlier callback may have taken it out of the tree.
       if (!st || !inTree(n)) continue;
       const key = box.x + " " + box.y + " " + box.w + " " + box.h;
-      if (st.box !== key && n.onLayout) n.onLayout(n, box);
+      const changed = st.box !== key;
       st.box = key;
+      if (changed && n.onLayout) attempt((b: Layout) => n.onLayout!(n, b), box, undefined, report);
     }
-    laidOut.length = 0;
-    for (let i = 0; i < events.length; i += 2) {
-      const n = events[i] as Node;
-      const e = events[i + 1] as Entry<WebGLTexture> & Error;
+    for (let i = 0; i < list.length; i += 2) {
+      const n = list[i] as Node;
+      const e = list[i + 1] as Entry<WebGLTexture> & Error;
       if (e.nw === undefined) {
-        if (n.onError) n.onError(n, e);
-      } else if (n.onLoad) n.onLoad(n, { width: e.nw, height: e.nh! });
+        if (n.onError) attempt((err: Error) => n.onError!(n, err), e, undefined, report);
+      } else if (n.onLoad) attempt((size) => n.onLoad!(n, size), { width: e.nw, height: e.nh! }, undefined, report);
     }
-    events.length = 0;
   }
 
   function clampToScreen(d: Scissor): Scissor {
@@ -2301,6 +2374,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const onLost = (e: Event) => {
     e.preventDefault();
     lost = true;
+    if (options.onContextLost) attempt(options.onContextLost, undefined, undefined, report);
   };
   const onRestored = () => {
     // The pages of the lost context go first, while `lost` keeps their textures from the new one.

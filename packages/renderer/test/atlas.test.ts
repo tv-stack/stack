@@ -213,6 +213,37 @@ describe("TextureCache without GPU memory", () => {
     expect(made).toEqual(["+100x100", "+100x100"]);
   });
 
+  test("the budget a refused page set is tried again after retryFrames, up to the one asked for", () => {
+    // Memory for one page while a video holds the rest, then for four.
+    let room = 1;
+    const cache = new TextureCache<string>(
+      { create: (w, h) => (room > 0 ? (room--, `${w}x${h}`) : null), delete: () => void room++ },
+      { pageSize: 100, budget: 4 * 100 * 100, bytesPerPixel: 1, padding: 0, retryFrames: 100 },
+    );
+    // A page of four entries drawn now; a fifth gets no page, and the budget comes down to one page.
+    for (let i = 0; i < 4; i++) cache.add(`a${i}`, 50, 50, 10);
+    expect(cache.tryAdd("b", 50, 50, 10)).toBeUndefined();
+    expect(cache.budget).toBe(100 * 100);
+    expect(cache.refused).toBe(1);
+    room += 3;
+    // Before retryFrames, the lowered budget holds: no page is asked for (the four are still drawn).
+    for (const e of cache.entries.values()) e.used = 50;
+    expect(cache.tryAdd("b", 50, 50, 50)).toBeUndefined();
+    expect(cache.pages.length).toBe(1);
+    // After it, the GPU is asked again: eight more fit, none of the four evicted.
+    for (const e of cache.entries.values()) e.used = 200;
+    for (let i = 0; i < 8; i++) expect(cache.tryAdd(`c${i}`, 50, 50, 200)).toBeDefined();
+    expect(cache.budget).toBe(4 * 100 * 100);
+    expect(cache.pages.length).toBe(3);
+    expect(cache.get("a0")).toBeDefined();
+    // The GPU refuses again: down again to what it holds.
+    room = 0;
+    for (const e of cache.entries.values()) e.used = 400;
+    expect(cache.tryAdd("e", 50, 50, 400)).toBeUndefined();
+    expect(cache.refused).toBe(2);
+    expect(cache.budget).toBe(3 * 100 * 100);
+  });
+
   test("an entry of its own page waits for the memory a page emptied gives back", () => {
     let room = 1;
     const cache = new TextureCache<string>(
