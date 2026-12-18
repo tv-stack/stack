@@ -187,6 +187,202 @@ describe("image events", () => {
   });
 });
 
+describe("pictures after the network failed", () => {
+  test("a download that never answers fails at the request's timeout and is tried again", async () => {
+    const files: Record<string, [number, number] | null> = { "a.png": [300, 300], "b.png": [50, 50] };
+    const calls = fakeImages(files);
+    const g = globalThis as Record<string, unknown>;
+    const Answering = g.XMLHttpRequest as new () => { url: string; send(): void };
+    // The first request for a.png never answers (a socket left half open): only the browser's
+    // timeout, when the request has one, ends it.
+    let hung = 1;
+    g.XMLHttpRequest = class extends (
+      (Answering as new () => {
+        url: string;
+        timeout?: number;
+        ontimeout?: (() => void) | null;
+        send(): void;
+      })
+    ) {
+      send() {
+        if (this.url === "a.png" && hung-- > 0) {
+          calls.loads.push(this.url);
+          if (this.timeout! > 0 && this.ontimeout) setTimeout(() => this.ontimeout!(), 0);
+          return;
+        }
+        super.send();
+      }
+    };
+    const { renderer, quads, settle } = fakeRenderer({ imageRetry: [1], imageWorker: false });
+    renderer.root.insert(renderer.createNode({ w: 300, h: 300, src: "a.png" }));
+    for (let i = 0; i < 6 && !quads().some((q) => q.u1 > 0); i++) await settle();
+    expect(calls.loads).toEqual(["a.png", "a.png"]);
+    expect(quads().filter((q) => q.u1 > 0)).toHaveLength(1);
+    // And the preloads, which wait while a node's picture is on its way, go on.
+    renderer.preload("b.png", 50, 50);
+    for (let i = 0; i < 4 && renderer.stats.preloads; i++) {
+      await settle();
+      renderer.root.mark(1);
+      renderer.flush();
+    }
+    expect(renderer.stats.preloads).toBe(0);
+    expect(calls.loads).toContain("b.png");
+  });
+
+  test("a picture given up is asked for again by a node mounted later, and drawn", async () => {
+    const files: Record<string, [number, number] | null> = { "p.png": null };
+    const calls = fakeImages(files);
+    const { renderer, quads, settle } = fakeRenderer({ imageRetry: [1] });
+    const errors: unknown[] = [];
+    const first = renderer.createNode({ w: 300, h: 300, src: "p.png", onError: (_n, e) => errors.push(e) });
+    renderer.root.insert(first);
+    for (let i = 0; i < 6 && !errors.length; i++) await settle();
+    expect(calls.loads).toHaveLength(2);
+    expect(errors).toHaveLength(1);
+    // The network comes back; the page is left and opened again (its card made again).
+    files["p.png"] = [300, 300];
+    renderer.root.remove(first);
+    await settle();
+    const loads: unknown[] = [];
+    renderer.root.insert(renderer.createNode({ w: 300, h: 300, src: "p.png", onLoad: (_n, s) => loads.push(s) }));
+    for (let i = 0; i < 4 && !loads.length; i++) await settle();
+    expect(calls.loads).toHaveLength(3);
+    expect(loads).toEqual([{ width: 300, height: 300 }]);
+    expect(quads().filter((q) => q.u1 > 0)).toHaveLength(1);
+  });
+
+  test("a node that stays mounted (a page kept hidden) asks again once the picture was given up 30 s ago", async () => {
+    const files: Record<string, [number, number] | null> = { "p.png": null };
+    const calls = fakeImages(files);
+    const { renderer, quads, settle } = fakeRenderer({ imageRetry: [1] });
+    const loads: unknown[] = [];
+    const errors: unknown[] = [];
+    const node = renderer.createNode({
+      w: 300,
+      h: 300,
+      src: "p.png",
+      onLoad: (_n, s) => loads.push(s),
+      onError: (_n, e) => errors.push(e),
+    });
+    const page = renderer.createNode({ w: 1920, h: 1080 });
+    page.insert(node);
+    renderer.root.insert(page);
+    for (let i = 0; i < 6 && !errors.length; i++) await settle();
+    expect(calls.loads).toHaveLength(2);
+    page.hidden = true;
+    await settle();
+    files["p.png"] = [300, 300];
+    // Shown again within 30 s: still given up, nothing is downloaded.
+    page.hidden = false;
+    await settle();
+    expect(calls.loads).toHaveLength(2);
+    page.hidden = true;
+    await settle();
+    const real = performance.now();
+    const spy = vi.spyOn(performance, "now").mockImplementation(() => real + 31000);
+    try {
+      page.hidden = false;
+      for (let i = 0; i < 4 && !loads.length; i++) await settle();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(calls.loads).toHaveLength(3);
+    expect(loads).toEqual([{ width: 300, height: 300 }]);
+    expect(quads().filter((q) => q.u1 > 0)).toHaveLength(1);
+  });
+});
+
+describe("callbacks that throw", () => {
+  test("an onLoad that throws goes to onError, and the next events are still sent, once", async () => {
+    fakeImages({ "a.png": [10, 10], "b.png": [10, 10] });
+    const thrown: unknown[] = [];
+    const { renderer, settle } = fakeRenderer({ onError: (e) => thrown.push(e) });
+    const bad = new Error("app bug");
+    const got: string[] = [];
+    renderer.root.insert(
+      renderer.createNode({
+        w: 100,
+        h: 100,
+        src: "a.png",
+        onLoad: () => {
+          got.push("a");
+          throw bad;
+        },
+      }),
+    );
+    await settle();
+    renderer.root.insert(renderer.createNode({ x: 200, w: 100, h: 100, src: "b.png", onLoad: () => got.push("b") }));
+    await settle();
+    renderer.root.mark(1);
+    renderer.flush();
+    expect(got).toEqual(["a", "b"]);
+    expect(thrown).toEqual([bad]);
+  });
+
+  test("an onLayout or onFrame listener that throws does not stop the frames that follow", async () => {
+    fakeImages({});
+    const thrown: unknown[] = [];
+    const { renderer, gl } = fakeRenderer({ onError: (e) => thrown.push(e) });
+    const seen: number[] = [];
+    renderer.onFrame(() => {
+      throw new Error("listener");
+    });
+    renderer.onFrame((s) => seen.push(s.frames));
+    const node = renderer.createNode({
+      w: 10,
+      h: 10,
+      color: 0xff0000ff,
+      onLayout: () => {
+        throw new Error("layout");
+      },
+    });
+    renderer.root.insert(node);
+    renderer.flush();
+    node.x = 20;
+    renderer.flush();
+    expect(gl.frames).toBe(2);
+    expect(seen).toHaveLength(2);
+    expect(thrown.map((e) => (e as Error).message)).toEqual(["layout", "listener", "layout", "listener"]);
+  });
+
+  test("a ticker that throws is taken out and the frames go on", () => {
+    fakeImages({});
+    const thrown: unknown[] = [];
+    const { renderer, gl } = fakeRenderer({ onError: (e) => thrown.push(e) });
+    let ticks = 0;
+    renderer.addTicker(() => {
+      ticks++;
+      throw new Error("tick");
+    });
+    const node = renderer.createNode({ w: 10, h: 10, color: 0xff0000ff });
+    renderer.root.insert(node);
+    for (let i = 0; i < 3; i++) {
+      node.x = i * 10;
+      renderer.flush();
+    }
+    expect(gl.frames).toBe(3);
+    expect(ticks).toBe(1);
+    expect(thrown).toHaveLength(1);
+  });
+
+  test("without onError, what a callback threw is thrown again outside the frame", () => {
+    vi.useFakeTimers();
+    try {
+      fakeImages({});
+      const { renderer, gl } = fakeRenderer();
+      renderer.onFrame(() => {
+        throw new Error("listener");
+      });
+      renderer.root.insert(renderer.createNode({ w: 10, h: 10, color: 0xff0000ff }));
+      expect(() => renderer.flush()).not.toThrow();
+      expect(gl.frames).toBe(1);
+      expect(() => vi.runOnlyPendingTimers()).toThrow("listener");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("onLayout", () => {
   test("called after the frame with the place in the parent (layout included) and size, only on change", async () => {
     fakeImages({});
@@ -808,6 +1004,11 @@ describe("a GPU short of memory", () => {
     // The cards far off the screen draw no picture: their place on the page went to the others.
     expect(placed().filter((i) => i < 3)).toEqual([]);
     expect(renderer.stats.imageBytes).toBeLessThanOrEqual(2048 * 2048 * 4);
+    // The stats say the GPU refused a page and the budget came down to the page it has.
+    expect(renderer.stats.imageRefused).toBeGreaterThan(0);
+    expect(renderer.stats.imageBudget).toBe(2048 * 2048 * 4);
+    expect(renderer.stats.textRefused).toBe(0);
+    expect(renderer.stats.textBudget).toBe(16 * 1024 * 1024);
     // Back: the cards near the screen ask for their pictures again.
     row.x = 0;
     renderer.flush();
@@ -928,6 +1129,35 @@ describe("a deleted texture page", () => {
     expect(gl.deletedTextures.filter((t) => old.includes(t))).toEqual([]);
     expect(gl.drawTextures.filter((t) => t && old.includes(t))).toEqual([]);
     expect(drawn()).toHaveLength(1);
+  });
+
+  test("a context loss calls onContextLost; the restore draws everything again, where it was", async () => {
+    fakeImages({ "a.png": [100, 100] });
+    let losses = 0;
+    const { renderer, gl, drawn, onScreen, settle } = fakeRenderer({ onContextLost: () => losses++ });
+    const rail = renderer.createNode({ y: 200, w: 1920, h: 300, layer: true });
+    rail.insert(renderer.createNode({ x: 20, w: 100, h: 100, src: "a.png" }));
+    rail.insert(renderer.createNode({ x: 200, w: 300, h: 40, color: 0x00ff00ff }));
+    rail.insert(renderer.createNode({ x: 600, w: 100, h: 100, color: 0xff0000ff, radius: 8 }));
+    renderer.root.insert(rail);
+    await settle();
+    rail.x = -10;
+    await settle();
+    const before = onScreen();
+    expect(drawn()).toHaveLength(3);
+    gl.loseContext();
+    expect(losses).toBe(1);
+    // Nothing is drawn while it is lost.
+    const frames = gl.frames;
+    rail.x = -20;
+    renderer.flush();
+    expect(gl.frames).toBe(frames);
+    rail.x = -10;
+    gl.restoreContext();
+    await settle();
+    await settle();
+    expect(drawn()).toHaveLength(3);
+    expect(onScreen()).toEqual(before);
   });
 });
 

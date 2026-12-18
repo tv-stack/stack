@@ -171,6 +171,11 @@ export interface TextureCacheOptions {
   ownPage?: number;
   /** An entry drawn within this many frames is never evicted. Default 2. */
   keepFrames?: number;
+  /**
+   * Frames after the GPU refused a page before the cache asks for one past the budget it set again, up
+   * to `budget`: the memory another user held (a video) may be free by then. Default 120.
+   */
+  retryFrames?: number;
 }
 
 let pageIds = 0;
@@ -192,6 +197,11 @@ export class TextureCache<T> {
   declare over: boolean;
   /** Pages the GPU had no memory for: each one brought the budget down to what the cache held. */
   declare refused: number;
+  /** The budget it was made with: the one it goes back to (`retryFrames`). */
+  declare limit: number;
+  /** The frame of the last page the GPU refused. */
+  declare refusedAt: number;
+  declare retryFrames: number;
   declare backend: TextureBackend<T>;
   declare pageSize: number;
   declare pageHeight: number;
@@ -208,6 +218,9 @@ export class TextureCache<T> {
     this.pageHeight = options.pageHeight || this.pageSize;
     this.bpp = options.bytesPerPixel || 4;
     this.budget = options.budget === undefined ? Infinity : options.budget;
+    this.limit = this.budget;
+    this.refusedAt = 0;
+    this.retryFrames = options.retryFrames === undefined ? 120 : options.retryFrames;
     this.padding = options.padding === undefined ? 1 : options.padding;
     this.ownPage = options.ownPage || this.pageSize / 2;
     this.keepFrames = options.keepFrames === undefined ? 2 : options.keepFrames;
@@ -250,6 +263,10 @@ export class TextureCache<T> {
     if (!place && shortLived) own = true;
     // Make room first when a new page (or an own page) would go past the budget.
     if (!place) {
+      // A while after the GPU refused a page, the budget it set is tried again, up to the one asked for
+      // (a refusal brings it down again): a budget that only went down would hold fewer and fewer
+      // pictures over a long session, until those of one screen no longer fit.
+      if (this.budget < this.limit && frame - this.refusedAt >= this.retryFrames) this.budget = this.limit;
       const bytes = own ? w * h * this.bpp : this.pageSize * this.pageHeight * this.bpp;
       while (this.bytes + bytes > this.budget) {
         if (!this.evictOne(frame, w, h)) break;
@@ -269,6 +286,7 @@ export class TextureCache<T> {
           // No GPU memory for it: the budget is what the cache holds now. Room among the pages it has,
           // or, for an entry of its own page, memory freed by pages emptied, else none.
           this.refused++;
+          this.refusedAt = frame;
           this.budget = Math.min(this.budget, this.bytes);
           while (!place && this.evictOne(frame, w, h)) {
             if (!own) place = this.tryPack(pw, ph);

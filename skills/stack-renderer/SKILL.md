@@ -137,7 +137,13 @@ create its canvas through `document`.
 - Events: `onLoad`/`onError` are queued in `writeNode` once per `src` (`DrawState.event`; a failed
   decode touches its users so they write again and see `Pending.failed`), `onLayout` nodes are
   queued in `update` when their own flags have `TRANSFORM` or `SIZE`; `sendEvents` calls them after
-  the frame, before `onFrame` listeners (`onLayout` only when the box string changed).
+  the frame, before `onFrame` listeners (`onLayout` only when the box string changed). Every callback
+  the renderer calls (events, `onFrame` listeners, tickers, `onContextLost`) goes through `attempt`:
+  what it throws goes to the `onError` option (default: thrown again in a `setTimeout`) and the frame
+  goes on; `sendEvents` takes its queues out before it calls anything, and a ticker that threw is taken
+  out. One app callback that threw used to be sent again every frame, and no event after it ever was.
+  `attempt` is its own function so `renderFrame` holds no try/catch (Chromium 53 would not optimise
+  it). Tests "callbacks that throw" in `renderer.test.ts`.
 - Layout places a child with `node.place(x, y)` (`_lx`/`_ly`); the world transform adds the
   child's own `_x`/`_y`, so an offset in a row or column moves only that child. Anything that
   computes a position from the tree (`liveRect` in `solid.ts`) adds `_lx`/`_ly`.
@@ -225,7 +231,10 @@ create its canvas through `document`.
   texture page" in `renderer.test.ts` (the fake GL's `drawTextures` and `deletedTextures`).
 - A GPU may have no memory for a new page (a TV's holds far less than a desktop's): `createTexture`
   reads `gl.getError()` after `texImage2D` and gives `null` for `OUT_OF_MEMORY`, and `tryAdd` then
-  brings the budget down to what the cache holds (`refused` counts it), makes room by eviction in
+  brings the budget down to what the cache holds (`refused` counts it, `refusedAt` keeps the frame;
+  `retryFrames`, 120, later it is tried again up to `limit`, the budget asked for: a budget that only
+  went down held fewer pictures after each video until a screen's no longer fit; `stats.imageBudget`,
+  `imageRefused` and the text ones show it), makes room by eviction in
   the pages it has, or gives `undefined`: the image waits in `noRoom` (tried again after
   `NO_ROOM_RETRY` ms, its node showing its placeholder), a text line in `writeLater`. Never use a
   page without storage: every texSubImage2D to it fails without a word and its images draw black,
@@ -257,6 +266,12 @@ create its canvas through `document`.
   for good (a card blank forever on a TV that refused a decode): `decodeFor` asks again on the same
   `Pending` after each `imageRetry` delay (1, 3, 9 s), while a node, a variant or a preload wants it, and
   sets `failed` (the error event) only after the last; a decode retry finds the bytes in `keepFiles`.
+  A picture given up is not given up for good either: it is forgotten when its last node goes (`unuse`),
+  and `requestImage` asks anew for a node written `FAILED_MS` (30 s) after it (a page kept hidden, shown
+  again), clearing its nodes' `event` so they get their event again. A download that never answers
+  fails at the XHR's `timeout` (`IMAGE_TIMEOUT`, 30 s, passed to the worker as an argument): without it
+  a socket left half open held its `Pending` (and, through `keepFiles`, every later ask for that URL)
+  for good, and `nodeDecodes` above 0 kept every preload waiting. Tests "pictures after the network failed".
   Tests "each picture is downloaded
   once" in `renderer.test.ts` (`fakeImages(...).loads`, every request sent) and `keepFiles` in
   `images.test.ts`.
