@@ -1,6 +1,7 @@
 // Checks the pixels of @tv-stack/renderer/subpixel in headless Chrome: things that move 0.3 px a frame
 // move by even steps, what is on whole pixels is drawn as without the option, boxes that share an edge
-// show no seam, and a frame drawn after others is the frame drawn first. Run `pnpm build` first
+// show no seam, a frame drawn after others is the frame drawn first, and (with the option and without)
+// an icon put where a freed picture was in the atlas shows nothing of it at its edges. Run `pnpm build` first
 // (CHROME_PATH if Chrome is not in a usual place). `--cost` also measures what a frame costs, with the
 // option and without (not checked: it depends on the machine).
 import { existsSync } from "node:fs";
@@ -67,7 +68,7 @@ window.make = (on, w, h, o) => {
     canvas, width: w, height: h, uploadBudget: 1e6, resizeImages: false, imageDecoder: decoder,
     subpixel: on ? R.subpixel : undefined, contextAttributes: { preserveDrawingBuffer: true },
   }, o));
-  const gl = canvas.getContext("webgl");
+  const gl = canvas.getContext(o && o.webgl2 ? "webgl2" : "webgl");
   const add = (props, parent) => {
     const n = renderer.createNode(props);
     (parent || renderer.root).insert(n);
@@ -401,6 +402,97 @@ const pure = await page.evaluate(async () => {
   return worst;
 });
 check(pure[1] === 0, `played to a frame or drawn first, it is the same: ${pure[0]} channels differ (max ${pure[1]})`);
+
+// --- an image in an atlas place another image had: nothing of the old one at its edges ---
+// The atlas's padding around an entry is not written by its upload: a place a freed picture left still
+// held its texels, and bilinear filtering reads that padding at the edges of a quad at a fractional
+// place, which drew a thin line or box of the old picture around a transparent logo or icon (an icon
+// in a white or dark button, focused or not). Icons here take that place on a white and on a dark
+// fill, at fractional places and scaled, with WebGL 1 and 2: every pixel around them is the fill.
+const reused = await page.evaluate(async () => {
+  const sizes = { k1: [10, 100], k2: [120, 100], k3: [254, 100], old: [120, 100], dot: [1, 100], icon: [117, 100] };
+  const decoder = {
+    worker: false,
+    decode(url) {
+      const [w, h] = sizes[url];
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const x = c.getContext("2d");
+      // The old picture is yellow, the others blue; the icon is a gray square, transparent around it.
+      if (url === "icon") {
+        x.fillStyle = "#808080";
+        x.fillRect(40, 30, 37, 40);
+      } else if (url !== "dot") {
+        x.fillStyle = url === "old" ? "#ffff00" : "#0000ff";
+        x.fillRect(0, 0, w, h);
+      }
+      const opaque = url !== "icon" && url !== "dot";
+      return Promise.resolve({ source: c, width: w, height: h, opaque, nw: w, nh: h, close() {} });
+    },
+    destroy() {},
+  };
+  const out = {};
+  for (const webgl2 of [false, true])
+    for (const on of [false, true]) {
+      // One page of 256: k1, old and k2 fill its first shelf, k3 its second.
+      const r = make(on, 600, 300, {
+        imageDecoder: decoder,
+        atlasSize: 256,
+        imageBudget: 256 * 256 * 4,
+        clearColor: "#000000",
+        webgl2,
+      });
+      for (const src of ["k1", "old", "k2", "k3"]) {
+        const n = r.add({ x: 590, y: 290, w: 10, h: 10, src });
+        await r.settle();
+        if (src === "old") n.src = null;
+      }
+      await r.settle();
+      // The dot and the icon take the old picture's place (evicted: not drawn lately). On each fill, one
+      // icon reads its left and top padding (.3), one its right and bottom (.7), one is scaled.
+      r.add({ x: 580, y: 0, w: 1, h: 100, src: "dot" });
+      const fills = ["#ffffff", "#222222"];
+      const icons = [];
+      for (let f = 0; f < 2; f++) {
+        const fill = r.add({ x: 0, y: f * 140, w: 570, h: 140, color: fills[f] });
+        for (const [x, y, scale] of [
+          [10.3, 20.3, 1],
+          [150.7, 20.7, 1],
+          [300.4, 20.6, 1.13],
+          [440.6, 20.2, 0.91],
+        ]) {
+          r.add({ x, y, w: 117, h: 100, src: "icon", scale }, fill);
+          icons.push([x, y + f * 140, scale]);
+        }
+      }
+      await r.settle();
+      await r.settle();
+      const px = r.pixels();
+      let worst = 0;
+      for (let y = 0; y < 280; y++)
+        for (let x = 0; x < 570; x++) {
+          // The gray square of each icon (scaled about its center), with a pixel around it.
+          const inSquare = icons.some(([ix, iy, k]) => {
+            const lx = (x + 0.5 - ix - 58.5) / k + 58.5;
+            const ly = (y + 0.5 - iy - 50) / k + 50;
+            return lx > 38 && lx < 79 && ly > 28 && ly < 72;
+          });
+          if (inSquare) continue;
+          const want = y < 140 ? 255 : 0x22;
+          const i = (y * 600 + x) * 4;
+          for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(px[i + c] - want));
+        }
+      out[(webgl2 ? "WebGL 2" : "WebGL 1") + (on ? " with the option" : "")] = worst;
+      r.renderer.destroy();
+    }
+  return out;
+});
+for (const k in reused)
+  check(
+    reused[k] === 0,
+    `icons in a reused atlas place (${k}): the fill around them is off by ${reused[k]} of 255 at most`,
+  );
 
 if (process.argv.includes("--cost")) {
   const cost = await page.evaluate(async () => {

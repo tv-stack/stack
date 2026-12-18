@@ -286,6 +286,26 @@ export class GLBackend {
     this.uploadBytes += bytes;
   }
 
+  /**
+   * Makes the texel ring around the rectangle `x`, `y`, `w`, `h` transparent: an atlas entry's padding
+   * (1 texel), which its upload does not write. Filtering reads it at the entry's edges (a quad at a
+   * fractional place, or drawn smaller), so what a freed picture left there would show as a line.
+   */
+  clearPadding(t: WebGLTexture, x: number, y: number, w: number, h: number, alpha: boolean): void {
+    const gl = this.gl;
+    const f = alpha ? gl.ALPHA : gl.RGBA;
+    // Rows of RGBA, or of one byte each padded to the unpack alignment (4).
+    const z = new Uint8Array(4 * Math.max(w, h) + 8);
+    const strip = (sx: number, sy: number, sw: number, sh: number) =>
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, sx, sy, sw, sh, f, gl.UNSIGNED_BYTE, z);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    this.bound = t;
+    strip(x - 1, y - 1, w + 2, 1);
+    strip(x - 1, y + h, w + 2, 1);
+    strip(x - 1, y, 1, h);
+    strip(x + w, y, 1, h);
+  }
+
   /** Uploads quads `from` to `to` (exclusive) of `data`, growing the buffer to `capacity` quads. */
   /**
    * Uploads the quads: all of them when the buffer's size changes, else the slots in `ranges`. `false`

@@ -104,7 +104,9 @@ Other folders:
 - `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
 - `scripts/example-check.mjs`: runs the built example in headless Chrome.
 - `scripts/subpixel-check.mjs`: checks the pixels of `@tv-stack/renderer/subpixel` in headless Chrome
-  (steps at 0.3 px a frame, seams, the same picture on whole pixels, play and seek alike).
+  (steps at 0.3 px a frame, seams, the same picture on whole pixels, play and seek alike), and, with
+  the option and without, on WebGL 1 and 2, that an icon put where a freed picture was in the atlas
+  shows nothing of it at its edges.
 - `scripts/license-check.mjs`: the license check (every `package.json` is `AGPL-3.0-only`, every
   package has a copy of the root `LICENSE`, an example's `desktop/src-tauri/Cargo.toml` and
   `mobile/src-tauri/Cargo.toml` and every plugin crate (`packages/*/tauri/*/Cargo.toml`) have
