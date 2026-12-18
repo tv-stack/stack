@@ -34,6 +34,10 @@ Read `AGENTS.md` (The tvs CLI) and `packages/cli/README.md` first.
   `tizen cli-config -l`.
 - An error is a `TvsError` whose message says what to do; `TOOL_FAILED` carries the end of the
   tool's output and a hint for known failures (the Tizen `Check certificate error`).
+- A TV package hands the remote's Back to the app, which goes back itself (a tv-ui app closes its open
+  layer, then its screen, and exits on its first screen): webOS's `appinfo.json` has
+  `disableBackHistoryAPI: true` by default (with `false` webOS also goes back in the page's history:
+  two steps per press), Tizen's `config.xml` has `hwkey-event="enable"`.
 - A new option goes in `src/config.ts` (JSDoc), is checked in `resolveConfig` when it has a format,
   and goes in the README's tables and the docs page.
 

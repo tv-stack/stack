@@ -81,7 +81,8 @@ describe("webosAppInfo", () => {
       title: "News & <More>",
       icon: "icon.png",
       resolution: "1920x1080",
-      disableBackHistoryAPI: false,
+      // The app handles Back (461) itself; webOS does not go back in the page's history as well.
+      disableBackHistoryAPI: true,
     });
   });
 
@@ -92,7 +93,7 @@ describe("webosAppInfo", () => {
       webos: {
         vendor: "LG partner",
         largeIcon: "large.png",
-        disableBackHistoryAPI: true,
+        disableBackHistoryAPI: false,
         appinfo: { resolution: "1280x720", splashBackground: "splash.png" },
       },
     });
@@ -100,7 +101,7 @@ describe("webosAppInfo", () => {
       id: "com.example.news",
       vendor: "LG partner",
       largeIcon: "largeIcon.png",
-      disableBackHistoryAPI: true,
+      disableBackHistoryAPI: false,
       resolution: "1280x720",
       splashBackground: "splash.png",
     });

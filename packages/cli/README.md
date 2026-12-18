@@ -95,7 +95,7 @@ the file `tvs.config.js`.
 | `vendor`                | `vendor`, else `name` | `vendor` in `appinfo.json`.                                                                         |
 | `largeIcon`             |                       | A 130 x 130 PNG.                                                                                    |
 | `resolution`            | `"1920x1080"`         | `resolution` in `appinfo.json`.                                                                     |
-| `disableBackHistoryAPI` | `false`               | Let the app handle the Back key itself.                                                             |
+| `disableBackHistoryAPI` | `true`                | The app handles Back (key 461); webOS does not also go back in the page's history.                  |
 | `packager`              | `"auto"`              | `"ares"` (`ares-package`), `"builtin"` (in JavaScript, no SDK) or `"auto"` (ares when installed).   |
 | `appinfo`               | `{}`                  | More `appinfo.json` fields; they override the generated ones.                                       |
 

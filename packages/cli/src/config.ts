@@ -59,7 +59,11 @@ export interface WebosConfig {
   largeIcon?: string;
   /** The app's resolution in appinfo.json. Default `"1920x1080"`. */
   resolution?: string;
-  /** Let the app handle the Back key itself (appinfo.json). Default `false`. */
+  /**
+   * The app handles the remote's Back key itself (appinfo.json): webOS sends it as key 461 and does not
+   * go back in the page's history as well. Default `true`: an app that also went back on 461 (every
+   * tv-ui app) would go back twice with `false`, and on its first screen would never get the key.
+   */
   disableBackHistoryAPI?: boolean;
   /**
    * What makes the `.ipk`: `"ares"` (the webOS CLI's `ares-package`), `"builtin"` (a packer in
