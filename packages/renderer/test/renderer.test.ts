@@ -887,7 +887,9 @@ describe("what builds the draw order again", () => {
     for (let s = 0; s < 20; s++) for (let c = 0; c < 7; c++) files[`${s}-${c}.png`] = [100, 100];
     const loads = fakeImages(files).loads;
     const r = fakeRenderer();
-    const cards = [0, 1, 2, 3, 4, 5, 6].map((c) => r.renderer.createNode({ x: c * 110, y: 0, w: 100, h: 100, src: `0-${c}.png` }));
+    const cards = [0, 1, 2, 3, 4, 5, 6].map((c) =>
+      r.renderer.createNode({ x: c * 110, y: 0, w: 100, h: 100, src: `0-${c}.png` }),
+    );
     for (const n of cards) r.renderer.root.insert(n);
     r.renderer.flush();
     for (let s = 1; s < 20; s++) {
@@ -897,7 +899,12 @@ describe("what builds the draw order again", () => {
     await r.settle();
     // The first 6, then the last row's 7: the 126 pictures of the rows in between are never asked for.
     expect(loads.length).toBe(13);
-    expect(loads.slice(6).map((u) => u.split("/").pop()).sort()).toEqual(cards.map((_, c) => `19-${c}.png`));
+    expect(
+      loads
+        .slice(6)
+        .map((u) => u.split("/").pop())
+        .sort(),
+    ).toEqual(cards.map((_, c) => `19-${c}.png`));
     expect(r.drawn().filter((q) => q.u1 > 0)).toHaveLength(7);
   });
 

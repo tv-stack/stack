@@ -982,7 +982,7 @@ download itself went well, and given up quietly after the last try: only then do
 error event. A download that has not answered after 30 s fails (and is tried again), so a request left
 hanging by a Wi-Fi drop does not hold its picture, or the preloads behind it, for good. A picture given
 up is asked for again by a node made later, or by a node written again (shown, scrolled near) 30 s
-after; such a node gets its `onLoad` (or `onError`) again. A node in a subtree the draw order leaves out (`hidden`, or under a
+after; such a node gets its `onLoad` (or `onError`) again. At most 6 pictures that nodes wait for load at once; the others wait, the one asked for last first, and one that no node draws any more by its turn (a reused card took another `src`) is never loaded: a key held in a grid brings a row of new cards each step, and the pictures of the rows it passed do not delay the last ones (on an old engine a worker's request also costs the page's main thread). A node in a subtree the draw order leaves out (`hidden`, or under a
 parent at alpha 0) loads no picture and rasters no text: nothing it got would be drawn, so it would
 be the first evicted and ask again at once (a page kept hidden behind the one shown, with the atlas
 full, asked for its pictures hundreds of times a minute). It loads when it shows, also where it shows
