@@ -1407,11 +1407,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   // The fast path of a node that only moved: its quads keep their size, look and texture, so
   // only their positions change. Returns false when the node needs a full write (a texture to
-  // ask for now that it comes near the screen).
+  // ask for now that it comes near the screen, or shows again: a page shown where it was hidden moves
+  // by nothing, and what it lost meanwhile is asked for here).
   function shiftNode(node: Node, dx: number, dy: number): boolean {
     const st = node.draw as DrawState | undefined;
     if (!st) return false;
-    if (dx === 0 && dy === 0) return true;
     const r = ratio;
     const s = node.ws * r;
     const x = node.wx * r;
@@ -1423,11 +1423,16 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const ax = x + offsets[L * 2]!;
     const ay = y + offsets[L * 2 + 1]!;
     const near =
-      ax + w + preload > 0 && ax - preload < canvas.width && ay + h + preload > 0 && ay - preload < canvas.height;
+      !st.hid &&
+      ax + w + preload > 0 &&
+      ax - preload < canvas.width &&
+      ay + h + preload > 0 &&
+      ay - preload < canvas.height;
     if (near && st.imageKey !== null && !st.imageEntry) return false;
     const t = node._text !== null ? node.textLayout : undefined;
     const lines = t ? t.lines : null;
     if (lines && near) for (let i = 0; i < lines.length; i++) if (!st.textEntries[i]) return false;
+    if (dx === 0 && dy === 0) return true;
     written++;
     if (L === 0) {
       const clip = st.clip || screen;
