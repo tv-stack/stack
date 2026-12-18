@@ -77,6 +77,16 @@ export function layoutText(
   let cut = false;
   const paragraphs = text.split("\n");
   outer: for (let p = 0; p < paragraphs.length; p++) {
+    // A paragraph that fits is one line: one measure, not one per word (a TV measured every word of a
+    // card title, and of each try of a cut, as a held key brought new cards).
+    if (max === Infinity || measure(paragraphs[p]!, font) <= max) {
+      out.push(paragraphs[p]!);
+      if (out.length >= maxLines && p < paragraphs.length - 1) {
+        cut = true;
+        break;
+      }
+      continue;
+    }
     const words = paragraphs[p]!.split(" ");
     let line = "";
     for (let i = 0; i < words.length; i++) {
