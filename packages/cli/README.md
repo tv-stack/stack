@@ -312,6 +312,10 @@ Kotlin and Swift) with these defaults:
 - **Android's Back button goes to the page** as an `Escape` key (`keyCode` 27, `isTrusted`), like a
   TV remote's Back. A page that handles it calls `preventDefault()`; when none does, the webview goes
   back in its history, then the app closes.
+- **iOS's Back is a swipe from the left edge** (a third of the way across, or a flick), sent to the
+  page as the same `Escape` key (not trusted: WebKit has no way to send a real one). The webview's own
+  back gesture stays off, so the page's history is the app's to walk; a Back the page leaves does
+  nothing (an iOS app does not close itself).
 - **Orientation**: `mobile.orientation`.
 
 Building:

@@ -22,11 +22,24 @@ private var statusBarStyle: UIStatusBarStyle = .default
 /// The iOS side of the tvs mobile shell: the page scrolls and bounces as in Safari (WebKit keeps it
 /// inside the safe areas unless the page asks for `viewport-fit=cover`), and the area around it and
 /// the status bar take the app's theme color, with dark or light status bar text to stay readable.
-/// The orientations are in the app's Info.plist, which tvs writes.
+/// The orientations are in the app's Info.plist, which tvs writes. A swipe from the left edge is
+/// Back: it goes to the page as an Escape key, as Android's Back does.
 class MobileShellPlugin: Plugin {
   private var webview: WKWebView?
   private var config: ShellConfig?
   private var color: UIColor?
+
+  /// Back on iOS, sent to the page as Android's Back is: an Escape key down the document. The page
+  /// (a tv-ui app) closes its open layer, or goes back a screen; an iOS app never closes itself, so
+  /// a Back the page leaves does nothing. keyCode is set by hand: WebKit drops it from the init.
+  static let backScript = """
+    (function () {
+      var e = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true });
+      Object.defineProperty(e, "keyCode", { value: 27 });
+      Object.defineProperty(e, "which", { value: 27 });
+      document.dispatchEvent(e);
+    })();
+    """
 
   @objc public override func load(webview: WKWebView) {
     self.webview = webview
@@ -34,6 +47,20 @@ class MobileShellPlugin: Plugin {
     // The webview turns the bounce off; a page on a phone scrolls as it does in Safari.
     webview.scrollView.bounces = true
     if let c = parse(config?.themeColor) { apply(c) }
+    // Back: a swipe from the left edge. The webview's own back gesture stays off (wry's default):
+    // the page's history is the app's to walk, and the snapshot it slides in would not be the app.
+    let swipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swipedBack(_:)))
+    swipe.edges = .left
+    webview.addGestureRecognizer(swipe)
+  }
+
+  /// A swipe from the left edge that went a third of the way across, or flicked: Back to the page.
+  @objc func swipedBack(_ gesture: UIScreenEdgePanGestureRecognizer) {
+    guard gesture.state == .ended, let webview = webview else { return }
+    let moved = gesture.translation(in: webview).x
+    let speed = gesture.velocity(in: webview).x
+    guard moved > webview.bounds.width / 3 || speed > 500 else { return }
+    webview.evaluateJavaScript(MobileShellPlugin.backScript, completionHandler: nil)
   }
 
   @objc public func theme(_ invoke: Invoke) throws {
