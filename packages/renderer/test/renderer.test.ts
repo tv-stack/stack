@@ -292,6 +292,84 @@ describe("pictures after the network failed", () => {
   });
 });
 
+describe("the GPU's limits", () => {
+  // The width and height of every texture made (texImage2D with no pixels).
+  const made = (gl: ReturnType<typeof fakeRenderer>["gl"]) =>
+    gl.texImage2D.filter((c) => c.args[8] === null).map((c) => [c.args[3], c.args[4]] as number[]);
+
+  test("no texture past MAX_TEXTURE_SIZE: an image is decoded at most that big, a file past it gives its error", async () => {
+    const calls = fakeImages({ "wide.png": [4000, 100], "big.png": [2000, 100] });
+    const errors: string[] = [];
+    const { renderer, gl, quads, settle } = fakeRenderer({ imageRetry: [] }, { maxTexture: 1024 });
+    renderer.root.insert(renderer.createNode({ w: 3000, h: 100, src: "wide.png" }));
+    await settle();
+    // Decoded at 1024 across, drawn 3000 wide.
+    expect(calls.at(-1)).toMatchObject({ width: 1024, height: 100 });
+    expect(
+      quads()
+        .filter((q) => q.u1 > 0)
+        .map((q) => q.x1),
+    ).toEqual([3000]);
+    const own = fakeRenderer({ imageRetry: [], resizeImages: false }, { maxTexture: 1024 });
+    own.renderer.root.insert(
+      own.renderer.createNode({ y: 200, w: 500, h: 100, src: "big.png", onError: (_n, e) => errors.push(e.message) }),
+    );
+    await own.settle();
+    await own.settle();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/2000x100/);
+    for (const [w, h] of [...made(gl), ...made(own.gl)]) expect(Math.max(w!, h!)).toBeLessThanOrEqual(1024);
+    // Not asked for again while its node draws it.
+    const loads = calls.loads.length;
+    own.renderer.root.mark(1);
+    await own.settle();
+    expect(calls.loads).toHaveLength(loads);
+  });
+
+  test("a text line wider than MAX_TEXTURE_SIZE is cut there, not put on a texture with no storage", () => {
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          font: "",
+          clearRect() {},
+          fillText() {},
+          measureText: (text: string) => ({ width: text.length * 10, actualBoundingBoxAscent: 14 }),
+        }),
+      }),
+    });
+    try {
+      const { renderer, gl, drawn } = fakeRenderer({}, { maxTexture: 1024 });
+      renderer.root.insert(renderer.createNode({ text: "x".repeat(300), fontSize: 20 }));
+      renderer.flush();
+      for (const [w, h] of made(gl)) expect(Math.max(w!, h!)).toBeLessThanOrEqual(1024);
+      expect(drawn().map((q) => q.x1 - q.x0)).toEqual([1024]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("without OES_element_index_uint, the quads past 16384 are left out (said once), and the rest is drawn", () => {
+    fakeImages({});
+    const thrown: unknown[] = [];
+    const { renderer, gl, drawn } = fakeRenderer({ onError: (e) => thrown.push(e) }, { noUint: true });
+    for (let i = 0; i < 16500; i++)
+      renderer.root.insert(
+        renderer.createNode({ x: i % 1900, y: Math.floor(i / 1900), w: 1, h: 1, color: 0xff0000ff }),
+      );
+    expect(() => renderer.flush()).not.toThrow();
+    expect(gl.frames).toBe(1);
+    expect(drawn()).toHaveLength(16384);
+    renderer.root.children[0]!.x = 5;
+    renderer.root.insert(renderer.createNode({ w: 1, h: 1, color: 0xff0000ff }));
+    renderer.flush();
+    expect(gl.frames).toBe(2);
+    expect(thrown).toHaveLength(1);
+    expect((thrown[0] as Error).message).toMatch(/OES_element_index_uint/);
+  });
+});
+
 describe("callbacks that throw", () => {
   test("an onLoad that throws goes to onError, and the next events are still sent, once", async () => {
     fakeImages({ "a.png": [10, 10], "b.png": [10, 10] });

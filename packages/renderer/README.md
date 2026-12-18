@@ -237,7 +237,9 @@ a spring). A `maxStep` you give follows the device: a frame is capped only when 
 than twice the recent frames' average, so on a TV whose every frame is long the animation keeps to
 the clock instead of running in slow motion, and only a frame much longer than its neighbours is
 cut. A spring sent on while it runs (a new target each key) keeps its speed and the time of its last
-frame, so a target set every frame does not slow it down. And `overshoot: false` (a spring) stops a spring on its target when it would go past it.
+frame, so a target set every frame does not slow it down. And `overshoot: false` (a spring) stops a spring on its target when it would go past it. A target
+that is not a finite number is not animated (a spring would never settle), and a spring whose value
+leaves the numbers ends on its target.
 
 ```ts
 animator.spring(list, { y: -960 }, { stiffness: 400, damping: 40, maxStep: 34, overshoot: false });
@@ -958,7 +960,10 @@ LAN (port 5190): open `http://<computer>:5190/` (the launcher), or
 ## Old TV engines
 
 The build lowers syntax to Chromium 68, and the code calls no newer built-in (`pnpm legacy`).
-WebGL1 only, with `OES_element_index_uint` for more than 16383 quads (or WebGL2 with `webgl2`).
+WebGL1 only, with `OES_element_index_uint` for more than 16384 quads (or WebGL2 with `webgl2`);
+without it the quads past them are not drawn, and `onError` is told once. No texture is made past
+the GPU's `MAX_TEXTURE_SIZE`: an image is decoded at most that big (and scaled up), a file larger
+than it at its own size (`resizeImages: false`) gives its error event, and a text line is cut there.
 Text uses Canvas2D (`fillText`, `measureText`). Images are loaded with `XMLHttpRequest` (which
 also reads the `file:` URLs of a packaged TV app; `fetch` does not) and decoded with
 `createImageBitmap` in a Web Worker made from a `blob:` URL, resized there to the node's size

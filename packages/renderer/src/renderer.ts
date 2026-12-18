@@ -915,8 +915,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // The key of an image at a size (stage pixels times `k`) and fit, and the size it is decoded at.
   // Without resizing, every fit is the same texture (the file's size).
   function imageKeyFor(src: string, w: number, h: number, fit: number, k = ratio): [string, number, number] {
-    const dw = resizeImages ? Math.round(w * k) : 0;
-    const dh = resizeImages ? Math.round(h * k) : 0;
+    // At most the GPU's largest texture: drawn bigger, it is scaled up.
+    const dw = resizeImages ? Math.min(maxTexture, Math.round(w * k)) : 0;
+    const dh = resizeImages ? Math.min(maxTexture, Math.round(h * k)) : 0;
     return [resizeImages ? src + "|" + dw + "x" + dh + (fit ? "|" + fit : "") : src, dw, dh];
   }
 
@@ -970,6 +971,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /** Uploads a decoded image; false when the GPU has no room for it now (it waits in `noRoom`). */
   function addEntry(p: Pending): boolean {
     const d = p.decoded!;
+    if (d.width > maxTexture || d.height > maxTexture) {
+      // No texture can hold it (a file decoded at its own size, `resizeImages: false`): one past the limit
+      // would have no storage and draw nothing, for good. Given up, and not asked for again while its
+      // nodes draw it; they get their error event.
+      d.close();
+      p.failed = new Error(`Image ${p.key} is ${d.width}x${d.height}, past the GPU's ${maxTexture} texels.`);
+      p.failedAt = Infinity;
+      pending.set(p.key, p);
+      touchUsers(imageUsers, p.key);
+      return true;
+    }
     const entry = images.tryAdd(p.key, d.width, d.height, frame, p.variant);
     if (!entry) return false;
     entry.opaque = d.opaque;
@@ -1096,7 +1108,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       writeLater.add(node);
       return null;
     }
-    const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, t.baseline, ratio);
+    const r = canvasText.raster(line, t.font, node._fontSize, t.lineHeight, t.baseline, ratio, maxTexture);
     e = texts.tryAdd(key, r.w, r.h, frame) || null;
     // No room on the GPU now: written again once far quads gave theirs up, or a little later (not in
     // every frame: the line is rasterised each time).
@@ -1258,11 +1270,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       if (!entry && !near) waits = true;
       // Drawn bigger than its image: the image at the drawn size once the size settles (drawn
-      // 1:1, so as sharp as at scale 1); until then this one, scaled.
+      // 1:1, so as sharp as at scale 1); until then this one, scaled. Not past the GPU's largest texture.
       const vw = Math.round(w);
       const vh = Math.round(h);
       const want =
-        resizeImages && inView && !st.hid && (vw > dw || vh > dh) ? imageKeyFor(node._src, vw, vh, fit, 1)[0] : null;
+        resizeImages && inView && !st.hid && (vw > dw || vh > dh) && vw <= maxTexture && vh <= maxTexture
+          ? imageKeyFor(node._src, vw, vh, fit, 1)[0]
+          : null;
       if (want !== st.variantKey) dropVariant(st, node);
       st.wantKey = want;
       if (want !== null) {
@@ -1766,6 +1780,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   // The draw order: quads of the visible nodes, parents before children, and the batches.
   let order: number[] = [];
+  // Slots the indices reach, whether `collect` left one out for it, and whether `onError` was told.
+  let slotLimit = Infinity;
+  let cut = false;
+  let cutSaid = false;
   let orderClip: (Scissor | null)[] = [];
   function collect(node: Node, clip: Scissor | null): void {
     // A node at alpha 0 is left out with what it holds; a leaf keeps its (empty) quads in the order.
@@ -1826,6 +1844,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     );
   }
   function push(slot: number, clip: Scissor | null): void {
+    if (slot >= slotLimit) {
+      cut = true;
+      return;
+    }
     order.push(slot);
     orderClip.push(clip);
   }
@@ -1997,11 +2019,18 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     order = [];
     orderClip = [];
     liveClips = [];
+    // 16-bit indices reach the first 16384 quads: without OES_element_index_uint, the quads past them are
+    // not drawn (said once to `onError`), rather than no frame at all.
+    slotLimit = gl.uintIndices ? Infinity : 16384;
+    cut = false;
     collect(root, null);
+    if (cut && !cutSaid) {
+      cutSaid = true;
+      report(new Error("More than 16384 quads need OES_element_index_uint: the quads past them are not drawn."));
+    }
     const n = order.length;
     const need = n * 6;
-    const uint = used * 4 > 65535;
-    if (uint && !gl.uintIndices) throw new Error("More than 16383 quads needs OES_element_index_uint.");
+    const uint = used * 4 > 65535 && gl.uintIndices;
     if (indices.length < need || (uint && !(indices instanceof Uint32Array))) {
       const size = Math.max(need, indices.length * 2);
       indices = uint ? new Uint32Array(size) : new Uint16Array(size);

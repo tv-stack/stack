@@ -85,6 +85,22 @@ describe("tweens", () => {
 });
 
 describe("springs", () => {
+  test("a target that is not a number is not animated, and a spring from NaN ends on its target", async () => {
+    const { r, at, tickers } = fakeRenderer();
+    const a = createAnimator(r);
+    const n = new Node({ x: 10 });
+    await a.spring(n, { x: NaN }).finished;
+    expect(tickers).toHaveLength(0);
+    expect(n.x).toBe(10);
+    // The node's own value is NaN (a size divided by 0 set it): the spring ends at once, on its target.
+    n.x = NaN;
+    const anim = a.spring(n, { x: 50 });
+    for (let t = 0; t < 5 && tickers.length; t++) at(1000 + t * 16);
+    expect(tickers).toHaveLength(0);
+    expect(n.x).toBe(50);
+    await anim.finished;
+  });
+
   test("settle at the target", () => {
     const { r, at } = fakeRenderer();
     const a = createAnimator(r);
