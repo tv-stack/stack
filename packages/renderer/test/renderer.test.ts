@@ -881,6 +881,33 @@ describe("what builds the draw order again", () => {
     expect(r.drawn().filter((q) => q.u1 > 0)).toHaveLength(1);
   });
 
+  test("at most 6 pictures load at once, the newest first; one no node wants by its turn is never loaded", async () => {
+    // A row of 7 cards a held key reuses 20 times before any picture comes.
+    const files: Record<string, [number, number]> = {};
+    for (let s = 0; s < 20; s++) for (let c = 0; c < 7; c++) files[`${s}-${c}.png`] = [100, 100];
+    const loads = fakeImages(files).loads;
+    const r = fakeRenderer();
+    const cards = [0, 1, 2, 3, 4, 5, 6].map((c) =>
+      r.renderer.createNode({ x: c * 110, y: 0, w: 100, h: 100, src: `0-${c}.png` }),
+    );
+    for (const n of cards) r.renderer.root.insert(n);
+    r.renderer.flush();
+    for (let s = 1; s < 20; s++) {
+      cards.forEach((n, c) => (n.src = `${s}-${c}.png`));
+      r.renderer.flush();
+    }
+    await r.settle();
+    // The first 6, then the last row's 7: the 126 pictures of the rows in between are never asked for.
+    expect(loads.length).toBe(13);
+    expect(
+      loads
+        .slice(6)
+        .map((u) => u.split("/").pop())
+        .sort(),
+    ).toEqual(cards.map((_, c) => `19-${c}.png`));
+    expect(r.drawn().filter((q) => q.u1 > 0)).toHaveLength(7);
+  });
+
   test("a leaf at alpha 0 draws nothing and is drawn again without a new order", () => {
     const r = fakeRenderer();
     const page = r.renderer.createNode({ x: 0, y: 0, w: 1000, h: 1000 });

@@ -103,6 +103,16 @@ describe("text layout", () => {
     expect([t.width, t.height, t.lineHeight]).toEqual([110, 24, 24]);
   });
 
+  test("a line that fits is measured once, not once per word", () => {
+    const seen: string[] = [];
+    const counting = (text: string) => (seen.push(text), measure(text));
+    layoutText("The Lord of the Rings", style, counting);
+    expect(new Set(seen)).toEqual(new Set(["The Lord of the Rings"]));
+    seen.length = 0;
+    layoutText("aaa bbb\nccc", { ...style, maxWidth: 75 }, counting);
+    expect(new Set(seen)).toEqual(new Set(["aaa bbb", "ccc"]));
+  });
+
   test("wraps at spaces and keeps new lines", () => {
     const t = layoutText("aaa bbb ccc\nddd", { ...style, maxWidth: 75 }, measure);
     expect(t.lines.map((l) => l.text)).toEqual(["aaa bbb", "ccc", "ddd"]);

@@ -308,6 +308,11 @@ const FAILED_MS = 30000;
 const TIGHT_MS = 2000;
 // How long nothing must have animated for a frame to count as the first after a rest.
 const REST_MS = 50;
+// Pictures nodes wait for that load at once (the browser runs 6 requests to a host at once anyway). The
+// others wait, the newest first, and one no node wants any more by its turn is never loaded: a key held
+// in a grid brings a row of new cards a step, and the rows it passed must not delay the last ones (on an
+// old engine a worker's request also costs the page's main thread).
+const NODE_LOADS = 6;
 
 // Grows a box (x0, y0, x1, y1) to cover another.
 function cover(box: number[], x0: number, y0: number, x1: number, y1: number): void {
@@ -835,6 +840,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         });
     } else if (had) {
       if (!preload) had.forNode = true;
+      // Asked for again while it waits: it goes first.
+      const q = preload ? undefined : waitingNodes.get(key);
+      if (q) {
+        waitingNodes.delete(key);
+        waitingNodes.set(key, q);
+      }
       return;
     }
     const p: Pending = {
@@ -849,9 +860,32 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       failedAt: 0,
     };
     pending.set(key, p);
-    if (preload) preloading++;
-    else nodeDecodes++;
-    decodeFor(p, url, w, h, fit, preload);
+    if (preload) {
+      preloading++;
+      decodeFor(p, url, w, h, fit, true);
+    } else {
+      waitingNodes.set(key, { p, url, w, h, fit });
+      pumpNodes();
+    }
+  }
+
+  // Pictures nodes asked for that wait for a load (`NODE_LOADS`), in the order they were asked for.
+  const waitingNodes = new Map<string, { p: Pending; url: string; w: number; h: number; fit: number }>();
+  function pumpNodes(): void {
+    while (nodeDecodes < NODE_LOADS && waitingNodes.size) {
+      let q!: { p: Pending; url: string; w: number; h: number; fit: number };
+      waitingNodes.forEach((v) => (q = v));
+      const key = q.p.key;
+      waitingNodes.delete(key);
+      if (pending.get(key) !== q.p) continue;
+      // No node draws it any more (a reused card took another image), and no preload holds it.
+      if (!imageUsers.has(key) && !variantUsers.has(key) && q.p.holders <= 0) {
+        pending.delete(key);
+        continue;
+      }
+      nodeDecodes++;
+      decodeFor(q.p, q.url, q.w, q.h, q.fit, false);
+    }
   }
 
   // Timers of failed pictures asked for again.
@@ -862,6 +896,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       (d) => {
         if (preload) preloading--;
         else nodeDecodes--;
+        pumpNodes();
         if (pending.get(key) !== p) return d.close();
         p.decoded = d;
         if (p.forNode) ready.push(p);
@@ -876,6 +911,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       (e: Error) => {
         if (preload) preloading--;
         else nodeDecodes--;
+        pumpNodes();
         pumpPreloads();
         if (pending.get(key) !== p) return;
         // Asked for again a little later, while a node or a preload still wants it; meanwhile its
@@ -924,8 +960,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // Sends waiting preloads to the decoder: 2 at a time, none while a node's image decodes, none
   // before the first frame (its nodes ask for their images then, and go first).
   function pumpPreloads(): void {
-    if (lost || destroyed || frame < 1) return;
-    while (preloading < 2 && nodeDecodes === 0 && preloadQueue.size) {
+    if (lost || destroyed || frame < 1 || nodeDecodes > 0 || waitingNodes.size) return;
+    while (preloading < 2 && preloadQueue.size) {
       let next: Preload | undefined;
       preloadQueue.forEach((q) => {
         if (!next) next = q;
@@ -2413,6 +2449,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     stats.contextLosses++;
     gl.init();
     pending.clear();
+    waitingNodes.clear();
     ready.length = 0;
     for (const p of noRoom) p.decoded!.close();
     noRoom.length = 0;
