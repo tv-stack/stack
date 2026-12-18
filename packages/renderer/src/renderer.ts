@@ -960,8 +960,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // Sends waiting preloads to the decoder: 2 at a time, none while a node's image decodes, none
   // before the first frame (its nodes ask for their images then, and go first).
   function pumpPreloads(): void {
-    if (lost || destroyed || frame < 1) return;
-    while (preloading < 2 && nodeDecodes === 0 && !waitingNodes.size && preloadQueue.size) {
+    if (lost || destroyed || frame < 1 || nodeDecodes > 0 || waitingNodes.size) return;
+    while (preloading < 2 && preloadQueue.size) {
       let next: Preload | undefined;
       preloadQueue.forEach((q) => {
         if (!next) next = q;
