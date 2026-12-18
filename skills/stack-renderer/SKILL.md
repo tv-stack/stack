@@ -82,7 +82,19 @@ create its canvas through `document`.
   space and carry its index in `params.w`; the vertex shader adds `u_offset[layer]` (a uniform per
   program: `GLBackend` uploads the offsets to a program when they changed since it last had them). `wx`/`wy` are positions in the nearest layer's space (`screenRect()`
   adds the layer's `ox`/`oy`). Quads in a layer are not culled; their missing textures wait in
-  `needy` and are checked every 4th frame of a move. 63 layers at most (`MAX_LAYERS` in `gl.ts`).
+  `needy` and are checked every 4th frame of a move. 63 layers at most (`MAX_LAYERS` in `gl.ts`):
+  a layer made past that has no index and its children are written in the outer space; when one
+  comes free it takes it and its children move to its space. A shift keeps each quad's layer
+  (`params.w`, `slotLayer`), so `shiftNode` writes a node whose quads are in another layer than its
+  own: shifted, a row's labels drew at the page's offset, over another row (a webOS 4.5 TV whose
+  pages kept 61 layers). Test "a layer that gets its index late" (`onScreen()` of `fake-gl.ts`).
+- Text groups (`textGroup` on a node): its text nodes at any depth show together. `writeNode` of a
+  text node finds its lines' entries first, then holds them empty (`DrawState.held`) unless it and
+  every other text node of the group (`linesIn`: their keys on the atlas; hidden ones do not
+  count) have them; when its state differs from another member's, that member is written in the
+  same frame (`follow`), so no frame shows one line alone. A plain field, read when text is written:
+  set it before the node is drawn. Test "text groups" (the clock mocked past the
+  upload budget, which defers new lines).
 - Images: `createImageDecoder` (`src/images.ts`) runs a worker made from the text of
   `workerMain` (so that function must use nothing from outside it) that loads with
   XMLHttpRequest, decodes and resizes with `createImageBitmap`, and transfers the bitmap back.

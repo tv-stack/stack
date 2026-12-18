@@ -167,6 +167,12 @@ export interface NodeProps {
    * is in it bounded (a virtual list). At most 63 layers are active; more act as plain nodes.
    */
   layer?: boolean;
+  /**
+   * The text nodes inside it (at any depth) show together: none of them is drawn until each has its
+   * lines rastered, so a card's year never shows without its title. Set it before the node is drawn.
+   * Default false.
+   */
+  textGroup?: boolean;
 }
 
 let nextId = 1;
@@ -239,6 +245,8 @@ export class Node {
    * children's space starts on the stage.
    */
   declare layerIndex: number;
+  /** See {@link NodeProps.textGroup}. */
+  declare textGroup: boolean;
   declare ox: number;
   declare oy: number;
   /**
@@ -274,6 +282,7 @@ export class Node {
     this._alpha = 1;
     this._clip = false;
     this._layer = false;
+    this.textGroup = false;
     this.layerIndex = 0;
     this.ox = 0;
     this.oy = 0;

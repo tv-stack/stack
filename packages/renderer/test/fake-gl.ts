@@ -127,6 +127,8 @@ export function fakeRenderer(
   quads(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
   /** The quads the last drawn frame drew (by its draw calls), in draw order, as `quads` gives them. */
   drawn(): { x0: number; y0: number; x1: number; y1: number; u0: number; v0: number; u1: number; v1: number }[];
+  /** The top left corner (canvas pixels) of each quad the last frame drew, with its layer's offset added. */
+  onScreen(): { x: number; y: number }[];
   /** The second vertex buffer (`/subpixel`), as last uploaded. */
   extra(): Float32Array;
   /** Waits for the decodes and draws the frames they ask for. */
@@ -403,6 +405,20 @@ export function fakeRenderer(
         for (let i = calls[c]!; i < calls[c]! + calls[c + 1]!; i += 6) {
           const q = quadAt((indices[i]! / 4) * 56);
           if (q) out.push(q);
+        }
+      return out;
+    },
+    onScreen() {
+      const out = [];
+      for (let c = 0; c < calls.length; c += 2)
+        for (let i = calls[c]!; i < calls[c]! + calls[c + 1]!; i += 6) {
+          const o = (indices[i]! / 4) * 56;
+          if (!quadAt(o)) continue;
+          const L = vertices[o + 11]!;
+          out.push({
+            x: vertices[o]! + (L ? offsets[2 * L - 2]! : 0),
+            y: vertices[o + 1]! + (L ? offsets[2 * L - 1]! : 0),
+          });
         }
       return out;
     },
