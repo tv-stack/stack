@@ -1,6 +1,6 @@
 ---
 name: stack-cli
-description: Work on @tv-stack/cli, the tvs binary that builds, packages, installs and runs tv-stack apps on Samsung Tizen, LG webOS, Apple TV and as desktop apps (macOS, Windows, Linux through Tauri 2) - tvs.config.ts and defineConfig, the commands (init, init desktop, build, install, run, devices, doctor), the Platform interface and adding a platform, SDK tools through the ToolRunner, Tizen config.xml and certificate-profile signing, webOS appinfo.json and the built-in .ipk packer, Apple TV through the NativeScript CLI, the desktop/ Tauri project and tauri.conf.json, and checking on a real TV or desktop. Use when asked to change tvs, add a command, option or platform, or debug a TV install or a desktop build.
+description: Work on @tv-stack/cli, the tvs binary that builds, packages, installs and runs tv-stack apps on Samsung Tizen, LG webOS, Apple TV, as desktop apps (macOS, Windows, Linux) and as phone apps (Android, iOS) through Tauri 2 - tvs.config.ts and defineConfig, the commands (init, init desktop, init mobile, build, install, run, devices, doctor), the Platform interface and adding a platform, SDK tools through the ToolRunner, Tizen config.xml and certificate-profile signing, webOS appinfo.json and the built-in .ipk packer, Apple TV through the NativeScript CLI, the desktop/ and mobile/ Tauri projects and tauri.conf.json, the mobile shell (safe areas, status bar, Back), Android signing, the native plugins of @tv-stack/native, and checking on a real TV, desktop, emulator or simulator. Use when asked to change tvs, add a command, option, platform or plugin, or debug a TV install, a desktop or a phone build.
 ---
 
 # @tv-stack/cli (tvs)
@@ -15,7 +15,11 @@ Read `AGENTS.md` (The tvs CLI) and `packages/cli/README.md` first.
 | Web build, init, doctor       | `src/node/commands.ts`                                                    |
 | Platform interface            | `src/node/platform.ts`                                                    |
 | Tizen, webOS, Apple TV        | `src/node/tizen.ts`, `src/node/webos.ts`, `src/node/tvos.ts`              |
-| Desktop (mac, windows, linux) | `src/node/desktop.ts` (Tauri 2: config, scaffold, tools, platforms)       |
+| Desktop (mac, windows, linux) | `src/node/desktop.ts` (Tauri 2: config, tools, platforms)                 |
+| Phones (android, ios)         | `src/node/mobile.ts` (Tauri 2: config, Info.plist, tools, signing, runs)  |
+| Shared Tauri parts            | `src/node/tauri.ts` (template, plugins, Rust tools, icons)                |
+| The mobile shell              | `tauri/mobile/` (Rust, `src/init.js`, Kotlin, Swift)                      |
+| Native plugins                | `packages/native/tauri/<name>/` and `packages/native/src/<name>.ts`       |
 | `.ipk` packer (tar, ar)       | `src/node/ipk.ts`                                                         |
 | Running and finding tools     | `src/node/runner.ts` (`ToolRunner`, `ToolSpec`, `requireTool`, `runTool`) |
 | Errors                        | `src/node/errors.ts` (`TvsError`, `TvsErrorCode`)                         |
@@ -67,8 +71,10 @@ stable `nativescript` has no tvOS, which ships on the `tvos` npm tag (check with
 "linux")`); `desktop` on the command line is the one of `host.os` (`hostDesktop`).
 
 - The app's Tauri project is `desktop/src-tauri/` beside `src/` (`desktop.project`), written by
-  `tvs init desktop` (`desktopScaffold`: `Cargo.toml`, `build.rs`, a minimal `main.rs`,
-  `.gitignore`). Keep `main.rs` minimal: app authors write no Rust.
+  `tvs init desktop` (`tauriScaffold` in `tauri.ts`, shared with phones: `Cargo.toml` with a `[lib]`,
+  `build.rs`, `src/lib.rs` (the app, with `#[cfg_attr(mobile, tauri::mobile_entry_point)]`),
+  `src/main.rs` (calls it), `.gitignore`). Keep them minimal: app authors write no Rust. A project of
+  the first template (no `lib.rs`) still builds while it has no plugins.
 - `tauri.conf.json` is generated (`tauriConfig`, `writeTauriConfig`) on every desktop build and
   run, from the config; `desktop.tauri` merges over it (`mergeJson`: objects merge, arrays
   replace). A new desktop option is a field of `DesktopConfig`, a check in `resolveConfig`, a line
@@ -88,6 +94,41 @@ stable `nativescript` has no tvOS, which ships on the `tvos` npm tag (check with
   (registry), `WEBKITGTK_TOOL` (`pkg-config --exists webkit2gtk-4.1`), each with a `verify` and
   an install hint.
 - Signing and notarizing stay with Tauri's own environment variables; `tvs` never reads them.
+
+## Phones (Tauri 2)
+
+`mobile.ts` makes `android` and `ios` from one factory (`mobilePlatform`).
+
+- The project is `mobile/src-tauri/` (`mobile.project`), written by `tvs init mobile` (or `init
+android`, `init ios`) with the same template. On every build and run `writeMobileProject` writes
+  `tauri.conf.json` (`mobileTauriConfig`: identifier, the window on `web.entry`, the Android and
+  iOS bundle settings, the shell's `plugins.tvs-mobile` settings; `mobile.tauri` over it),
+  `Info.ios.plist` (orientations, the photo library text) and the plugins (`writeTauriPlugins`).
+- `prepare` checks the tools, makes the icons (keeping the phone ones), and runs `tauri <p> init
+--ci --skip-targets-install` when `gen/<android|apple>/.tvs-stamp` is missing or names another
+  identifier or library. The Tauri CLI runs with `TAURI_APP_PATH` and `TAURI_FRONTEND_PATH`
+  (Gradle and Xcode call it back from the app's root, where `desktop/` may also be), and on Android
+  `ANDROID_HOME`, `NDK_HOME`, `JAVA_HOME` from the tools found.
+- Android builds: `--debug` copies the debug APK; a release copies or signs (`signAndroid`:
+  `zipalign -P 16`, `apksigner` with `--ks-pass env:`, `jarsigner -storepass:env`). Passwords live
+  in the environment only; `resolveConfig` refuses password fields. iOS: `--simulator` is `--target
+aarch64-sim --no-sign --debug`; a device build needs the team and exports an `.ipa`.
+- Runs: `tauri <p> dev --config <outDir>/<p>/tauri.dev.json [device]`. The Tauri CLI matches a
+  device by name, not serial: `pickDevice` passes nothing when one Android device runs, an AVD name
+  when none runs, the AVD of `adb -s <serial> emu avd name` (or a phone's `ro.product.model`) for
+  `--device`, and the booted simulator's name on iOS. With no match the Tauri CLI opens Android
+  Studio, so get the name right.
+- The shell (`tauri/mobile`): Kotlin `MobileShellPlugin` (edge to edge with insets as padding, bar
+  colors and icons, orientation, an `OnBackPressedCallback` that sends Escape to the page and waits
+  for the page's `back` command, else goes back or closes), Swift `MobileShellPlugin` (scroll
+  bounce back on, colors, the status bar style), `src/init.js` (ES5: the theme color through a
+  `MutationObserver`, the Back answer from a bubble listener on `window`). Each command it calls
+  is in `build.rs` `COMMANDS` and `permissions/default.toml`.
+- A plugin of `@tv-stack/native`: a crate in `packages/native/tauri/<name>/` (`tauri-plugin-tvs-<name>`,
+  `license = "AGPL-3.0-only"`, `links`), its commands in `build.rs` and `permissions/default.toml`,
+  `include!("../../common.rs")` for files and errors, Kotlin in `android/` (package
+  `dev.tvstack.plugins.<name>`), Swift in `ios/`, an entry in `NATIVE_PLUGINS` and
+  `NativePluginName`, a subpath in `packages/native/src/<name>.ts`, a size app, the README tables.
 
 ## Check
 
@@ -109,6 +150,23 @@ pnpm exec tvs run desktop
 ```
 
 Windows and Linux builds can only be checked on those OSes; say in the PR body which OS ran what.
+
+A phone build for real (Rust with the Android targets, a JDK 17+, the Android SDK and NDK, an
+emulator or a phone with USB debugging; `tvs doctor` lists what is missing):
+
+```bash
+cd examples/renderer-bench
+pnpm exec tvs build android --debug --target aarch64   # about 1.5 GB of Rust output, git-ignored
+pnpm exec tvs install android
+pnpm exec tvs run android
+```
+
+On a tight disk, `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0` keep the Rust output small, and
+`mobile/src-tauri/gen/android/app/build` can go after each build. The page of the app is reachable
+for checks from the computer: `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>`,
+then the DevTools protocol on `localhost:9333` (call the plugins with
+`window.__TAURI_INTERNALS__.invoke`). iOS needs Xcode; CI's `ios` job builds the simulator app,
+starts it and keeps a screenshot.
 
 On a real TV (by hand, never in CI): in a folder with a built web app and a `tvs.config.ts`,
 `tvs build all`, then `tvs run tizen --device <TV IP>` (Developer Mode on, this computer's IP as

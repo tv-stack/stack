@@ -1,0 +1,42 @@
+{
+  "productName": "Renderer Bench",
+  "version": "1.0.0",
+  "identifier": "dev.tvstack.rendererbench",
+  "build": {
+    "frontendDist": "../../dist",
+    "devUrl": "http://localhost:5190"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Renderer Bench",
+        "url": "tvstack.html"
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "android": {
+      "minSdkVersion": 24
+    },
+    "iOS": {
+      "minimumSystemVersion": "15.0"
+    },
+    "shortDescription": "The OTT home screen of @tv-stack/renderer, as a desktop and phone app.",
+    "publisher": "tv-stack"
+  },
+  "plugins": {
+    "tvs-mobile": {
+      "orientation": "landscape",
+      "themeColor": "#0b0d12"
+    }
+  }
+}

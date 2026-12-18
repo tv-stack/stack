@@ -115,6 +115,8 @@ export interface DoctorTool {
   problem?: string;
   /** How to get it. */
   hint: string;
+  /** Not needed for the platform to be ready. */
+  optional?: boolean;
 }
 
 /** What `tvs doctor` found for one platform. */
@@ -141,11 +143,18 @@ export async function doctor(host: Host, platforms: Platform[], app?: ResolvedCo
       for (const t of p.tools(host, app)) {
         const path = findTool(t, host);
         const problem = path && t.verify ? await t.verify(path, host) : undefined;
-        tools.push({ name: t.name, role: t.role, path, hint: t.hint, ...(problem ? { problem } : {}) });
+        tools.push({
+          name: t.name,
+          role: t.role,
+          path,
+          hint: t.hint,
+          ...(problem ? { problem } : {}),
+          ...(t.optional ? { optional: true } : {}),
+        });
       }
     }
     // ares-package is optional: the built-in packer stands in.
-    const needed = tools.filter((t) => t.name !== "ares-package");
+    const needed = tools.filter((t) => t.name !== "ares-package" && !t.optional);
     reports.push({
       platform: p.name,
       title: p.title,
@@ -167,7 +176,7 @@ export function formatDoctor(reports: DoctorReport[]): string {
       continue;
     }
     for (const t of r.tools) {
-      const status = !t.path ? "missing" : t.problem ? "broken" : "ok";
+      const status = !t.path ? (t.optional ? "optional" : "missing") : t.problem ? "broken" : "ok";
       lines.push(`  ${status.padEnd(8)} ${t.name}: ${t.path ?? t.role}`);
       if (t.problem) lines.push(`           ${t.problem}`);
       else if (!t.path) lines.push(`           ${t.hint}`);

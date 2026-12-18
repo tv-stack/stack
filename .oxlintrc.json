@@ -14,7 +14,10 @@
     "examples/host/cdn/**",
     "examples/host/public/builtin/**",
     "coverage/**",
-    "**/src-tauri/target/**"
+    "**/src-tauri/target/**",
+    "**/src-tauri/gen/**",
+    "packages/*/tauri/*/android/build/**",
+    "packages/*/tauri/*/android/.tauri/**"
   ],
   "rules": {
     // Solid refs (`let el!: HTMLElement; <div ref={el}>`) are assigned by the JSX compiler.

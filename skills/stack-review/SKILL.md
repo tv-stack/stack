@@ -67,6 +67,14 @@ Present the review in this order:
       desktop is in the PR body.
 - [ ] Desktop: no cross-building is promised; `tauri.conf.json` stays generated from
       `tvs.config.ts`; an example's `Cargo.toml` keeps `license = "AGPL-3.0-only"`.
+- [ ] Phones: no keystore, password or team secret is committed or put on a command line
+      (passwords only from `TVS_ANDROID_*` env, `env:` references to the signing tools); the
+      generated files (`tauri.conf.json`, `Info.ios.plist`, `src/plugins.rs`,
+      `capabilities/tvs.json`, the plugin lines of `Cargo.toml`) are not edited by hand; what ran
+      on an emulator, a simulator or a phone is in the PR body.
+- [ ] A plugin of `@tv-stack/native` is opt in twice (its subpath, and `plugins` in the config);
+      each command it adds is in its `build.rs` and `permissions/default.toml`; its crate keeps
+      `license = "AGPL-3.0-only"`.
 
 ### Tests (see `stack-testing`)
 
