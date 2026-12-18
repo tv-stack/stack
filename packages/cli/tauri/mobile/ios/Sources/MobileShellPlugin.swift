@@ -19,9 +19,10 @@ class ThemeArgs: Decodable {
 /// The status bar style the app's view controller reports (see `useStatusBarStyle`).
 private var statusBarStyle: UIStatusBarStyle = .default
 
-/// The iOS side of the tvs mobile shell: the page scrolls and bounces as in Safari (WebKit keeps it
-/// inside the safe areas unless the page asks for `viewport-fit=cover`), and the area around it and
-/// the status bar take the app's theme color, with dark or light status bar text to stay readable.
+/// The iOS side of the tvs mobile shell: the page scrolls and bounces as in Safari, the webview is
+/// kept inside the safe areas (the status bar, the notch or Dynamic Island, the home indicator, in
+/// every orientation), and the area around it and the status bar take the app's theme color, with
+/// dark or light status bar text to stay readable.
 /// The orientations are in the app's Info.plist, which tvs writes.
 class MobileShellPlugin: Plugin {
   private var webview: WKWebView?
@@ -33,7 +34,31 @@ class MobileShellPlugin: Plugin {
     config = try? parseConfig(ShellConfig.self)
     // The webview turns the bounce off; a page on a phone scrolls as it does in Safari.
     webview.scrollView.bounces = true
+    pinToSafeArea(webview, tries: 20)
     if let c = parse(config?.themeColor) { apply(c) }
+  }
+
+  /// The webview fills its parent edge to edge, and a WKWebView, unlike Safari, lays the page out
+  /// under the notch in landscape: its frame is pinned to the parent's safe area instead, so the
+  /// page is laid out inside it on every side, as on Android. The parent shows the theme color.
+  private func pinToSafeArea(_ webview: WKWebView, tries: Int) {
+    guard let parent = webview.superview else {
+      if tries > 0 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.pinToSafeArea(webview, tries: tries - 1) }
+      }
+      return
+    }
+    let guide = parent.safeAreaLayoutGuide
+    webview.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+      webview.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+      webview.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+      webview.topAnchor.constraint(equalTo: guide.topAnchor),
+      webview.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+    ])
+    // Inside the safe area there is nothing left to inset: no second gap at the top.
+    webview.scrollView.contentInsetAdjustmentBehavior = .never
+    if let c = color { parent.backgroundColor = c }
   }
 
   @objc public func theme(_ invoke: Invoke) throws {
