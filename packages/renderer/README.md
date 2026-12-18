@@ -403,6 +403,49 @@ tex.update(); // or tex.invalidate(), or tex.update(nextBitmap)
   of a node and the question what it draws are left. The property takes what `createDynamicTexture`
   makes: anything else (a canvas) is a type error.
 
+### `@tv-stack/renderer/backdrop`
+
+`createBackdrop(options?)` (or `new Backdrop(options?)`) draws a node as a blurred copy of what is drawn
+behind it, with a tint mixed over it: a frosted panel over the page. Set it as the node's `texture`
+(`<view texture={backdrop} />` in `@tv-stack/renderer/solid`):
+
+```ts
+import { createBackdrop } from "@tv-stack/renderer/backdrop";
+
+const panel = renderer.createNode({ w: 360, h: 1080, color: "#1b1d22", radius: 16 });
+panel.texture = createBackdrop({ blur: 28, tint: "#1b1d22a6" });
+renderer.root.insert(panel);
+```
+
+| Option       | Default     | What it does                                                                                                                                                |
+| ------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blur`       | 28          | The Gaussian's standard deviation in stage pixels (what CSS `blur()` takes).                                                                                |
+| `tint`       | transparent | A color mixed over the blur; its alpha is how much (`#1b1d22a6` is 65% of `#1b1d22`).                                                                       |
+| `enabled`    | `true`      | Draws the blur, or (`false`) the node's fill. Also a property.                                                                                              |
+| `maxMs`      | 8           | The most the first blurs may take (three are drawn and waited for, the least counts). Past it the node draws its fill for good (`"slow"`). 0: not measured. |
+| `onFallback` | none        | Called once with why the node draws its fill for good: `"unsupported"` (no framebuffer into a texture, or no memory for one), `"subpixel"`, `"slow"`.       |
+
+- **How.** Before a frame is drawn, the quads drawn before the node (the draw order) are drawn again into
+  a small texture over the node's box, at a quarter of the blur's step (the blur's standard deviation
+  over 3.5, at least 2 canvas pixels, is one texel of the blur); a box filter halves it, a separable
+  Gaussian blurs it (two passes of 15 taps, 8 fetches each), and a last pass mixes the tint in. The
+  node draws that texture as an opaque image (its fill is not drawn under it), with its `radius`, clip
+  and alpha. Its children are drawn over it, sharp.
+- **Only when what is behind changes.** The passes run in a frame where a quad drawn before the node
+  that is under it (or was) is written again, a layer with quads before it moves under it, the draw
+  order is built again, a dynamic texture under it has new pixels, or the node moves or changes size.
+  Its children, and anything drawn after it or beside it, cost nothing: a focus moving in a menu over
+  a still page draws no blur. `backdrop.stats.updates` counts them.
+- **Small.** On a 1920x1080 canvas with the default blur the textures take about 0.9 MB, whatever the
+  node's size; a 360-wide panel draws the scene into 90 x 270 texels.
+- **Fallback.** The node draws its own `color` when the backdrop is off (`enabled = false`), falls back
+  (`fallback`), or is set on a second node (one node per backdrop). `active` says whether it draws the
+  blur now. Leave it off on a TV whose GPU is slow, or let `maxMs` decide.
+- **Not with `subpixel`** (its own shaders): the fill. A lost context makes its textures again.
+- **Size.** About 4.8 KB gzip to an app that imports it, and nothing to one that does not: the renderer
+  imports nothing of it. `pnpm backdrop:check` checks its pixels in headless Chrome (`--cost`: frame
+  times with it and without).
+
 ### `@tv-stack/renderer/resize`
 
 ```ts

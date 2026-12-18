@@ -199,6 +199,19 @@ create its canvas through `document`.
   on `destroy()`: then the page's `texture` is `null` and the order is built again, so the quad kept
   empty in it binds nothing deleted. A texture first uploaded in `_entry` marks its other nodes. One
   renderer at a time: `_entry` throws for a second one, after marking that whole tree to be walked again.
+- Backdrops (`createBackdrop`, `@tv-stack/renderer/backdrop`, `src/backdrop.ts`): a `NodeTexture` whose
+  entry is the last pass's texture on a page of its own (opaque, so `writeNode` drops the fill). It
+  touches no core code: per renderer it wraps the backend's `uploadIndices` (each slot's place in the
+  order: `pos`), `uploadVertices` (a written slot before the node that is under it, or was: `_inside`
+  stamps and the vertices kept in `_seen`, since the ranges merge clean slots in), `draw` (before the
+  real draw: the node's batch and place in it, a layer offset that moved under it, its box; then
+  `_render`) and the owner's `redraw` (a dynamic texture under it) and `detach`. `_render` draws the
+  batches before the node into its first target with `u_res` and the layer offsets shifted to the node's
+  corner (`b.version++` so the real draw gives every program its own again), then the passes on a quad
+  of its own (attribute 0 pointed at its buffer and back to `vbo`, blending off and on). The targets are
+  sized for the canvas (the same textures when it changes, so batches keep them). The first three
+  blurs are timed with a 1-pixel `readPixels` (`maxMs`). Not with `subpixel` (`Object.getPrototypeOf`
+  of the backend). Check: `pnpm backdrop:check`, `test/backdrop.test.ts`.
 - `resize(renderer, width, height, ratio?)` (`@tv-stack/renderer/resize`): sets the canvas, `screen`,
   `renderer.width`/`height`/`ratio` and `root.setSize`, and deletes no GL texture. Each node's `clip` is
   set to the new screen, an object no node is clipped by, so `collect` works out `inView` again. Another
@@ -319,7 +332,7 @@ maxTexture, noUint })`).
 - The owner's rule is no quality loss: no RGB565, no compressed textures, no lower render
   resolution, no lossy resize. A change meant to draw the same picture shows 0 differing pixels
   in `capture --diff` (below) before and after; explain any pixel that differs or drop the change.
-- Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url`, `dynamic-texture`,
+- Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url`, `dynamic-texture`, `backdrop`,
   `resize`, `subpixel` or `solid`,
   and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).

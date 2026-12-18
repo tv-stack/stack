@@ -205,6 +205,15 @@ pixels, text at rest, seams, and a frame played to against the same one drawn fi
 times. `packages/renderer/test/subpixel.test.ts` tests what goes to the GPU (`extra()` of `fake-gl.ts` is
 its second vertex buffer).
 
+## The backdrop check
+
+`scripts/backdrop-check.mjs` (`pnpm backdrop:check`, after `pnpm build`; in CI) draws stripes, boxes and
+a layer under a panel with `/backdrop` in headless Chrome and reads the pixels: the stripes behind it are
+flat (blurred) and the tint is mixed in, its child is sharp, and `backdrop.stats.updates` grows only when
+what is behind it changes. `--cost` prints frame times. `packages/renderer/test/backdrop.test.ts` tests
+the GL side with `fake-gl.ts` (`createdFramebuffers`, `framebufferDraws`, `passes`; `noFramebuffer` in
+`FakeGPU` for a GPU that cannot draw into a texture).
+
 ## The example check
 
 `scripts/example-check.mjs` serves `examples/hello` and `examples/host` with `vite preview`

@@ -1,8 +1,9 @@
 // @tv-stack/renderer: a retained scene of nodes drawn with WebGL on demand, for TV apps. Optional
 // parts are subpaths: `@tv-stack/renderer/animation` (tweens, springs), `/virtual` (virtual lists
 // and rails), `/stats` (an fps overlay), `/image-url` (images from a resizing server),
-// `/dynamic-texture` (live canvas and video pixels), `/resize` (another stage size at run time),
-// `/subpixel` (exact places and antialiased edges) and `/solid` (Solid 2 JSX).
+// `/dynamic-texture` (live canvas and video pixels), `/backdrop` (a blur of what is behind a node),
+// `/resize` (another stage size at run time), `/subpixel` (exact places and antialiased edges) and
+// `/solid` (Solid 2 JSX).
 export { createRenderer } from "./renderer";
 export type { Renderer, RendererOptions, RendererStats } from "./renderer";
 export {
