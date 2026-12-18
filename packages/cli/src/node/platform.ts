@@ -50,6 +50,11 @@ export interface Platform {
   tools(host: Host, app?: ResolvedConfig): ToolSpec[];
   /** Why it cannot run on this machine at all (tvOS off macOS), or `undefined`. */
   unavailable?(host: Host): string | undefined;
+  /**
+   * Why `tvs build all` leaves it out here (`undefined`: it is built). Without this, `all` takes
+   * the platforms that use the web build.
+   */
+  notInAll?(ctx: PlatformContext): string | undefined;
   /** Makes the installable package and returns its path. */
   build(ctx: PlatformContext, options: BuildOptions): Promise<string>;
   /** Installs the package `build` made. */

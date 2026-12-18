@@ -80,6 +80,22 @@ describe("resolveConfig", () => {
       expect(message).toContain(part);
   });
 
+  it("checks the desktop section", () => {
+    const check =
+      (desktop: Record<string, unknown>, id = "com.example.news") =>
+      () =>
+        resolveConfig({ id, name: "A", version: "1.0.0", desktop }, "/a/tvs.config.ts");
+    expect(check({})).not.toThrow();
+    expect(check({}, "com.example.my_app")).toThrow(/letters, digits, '-' and '.' only \(set desktop.identifier\)/);
+    expect(check({ identifier: "com.example.news.app" })).toThrow(/must not end in .app/);
+    expect(check({ window: { width: 0, height: 1.5 } })).toThrow(/window.width[\s\S]*window.height/);
+    expect(check({ bundle: ["dmg", "exe"] })).toThrow(/desktop.bundle must be a list of app, dmg/);
+    expect(check({ bundle: [] })).toThrow(/desktop.bundle/);
+    expect(check({ devCommand: "" })).toThrow(/desktop.devCommand/);
+    expect(check({ devUrl: "localhost:1420" })).toThrow(/desktop.devUrl/);
+    expect(check({ devCommand: false, devUrl: "http://127.0.0.1:5190" })).not.toThrow();
+  });
+
   it("refuses webOS ids LG reserves", () => {
     expect(() => resolveConfig({ id: "com.webos.app", name: "A", version: "1.0.0", webos: {} }, "/a/c.ts")).toThrow(
       /reserves/,

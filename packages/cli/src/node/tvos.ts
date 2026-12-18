@@ -127,6 +127,7 @@ export const tvosPlatform: Platform = {
     XCRUN_TOOL,
   ],
   unavailable: (host) => (host.os === "darwin" ? undefined : "Apple TV apps build only on macOS with Xcode."),
+  notInAll: () => "run tvs build tvos on a Mac",
 
   async build(ctx) {
     await ns(ctx, ["build", "tvos"]);

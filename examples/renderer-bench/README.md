@@ -147,6 +147,26 @@ minutes (a page stalled on the TV), `tizen` starts the app again. In a browser:
 `tvstack.html?scene=mixed&rows=30&run&fps` (add `&vvirtual=0`, `&images=real`; the same on
 `solidtv.html` and `lightning.html`).
 
+## As a desktop app
+
+`desktop/` is the bench as a desktop app for macOS, Windows and Linux: the unchanged `src/` in a
+Tauri 2 window, through `tvs` (`@tv-stack/cli`). `tvs.config.ts` holds the `desktop` section;
+`desktop/src-tauri/` is the project `tvs init desktop` wrote (the minimal `main.rs`, `Cargo.toml`,
+the icons, and the `tauri.conf.json` that `tvs` writes from the config on every run). It needs Rust
+and the OS's web engine tools (`tvs doctor` lists them); `@tauri-apps/cli` is a devDependency.
+
+```bash
+pnpm build
+cd examples/renderer-bench
+pnpm exec tvs doctor
+pnpm exec tvs run desktop      # a window on the dev server (port 5190), home screen of tvstack.html
+pnpm exec tvs build desktop    # the release build and the package of this OS, in dist-tv/<platform>/
+```
+
+The window opens `tvstack.html`; Back (Escape) goes to the launcher with the other pages. Each OS
+builds its own package: a `.dmg` on macOS, a setup `.exe` on Windows, a `.deb` and an `.AppImage`
+on Linux. Not run in CI.
+
 ## Results
 
 Samsung Tizen 5.5 TV (2020, Chromium 69 engine, 1920x1080): the median of 5 launches of the packaged

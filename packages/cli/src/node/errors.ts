@@ -4,11 +4,11 @@
  * - `BAD_ARGS`: an unknown command, platform or option.
  * - `CONFIG_NOT_FOUND`: no `tvs.config.{ts,mts,js,mjs}` in the folder (or the `--config` file is missing).
  * - `BAD_CONFIG`: the config could not be loaded, or a field is missing or malformed.
- * - `TOOL_MISSING`: an SDK tool (`tizen`, `sdb`, `ares-*`, `ns`, `xcrun`) was not found.
+ * - `TOOL_MISSING`: an SDK tool (`tizen`, `sdb`, `ares-*`, `ns`, `xcrun`, `cargo`, `tauri`) was not found.
  * - `TOOL_FAILED`: an SDK tool or the web build exited with an error.
  * - `NOT_BUILT`: there is no package or web build to use: run `tvs build` first.
  * - `NO_DEVICE`: no device, or more than one and no `--device`.
- * - `UNSUPPORTED`: the platform cannot do this (such as `tvs install tvos`).
+ * - `UNSUPPORTED`: the platform cannot do this (such as `tvs install tvos`), or not on this OS (a Windows app on a Mac).
  */
 export type TvsErrorCode =
   | "BAD_ARGS"

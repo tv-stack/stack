@@ -43,9 +43,11 @@ fields), `auth` (`createAuth`, the shared refresh, options, other schemes), `sol
 (`useFetchData`, `useMutateData`, `createApiHooks`, query keys), `runtimes` (runtimes, old TV
 engines, other frameworks), `limits`. It is on the homepage's stack card like the other two.
 
-cli (`/cli/`): one page, `index` (what `tvs` is, install, the config, every command, Tizen
-signing, webOS packaging, Apple TV through NativeScript and what does not work there, the platform
-interface, errors, limits).
+cli (`/cli/`): `index` (what `tvs` is, install, the config, every command, Tizen signing, webOS
+packaging, Apple TV through NativeScript and what does not work there, a short desktop section,
+the platform interface, errors, limits) and `desktop` (the desktop guide: the Tauri 2 project
+beside `src/`, the generated `tauri.conf.json`, the `desktop` options, run and build, the packages
+of each OS and no cross-building, the tools `tvs doctor` checks, signing, the example, limits).
 
 player (`/player/`): one page, `index` (what it is, install, a YouTube and a TikTok example,
 remote keys, the capability table, old engines and limits), linking to the package README for

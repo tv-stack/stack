@@ -5,3 +5,7 @@ node_modules/
 @mf-types/
 examples/renderer-bench/nativescript/platforms/
 examples/renderer-bench/nativescript/hooks/
+# Written by tvs from tvs.config.ts on every desktop build and run.
+**/src-tauri/tauri.conf.json
+**/src-tauri/gen/
+**/src-tauri/target/

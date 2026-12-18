@@ -13,7 +13,8 @@
     "examples/host/.releases/**",
     "examples/host/cdn/**",
     "examples/host/public/builtin/**",
-    "coverage/**"
+    "coverage/**",
+    "**/src-tauri/target/**"
   ],
   "rules": {
     // Solid refs (`let el!: HTMLElement; <div ref={el}>`) are assigned by the JSX compiler.
