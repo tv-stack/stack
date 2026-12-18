@@ -22,7 +22,8 @@ from an agent). `@js-stack/micro` is for any JS app; its TV defaults are opt-in
 | `@tv-stack/focus`        | `packages/focus`        | A focus engine in plain TypeScript, no DOM. Root: `createFocusEngine` (`src/engine.ts`: groups with row/column/grid/spatial topology, scopes, focus history, the spatial fallback, the rule of each move) and remote keys to typed actions (`src/keys.ts`). Opt-in subpaths: `./repeat` (`createKeyRepeat`: held arrows wait for the frame of the previous move, `interval`, acceleration, long presses) and `./memory` (`createFocusMemory`: focus restored when a page is made again). Docs: `packages/focus/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `@js-stack/player`       | `packages/player`       | A video player over the official YouTube and TikTok embed players, for any web page. Root: `createPlayer` and `resolveSource` (`src/player.ts`: options, command queue until ready, state and time, events, `toggle`/`seekBy` for remote keys, focus given back from the iframe), `PlayerError`/`isPlayerError` (`src/errors.ts`), types incl. `PlayerProvider`, the interface a provider implements (`src/types.ts`). Opt-in subpaths, one per provider: `./youtube` (`youtube`, `loadYouTubeApi`: the IFrame Player API loaded on first use) and `./tiktok` (`tiktok`: the `tiktok.com/player/v1` iframe and its postMessage API). Docs: `packages/player/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `@tv-stack/nativescript` | `packages/nativescript` | The host that runs a `@tv-stack/renderer` app on Apple TV (tvOS) through NativeScript, from the same `src/` as its web build (experimental: NativeScript's tvOS support is on the `tvos` dist-tags). Root (imports nothing of NativeScript; every native object is passed in): `installShims` (`src/shims.ts`: `document`/`window` events that work and bubble, a `file:` `location` and `history`, `XMLHttpRequest` for the app's files by relative URL, workers from `blob:` refused), the events (`src/events.ts`), `bindCanvas` (`src/canvas.ts`: the app's first canvas is the `Canvas` view), `createKeyBridge` (`src/keys.ts`: buttons to `keydown`/`keyup`, held arrows repeating), `bindRemote` (`src/remote.ts`: a UIKit gesture recognizer per Siri Remote button, an unhandled Menu to the system), `createFrameGate` and `bindLifecycle` (`src/lifecycle.ts`: no frame in the background, `visibilitychange`). Opt-in subpaths: `./app` (`runTvApp`, the boot of a `nativescript/` project; imports `@nativescript/core`, `@nativescript/canvas` and the polyfill, optional peers, declared for this repo's type check in `src/nativescript.d.ts`), `./webpack` (`withTvStack`, Node only: the `@nativescript/webpack` config compiling `src/` as the web Vite build does) and `./webpack-loader` (the Solid JSX loader it adds, Node only). Docs: `packages/nativescript/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `@tv-stack/cli`          | `packages/cli`          | `tvs`, the CLI to build, package, install and run tv-stack apps on TVs; a devDependency, nothing of it ships in an app. Root: `defineConfig` and the config types (`src/config.ts`, for `tvs.config.ts`; no Node import). Opt-in subpath: `./node` (Node only: `main` and the commands in `src/node/cli.ts`, `src/node/commands.ts` (web build, init, doctor), config loading (`src/node/load-config.ts`), the `Platform` interface (`src/node/platform.ts`), one module per platform (`src/node/tizen.ts`: config.xml, signing with a certificate profile, sdb; `src/node/webos.ts`: appinfo.json, `ares-*`; `src/node/tvos.ts`: experimental, the `nativescript/` project's NativeScript CLI; `src/node/desktop.ts`: `mac`, `windows`, `linux` through the Tauri 2 CLI on the `desktop/` project, `tauri.conf.json` from the config, the scaffold of `tvs init desktop`), the built-in `.ipk` packer (`src/node/ipk.ts`), the `ToolRunner` every SDK call goes through (`src/node/runner.ts`), errors (`src/node/errors.ts`)). Bin: `bin/tvs.js`. Docs: `packages/cli/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `@tv-stack/cli`          | `packages/cli`          | `tvs`, the CLI to build, package, install and run tv-stack apps on TVs; a devDependency, nothing of it ships in an app. Root: `defineConfig` and the config types (`src/config.ts`, for `tvs.config.ts`; no Node import). Opt-in subpath: `./node` (Node only: `main` and the commands in `src/node/cli.ts`, `src/node/commands.ts` (web build, init, doctor), config loading (`src/node/load-config.ts`), the `Platform` interface (`src/node/platform.ts`), one module per platform (`src/node/tizen.ts`: config.xml, signing with a certificate profile, sdb; `src/node/webos.ts`: appinfo.json, `ares-*`; `src/node/tvos.ts`: experimental, the `nativescript/` project's NativeScript CLI; `src/node/desktop.ts`: `mac`, `windows`, `linux` through the Tauri 2 CLI on the `desktop/` project, `tauri.conf.json` from the config; `src/node/mobile.ts`: `android`, `ios` through the Tauri 2 CLI on the `mobile/` project, `tauri.conf.json` and `Info.ios.plist` from the config, the Android SDK, NDK, JDK and Xcode checks, the signing of Android releases; `src/node/tauri.ts`: what both share: the project template of `tvs init desktop` and `tvs init mobile`, the plugin crates wired into `Cargo.toml`, `src/plugins.rs` and `capabilities/tvs.json`, the Rust tools, the icons), the built-in `.ipk` packer (`src/node/ipk.ts`), the `ToolRunner` every SDK call goes through (`src/node/runner.ts`), errors (`src/node/errors.ts`)). The mobile shell, a Tauri plugin every phone app gets: `tauri/mobile/` (Rust, `src/init.js` in the page, Kotlin, Swift: safe areas, status bar color, web-like scrolling, Android's Back as Escape). Bin: `bin/tvs.js`. Docs: `packages/cli/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `@tv-stack/native`       | `packages/native`       | Native features for the desktop and phone apps `tvs` builds, each an opt-in subpath over Tauri's IPC (`src/invoke.ts`: `isNativeApp`, `invokePlugin`) and a Rust plugin crate in `tauri/<name>/` (with its Kotlin in `android/` and Swift in `ios/`; `tauri/common.rs` is shared) that `tvs` adds to the app only when `plugins` in tvs.config.ts lists it. Root: `isNativeApp`, `NativeError`/`isNativeError` (`src/errors.ts`). Opt-in subpaths: `./photos` (`saveToPhotos`), `./share` (`share`), `./pick` (`pickFiles`, `pickMedia`, `readPicked`, `pickedUrl`, `clearPicked`). Docs: `packages/native/README.md`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Other folders:
 
@@ -87,14 +88,26 @@ Other folders:
   `Cargo.lock`, the icons, and `tauri.conf.json`, which `tvs` writes from the config on every
   desktop build and run (Prettier ignores it). `@tauri-apps/cli` is a devDependency of the bench.
   Rust's output (`src-tauri/target/`) and the packages (`dist-tv/`) are git-ignored. Not built or
-  run in CI: `tvs build desktop` and `tvs run desktop` need Rust.
+  run in CI: `tvs build desktop` and `tvs run desktop` need Rust. With `plugins` in the bench's config,
+  the desktop project also gets the three plugins of `@tv-stack/native` (a devDependency of the bench).
+- `examples/renderer-bench/mobile`: the bench's home screen (`src/`, unchanged) as an Android and
+  iOS app, a Tauri 2 project through `tvs` (the `mobile`, `android`, `ios` and `plugins` sections of
+  `examples/renderer-bench/tvs.config.ts`): `src-tauri/` as `tvs init mobile` wrote it (the template
+  of the desktop one: `lib.rs`, `main.rs`, `license = "AGPL-3.0-only"`), `Cargo.lock`, the icons
+  (phone ones included), and the files `tvs` writes on every phone build and run (`tauri.conf.json`,
+  `Info.ios.plist`, `src/plugins.rs`, `capabilities/tvs.json`, the plugin lines of `Cargo.toml`).
+  The Android Studio and Xcode projects (`src-tauri/gen/`) and Rust's output are git-ignored. The
+  bench pages call `preventDefault()` on the Back keys they handle, so Android's Back button stays
+  in the app. CI builds its debug APK (Ubuntu) and its iOS simulator app (macOS; started on a
+  simulator, the screenshot kept as an artifact).
 - `scripts/size-check.mjs`, `scripts/size/*.ts`, `scripts/size-baseline.json`: the bundle-size check.
 - `scripts/legacy-check.mjs`: the Chromium 68 check of the built JavaScript.
 - `scripts/example-check.mjs`: runs the built example in headless Chrome.
 - `scripts/subpixel-check.mjs`: checks the pixels of `@tv-stack/renderer/subpixel` in headless Chrome
   (steps at 0.3 px a frame, seams, the same picture on whole pixels, play and seek alike).
 - `scripts/license-check.mjs`: the license check (every `package.json` is `AGPL-3.0-only`, every
-  package has a copy of the root `LICENSE`, an example's `desktop/src-tauri/Cargo.toml` has
+  package has a copy of the root `LICENSE`, an example's `desktop/src-tauri/Cargo.toml` and
+  `mobile/src-tauri/Cargo.toml` and every plugin crate (`packages/*/tauri/*/Cargo.toml`) have
   `license = "AGPL-3.0-only"`).
 - `LICENSE` (the GNU AGPL-3.0 text), `COMMERCIAL-LICENSE.md` (the dual license in plain English),
   `CONTRIBUTING.md` (contributions under the AGPL-3.0 with a grant for commercial licensing,
@@ -110,7 +123,9 @@ Other folders:
 - `vitest.config.js`: tests run from source: `@tv-stack/<pkg>` and `@js-stack/<pkg>` map to
   `packages/<pkg>/src/index.ts`, `@tv-stack/<pkg>/<sub>` and `@js-stack/<pkg>/<sub>` to `packages/<pkg>/src/<sub>.ts`.
 - `.github/workflows/ci.yml`: on every pull request and push to `main`: format check, license check, lint, build,
-  typecheck, test, size, legacy and example checks.
+  typecheck, test, size, legacy and example checks (`check`); the bench's Android debug APK
+  (`android`, Ubuntu); the bench's iOS simulator app, run on a simulator with a screenshot (`ios`,
+  macOS).
 
 ## Commands
 
@@ -206,6 +221,13 @@ node packages/cli/bin/tvs.js doctor
 # examples/renderer-bench/dist-tv/<mac|windows|linux>/
 cd examples/renderer-bench && pnpm exec tvs run desktop
 cd examples/renderer-bench && pnpm exec tvs build desktop
+
+# The renderer bench as a phone app (after `pnpm build`; Rust with the Android targets, a JDK 17+,
+# the Android SDK and NDK; `tvs doctor` says what is missing): the debug APK, installed and opened
+# on the running emulator or phone; then the app on the Vite dev server
+cd examples/renderer-bench && pnpm exec tvs build android --debug --target aarch64
+cd examples/renderer-bench && pnpm exec tvs install android
+cd examples/renderer-bench && pnpm exec tvs run android
 ```
 
 Example:
@@ -252,7 +274,8 @@ does not cover it.
 - Optional parts are their own subpath and are never imported by the root entry: `@js-stack/micro`
   must not import `./solid`, `./remote`, `./vite` or `./polyfills`; `@js-stack/api` must not
   import `./auth` or `./solid`; `@js-stack/player` must not import `./youtube` or `./tiktok`, and
-  neither provider imports the other; `@tv-stack/nativescript` must not import `./app`, `./webpack`
+  neither provider imports the other; `@tv-stack/native` must not import `./photos`, `./share` or `./pick`;
+  `@tv-stack/nativescript` must not import `./app`, `./webpack`
   or `./webpack-loader`, and no web app may hold any of it (the size check fails one that does). A subpath's file starts with a comment that says how to import it.
 - A `@js-stack` package's root entry imports no framework; a framework integration is its own
   subpath (`./solid`) with the framework as an optional peer. In `@js-stack/api`, the root entry
@@ -343,6 +366,31 @@ does not cover it.
   `desktop.devCommand` in the app's root. No cross-building: a desktop platform of another OS is
   `UNSUPPORTED` before anything runs, and `build all` adds only this computer's platform when the
   app has a Tauri project (`Platform.notInAll`).
+- Phone apps are the platforms `android` and `ios` (`mobile.ts`): the web build in a Tauri 2
+  webview, from the app's `mobile/` project (`mobile.project`), the same template as the desktop
+  one (`tauri.ts`: a `lib.rs` with the mobile entry point, a `main.rs` calling it). `tvs` writes
+  `tauri.conf.json` (`mobileTauriConfig`; `mobile.tauri` merges over it) and `Info.ios.plist` on
+  every phone build and run, runs `tauri android|ios init` when `src-tauri/gen/<android|apple>` is
+  missing or stamped with another identifier, and sets `TAURI_APP_PATH` and `TAURI_FRONTEND_PATH`
+  so Gradle and Xcode find the right project. `tvs build android --debug` is a debug APK;
+  `tvs build android` the release AAB and APK, signed with `android.signing` (keystore, alias) and
+  the passwords from `TVS_ANDROID_KEYSTORE_PASSWORD` and `TVS_ANDROID_KEY_PASSWORD` only, passed to
+  `apksigner` and `jarsigner` as `env:` references (never on a command line; a password field in
+  the config is refused). `tvs build ios --simulator` needs no team; a device build needs
+  `ios.developmentTeam` (or `APPLE_DEVELOPMENT_TEAM`). `tvs run android|ios` runs `tauri <p> dev`
+  with a `--config` overlay that starts `mobile.devCommand`, on the device the Tauri CLI knows by
+  name (an emulator by its virtual device, a simulator by its name). Phones are not in `build all`.
+  Every phone app gets the mobile shell (`MOBILE_SHELL`, `packages/cli/tauri/mobile`); its page
+  script (`src/init.js`) is ES5 for old WebViews.
+- Native plugins: `plugins` in the config lists crates of `@tv-stack/native` (`NATIVE_PLUGINS`);
+  `writeTauriPlugins` writes their path dependencies between the `# tvs: plugins` markers of
+  `Cargo.toml` (paths through the app's `node_modules`, not resolved links), `src/plugins.rs` and
+  `capabilities/tvs.json`, for desktops and phones alike. A plugin takes its options as the whole
+  JSON body (`json_args`) and its data as raw bytes or, as Android's IPC sends it, a JSON list of
+  numbers (`body_bytes`); errors are `"CODE: message"` strings that `toNativeError` reads. Android
+  packages of the plugins are `dev.tvstack.plugins.<name>` (`native` is a Java keyword). A desktop
+  dependency of a plugin must agree with Tauri's own (the pick plugin's `rfd` uses the desktop
+  portal on Linux, so it links no second GTK).
 - Apple TV is experimental: `tvos.ts` runs the project-local NativeScript CLI of the app's
   `nativescript/` project beside `src/` (the `@tv-stack/nativescript` layout; `tvos.project`):
   `pnpm exec ns build tvos` and `pnpm exec ns run tvos --emulator|--device <id> --no-hmr`, with
@@ -372,7 +420,10 @@ the core and auth on Node's own `fetch` against a local HTTP server (`test/node.
 `@tv-stack/cli` tests run every command with a fake `ToolRunner` (`packages/cli/test/fixtures.ts`:
 it records the calls and writes the files a tool would) on temp app folders: no SDK is needed; the
 desktop platforms (`test/desktop.test.ts`) use a fake Tauri project (`makeTauriProject`) and a
-fake `tauri build` that writes its bundles, with `os` set to each OS.
+fake `tauri build` that writes its bundles, with `os` set to each OS; the phone platforms
+(`test/mobile.test.ts`) use a fake Android SDK, NDK and JDK in a temp folder and a fake Tauri CLI
+that writes the icons, the `gen/` projects and the APK, AAB, `.app` and `.ipa` it would.
+`@tv-stack/native` tests run the subpaths on a stand-in of Tauri's IPC (`window.__TAURI_INTERNALS__`).
 `@js-stack/player` tests run on happy-dom (`// @vitest-environment happy-dom` at the top of each
 file; `happy-dom` is a devDependency of the package) with fakes in place of `window.YT` and of the
 TikTok iframe's window: no network. `@tv-stack/nativescript` tests run on a stand-in of the canvas
@@ -390,7 +441,8 @@ for the loader. See the `stack-testing` skill.
   Vietnamese, one folder per package at the site's root: https://tv-stack.github.io/micro/,
   https://tv-stack.github.io/hot-update/, https://tv-stack.github.io/api/ and
   https://tv-stack.github.io/player/ and https://tv-stack.github.io/cli/ (with the desktop guide at
-  https://tv-stack.github.io/cli/desktop) (Vietnamese under `/vi/`:
+  https://tv-stack.github.io/cli/desktop and the phone guide, which also documents
+  `@tv-stack/native`, at https://tv-stack.github.io/cli/mobile) (Vietnamese under `/vi/`:
   `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`, `/vi/player/`, `/vi/cli/`).
   It is **not built in this repository**: its pages are Markdown in the
   `tv-stack/tv-stack.github.io` repository (`docs/en/<name>/` and `docs/vi/<name>/`), built by that
@@ -440,7 +492,7 @@ Skills for coding agents are in `skills/`, one folder each with a `SKILL.md`:
 - **stack-docs** (`skills/stack-docs/SKILL.md`): change the docs website pages of the packages (in `tv-stack/tv-stack.github.io`) to match the code, in English and Vietnamese, and check them.
 - **stack-nativescript** (`skills/stack-nativescript/SKILL.md`): work on `@tv-stack/nativescript`: the shims over the canvas polyfill, the canvas binding, the Siri Remote and the Menu rule, the frame gate and lifecycle, `runTvApp`, the webpack helper and loader, the example's NativeScript project, and what can be checked without Xcode.
 - **stack-renderer** (`skills/stack-renderer/SKILL.md`): work on `@tv-stack/renderer` and `@tv-stack/focus`: the node tree and dirty flags, the frame loop, quads and the shader, atlases, text, layout, animation, virtual lists, the Solid binding, the focus engine, and the benchmark.
-- **stack-cli** (`skills/stack-cli/SKILL.md`): work on `@tv-stack/cli` (`tvs`): the config, commands, the platform layer and a new platform, SDK tools through the runner, Tizen signing, the `.ipk` packer, Apple TV through NativeScript, desktop apps through Tauri 2, and checking on a real TV or desktop.
+- **stack-cli** (`skills/stack-cli/SKILL.md`): work on `@tv-stack/cli` (`tvs`): the config, commands, the platform layer and a new platform, SDK tools through the runner, Tizen signing, the `.ipk` packer, Apple TV through NativeScript, desktop and phone apps through Tauri 2 (the mobile shell, Android signing, the plugins of `@tv-stack/native`), and checking on a real TV, desktop, emulator or simulator.
 - **stack-review** (`skills/stack-review/SKILL.md`): review a PR against these rules.
 
 When a task matches one of them, read its `SKILL.md` first.

@@ -1,5 +1,18 @@
-/** A platform `tvs` knows: Samsung Tizen, LG webOS, Apple TV, and the desktop apps of macOS, Windows and Linux. */
-export type PlatformName = "tizen" | "webos" | "tvos" | DesktopPlatformName;
+/**
+ * A platform `tvs` knows: Samsung Tizen, LG webOS, Apple TV, the desktop apps of macOS, Windows and
+ * Linux, and the phone and tablet apps of Android and iOS.
+ */
+export type PlatformName = "tizen" | "webos" | "tvos" | DesktopPlatformName | MobilePlatformName;
+
+/** A mobile platform: an app for Android or iOS phones and tablets, built with Tauri 2. */
+export type MobilePlatformName = "android" | "ios";
+
+/**
+ * A native plugin of `@tv-stack/native` that the desktop and mobile apps include: `photos` (save an
+ * image or a video to the photo library), `share` (the system share sheet), `pick` (pick files,
+ * photos or videos). A plugin that is not listed is not built into the app.
+ */
+export type NativePluginName = "photos" | "share" | "pick";
 
 /** A desktop platform: an app for macOS, Windows or Linux, built with Tauri 2 on that same OS. */
 export type DesktopPlatformName = "mac" | "windows" | "linux";
@@ -132,6 +145,93 @@ export interface DesktopConfig {
   tauri?: Record<string, unknown>;
 }
 
+/** Which way the phone app's screen may turn. */
+export type MobileOrientation = "any" | "portrait" | "landscape";
+
+/**
+ * Settings for the phone and tablet apps (Android and iOS) through Tauri 2. They share the web build
+ * and the Tauri project template with the desktop apps; `tvs` writes the project's
+ * `tauri.conf.json` from these on every `tvs build` and `tvs run` of a mobile platform.
+ */
+export interface MobileConfig {
+  /**
+   * The folder of the Tauri project of the phone apps (it holds `src-tauri/`), relative to the
+   * config's folder. Default `"mobile"`, beside `src/`. `tvs init mobile` writes it.
+   */
+  project?: string;
+  /**
+   * The app identifier, reverse-DNS: the Android package name and the iOS bundle id. Each part
+   * starts with a letter and holds letters, digits and `_` (Android allows no `-`). Default: `id`.
+   */
+  identifier?: string;
+  /**
+   * The color of the status bar and of the area around the page (overscroll, the safe areas), as
+   * `#rrggbb`. The page's `<meta name="theme-color">` replaces it once loaded, and follows its
+   * changes. Default: the page's background color.
+   */
+  themeColor?: string;
+  /** Which way the screen may turn. Default `"any"`. */
+  orientation?: MobileOrientation;
+  /**
+   * The command that serves the web app for `tvs run`, run by Tauri in the config's folder. It must
+   * listen on every address (a phone reaches it over the network). Default:
+   * `"vite --port 1420 --strictPort --host"`. `false`: start the dev server yourself.
+   */
+  devCommand?: string | false;
+  /** The address of that dev server. Default `"http://localhost:1420"`. */
+  devUrl?: string;
+  /**
+   * More fields for `tauri.conf.json`, merged over the generated ones (objects merge, other values
+   * replace).
+   */
+  tauri?: Record<string, unknown>;
+}
+
+/**
+ * How `tvs build android` signs the release APK and AAB. The passwords are never in the config:
+ * they come from `TVS_ANDROID_KEYSTORE_PASSWORD` and `TVS_ANDROID_KEY_PASSWORD` (default: the
+ * keystore's).
+ */
+export interface AndroidSigningConfig {
+  /**
+   * The keystore file (`.jks` or `.keystore`), relative to the config's folder. Default:
+   * `TVS_ANDROID_KEYSTORE`. Keep it out of git.
+   */
+  keystore?: string;
+  /** The key's alias in the keystore. Default: `TVS_ANDROID_KEY_ALIAS`. */
+  alias?: string;
+}
+
+/** Settings for the Android app. */
+export interface AndroidConfig {
+  /** The lowest Android API level the app installs on. Default `24` (Android 7). */
+  minSdk?: number;
+  /** The version code the stores compare. Default: from `version` (`major * 1000000 + minor * 1000 + patch`). */
+  versionCode?: number;
+  /** What `tvs build android` makes in release mode. Default `["aab", "apk"]`. */
+  release?: ("aab" | "apk")[];
+  /** The release signing; without it, the release APK and AAB are unsigned. */
+  signing?: AndroidSigningConfig;
+}
+
+/** Settings for the iOS app. */
+export interface IosConfig {
+  /**
+   * The Apple development team id (10 characters) that signs device builds. Default:
+   * `APPLE_DEVELOPMENT_TEAM`. Simulator builds need none.
+   */
+  developmentTeam?: string;
+  /** The lowest iOS version. Default `"15.0"`. */
+  minimumSystemVersion?: string;
+  /**
+   * How `tvs build ios` exports the device build (the `.ipa`): `"app-store-connect"`,
+   * `"release-testing"` (ad hoc) or `"debugging"`. Default `"app-store-connect"`.
+   */
+  exportMethod?: "app-store-connect" | "release-testing" | "debugging";
+  /** The text iOS shows when the app first saves to the photo library (the `photos` plugin). */
+  photoLibraryUsage?: string;
+}
+
 /** The app as `tvs` sees it: the contents of `tvs.config.ts`. */
 export interface TvsConfig {
   /** The app id in reverse-DNS form, such as `"com.example.news"`. */
@@ -146,7 +246,7 @@ export interface TvsConfig {
   vendor?: string;
   /**
    * The app icon, a square PNG relative to the config's folder (Tizen shows 117 x 117, webOS
-   * 80 x 80; desktop apps take it at 1024 x 1024 or less). Without one, `tvs build` writes a plain placeholder and says so.
+   * 80 x 80; desktop and phone apps take it at 1024 x 1024 or less). Without one, `tvs build` writes a plain placeholder and says so.
    */
   icon?: string;
   /** The web build. */
@@ -161,6 +261,17 @@ export interface TvsConfig {
   tvos?: TvosConfig;
   /** Desktop apps for macOS, Windows and Linux (Tauri 2). */
   desktop?: DesktopConfig;
+  /** Phone and tablet apps for Android and iOS (Tauri 2). */
+  mobile?: MobileConfig;
+  /** The Android app. */
+  android?: AndroidConfig;
+  /** The iOS app. */
+  ios?: IosConfig;
+  /**
+   * The native plugins of `@tv-stack/native` the desktop and mobile apps include (add the package to
+   * the app's dependencies). Default: none.
+   */
+  plugins?: NativePluginName[];
 }
 
 /** Types a `tvs.config.ts` and returns it as it is: `export default defineConfig({ ... })`. */

@@ -88,6 +88,23 @@ assert the exact command lines and the files written.
   `src-tauri/target/release/bundle`; pass `os` (`darwin`, `win32`, `linux`) to `main` to test each
   OS, its doctor checks and the refusal to cross-build. `tauriConfig` and the scaffold are tested
   there too.
+- `mobile.test.ts`: the phone platforms (`android`, `ios`) on an app made by `tvs init mobile`
+  with its own `node_modules/.bin/tauri` and a stand-in `@tv-stack/native`, a fake Android SDK,
+  NDK and JDK in a temp folder (`makeAndroidSdk`, passed as `ANDROID_HOME` and `JAVA_HOME`), and
+  a fake Tauri CLI that writes what the real one does (icons, `gen/android`, `gen/apple`, the APK,
+  AAB, simulator `.app` and `.ipa`). It asserts the exact command lines, the environment the Tauri
+  CLI gets, the signing calls (and that no password is on a command line), the doctor's output,
+  the device each run picks, `mobileTauriConfig`, `iosInfoPlist`, `pluginsRs` and
+  `cargoWithPlugins`.
+
+## Unit tests of @tv-stack/native
+
+`packages/native/test/native.test.ts` sets `window.__TAURI_INTERNALS__` to a stand-in whose
+`invoke` records each call (command, args, headers) and answers; it checks what each subpath
+sends, the errors (`NOT_NATIVE` without it, a plugin's `CODE: message`, `NOT_INCLUDED`), and
+picked files read back from an `ArrayBuffer` or a list of numbers. The Rust, Kotlin and Swift
+sides are compiled by the bench's phone builds (CI's `android` and `ios` jobs) and checked by hand
+on an emulator (see the `stack-cli` skill).
 
 What a real SDK and TV do is checked by hand (see the `stack-cli` skill).
 

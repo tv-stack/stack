@@ -26,6 +26,12 @@ export interface BuildOptions {
   profile?: string;
   /** The webOS packager, over the config's. */
   packager?: "auto" | "ares" | "builtin";
+  /** Android and iOS: a debug build (Android: the debug APK) instead of the release one. */
+  debug?: boolean;
+  /** iOS: a simulator build (no signing) instead of the device `.ipa`. */
+  simulator?: boolean;
+  /** Android and iOS: the targets to build (`aarch64`, `x86_64`, ...), instead of all of them. */
+  targets?: string[];
 }
 
 /** Options of `tvs install` and `tvs run`. */

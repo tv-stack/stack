@@ -90,6 +90,8 @@ export interface ToolSpec {
   homePaths?: string[];
   /** How to get it, shown when it is missing. */
   hint: string;
+  /** Not needed for the platform to be ready (`tvs doctor` still lists it), such as an emulator. */
+  optional?: boolean;
   /**
    * Finds the tool in place of the usual search (`env`, the `PATH`, `homePaths`): for a tool that
    * must be the project's own, such as the NativeScript CLI in `nativescript/node_modules/.bin`.

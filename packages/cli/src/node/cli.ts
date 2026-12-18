@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import type { PlatformName } from "../config";
 import { buildWeb, doctor, formatDevices, formatDoctor, initConfig } from "./commands";
 import { hostDesktop, initDesktop, linuxPlatform, macPlatform, windowsPlatform } from "./desktop";
+import { androidPlatform, initMobile, iosPlatform } from "./mobile";
 import { TvsError } from "./errors";
 import { loadConfig } from "./load-config";
 import type { Platform, PlatformContext } from "./platform";
@@ -19,10 +20,12 @@ export const PLATFORMS: Record<PlatformName, Platform> = {
   mac: macPlatform,
   windows: windowsPlatform,
   linux: linuxPlatform,
+  android: androidPlatform,
+  ios: iosPlatform,
 };
 
 /** The CLI's help text. */
-export const USAGE = `tvs: build, package, install and run tv-stack apps on TVs and desktops.
+export const USAGE = `tvs: build, package, install and run tv-stack apps on TVs, desktops and phones.
 
   tvs init [--id <app id>] [--name <name>] [--force]
       Writes tvs.config.ts (app id, name, version, icon, web build, per-platform settings)
@@ -32,8 +35,13 @@ export const USAGE = `tvs: build, package, install and run tv-stack apps on TVs 
       Writes the Tauri 2 project of the desktop apps beside src/ (desktop.project, default
       desktop/): src-tauri with Cargo.toml, a minimal main.rs and tauri.conf.json.
 
-  tvs build <tizen|webos|tvos|mac|windows|linux|desktop|all> [--skip-web] [--profile <name>]
-            [--packager <auto|ares|builtin>]
+  tvs init mobile [--force]          (also: tvs init android, tvs init ios)
+      Writes the Tauri 2 project of the phone apps beside src/ (mobile.project, default mobile/),
+      from the same template; the Android and Xcode projects are made on the first build.
+
+  tvs build <tizen|webos|tvos|mac|windows|linux|desktop|android|ios|all> [--skip-web]
+            [--profile <name>] [--packager <auto|ares|builtin>] [--debug] [--simulator]
+            [--target <list>]
       Runs the web build (web.command, default "vite build"), then packages: Tizen .wgt signed
       with a Tizen Studio certificate profile, webOS .ipk (ares-package, or the built-in packer).
       mac, windows, linux: tauri build in the Tauri project, packages (desktop.bundle: app, dmg,
@@ -41,27 +49,39 @@ export const USAGE = `tvs: build, package, install and run tv-stack apps on TVs 
       OS, and desktop is the one of this computer.
       tvos (experimental): pnpm exec ns build tvos in the NativeScript project beside src/
       (tvos.project, default nativescript/), no web build first.
+      android: tauri android build in the mobile project: a release AAB and APK, signed with
+      android.signing and TVS_ANDROID_KEYSTORE_PASSWORD (else unsigned); --debug: a debug APK.
+      ios (on a Mac with Xcode): --simulator, a simulator app; else a signed .ipa for devices
+      (ios.developmentTeam). --target: aarch64, armv7, i686, x86_64 (Android), aarch64,
+      aarch64-sim, x86_64 (iOS). Packages go to <outDir>/<platform>/.
       all = tizen, webos and this computer's desktop platform when the app has a Tauri project.
 
-  tvs install <tizen|webos> [--device <name>]
+  tvs install <tizen|webos|android> [--device <name>]
       Installs the package tvs build made. Tizen: sdb + tizen (--device <serial or TV IP>);
-      webOS: ares-install (--device <ares device name>, default: the ares default device).
+      webOS: ares-install (--device <ares device name>, default: the ares default device);
+      Android: adb install of the newest signed APK (--device <serial>).
 
-  tvs run <tizen|webos|tvos|mac|windows|linux|desktop> [--device <name>] [--no-build]
+  tvs run <tizen|webos|tvos|mac|windows|linux|desktop|android|ios> [--device <name>] [--no-build]
       Builds (unless --no-build), installs and starts the app. tvos: pnpm exec ns run tvos
       --emulator --no-hmr (an Apple TV simulator), or --device <udid>. mac, windows, linux:
       tauri dev, a window on the dev server (desktop.devCommand, default vite on port 1420).
+      android, ios: tauri android|ios dev on a running emulator, a virtual device, a simulator or
+      --device <serial|name>, on the dev server (mobile.devCommand, default vite --host, port 1420).
 
   tvs devices
-      Lists the devices each SDK sees (sdb devices, ares-setup-device --list, Apple TV simulators).
+      Lists the devices each SDK sees (sdb devices, ares-setup-device --list, Apple TV simulators,
+      adb devices and Android virtual devices, iOS simulators).
 
   tvs doctor
       Checks which SDK tools are installed (tizen, sdb, ares-*, pnpm, the project's ns,
-      xcodebuild, xcrun; rustc, cargo, the Tauri CLI and this OS's desktop needs) and says how to
-      get the missing ones.
+      xcodebuild, xcrun; rustc, cargo, the Tauri CLI and this OS's desktop needs; the Rust targets,
+      JDK, Android SDK and NDK, adb, Xcode and XcodeGen of the phone apps) and says how to get the
+      missing ones.
 
 Options: --config <file> (default: tvs.config.ts in this folder). Signing passwords are never asked
-for or stored: they stay in the SDK's own certificate profile. Tool paths: TIZEN_CLI, SDB, RUSTC, CARGO.`;
+for or stored: they stay in the SDK's own certificate profile, or in the environment
+(TVS_ANDROID_KEYSTORE_PASSWORD). Tool paths: TIZEN_CLI, SDB, RUSTC, CARGO, ANDROID_HOME, NDK_HOME,
+JAVA_HOME.`;
 
 /** What {@link main} runs with; tests pass fakes. */
 export interface MainOptions {
@@ -119,6 +139,9 @@ async function route(argv: string[], options: MainOptions, log: (line: string) =
         force: { type: "boolean" },
         "skip-web": { type: "boolean" },
         "no-build": { type: "boolean" },
+        debug: { type: "boolean" },
+        simulator: { type: "boolean" },
+        target: { type: "string" },
       },
       strict: true,
     });
@@ -162,6 +185,18 @@ async function route(argv: string[], options: MainOptions, log: (line: string) =
     return p;
   };
   const context = async (): Promise<PlatformContext> => ({ ...host, app: await loadConfig(cwd, values.config) });
+  const buildOptions = {
+    profile: values.profile,
+    packager: packager as never,
+    debug: values.debug,
+    simulator: values.simulator,
+    targets: values.target
+      ? values.target
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : undefined,
+  };
 
   switch (command) {
     case "init": {
@@ -173,8 +208,20 @@ async function route(argv: string[], options: MainOptions, log: (line: string) =
         );
         return 0;
       }
+      if (["mobile", "android", "ios"].includes(positionals[0])) {
+        const files = initMobile(await loadConfig(cwd, values.config), values.force);
+        log(`Wrote ${files.join(", ")}.`);
+        log(
+          "Add @tauri-apps/cli@^2 to devDependencies and install Rust with the Android or iOS tools (tvs doctor checks them), " +
+            "then tvs run android or tvs run ios.",
+        );
+        return 0;
+      }
       if (positionals.length)
-        throw new TvsError("BAD_ARGS", `Unknown init target "${positionals[0]}": use tvs init or tvs init desktop.`);
+        throw new TvsError(
+          "BAD_ARGS",
+          `Unknown init target "${positionals[0]}": use tvs init, tvs init desktop or tvs init mobile.`,
+        );
       const file = initConfig(cwd, { id: values.id, name: values.name, force: values.force });
       log(`Wrote ${file}. Add @tv-stack/cli to devDependencies, then run tvs doctor.`);
       return 0;
@@ -210,7 +257,7 @@ async function route(argv: string[], options: MainOptions, log: (line: string) =
       }
       if (list.some((p) => p.usesWebBuild) && !values["skip-web"]) await buildWeb(ctx);
       for (const p of list) {
-        const file = await p.build(ctx, { profile: values.profile, packager: packager as never });
+        const file = await p.build(ctx, buildOptions);
         log(`${p.title}: ${file}`);
       }
       return 0;
@@ -228,7 +275,7 @@ async function route(argv: string[], options: MainOptions, log: (line: string) =
       if (!p.launchInstalls) {
         if (!values["no-build"]) {
           if (p.usesWebBuild && !values["skip-web"]) await buildWeb(ctx);
-          log(`${p.title}: ${await p.build(ctx, { profile: values.profile, packager: packager as never })}`);
+          log(`${p.title}: ${await p.build(ctx, buildOptions)}`);
         }
         await p.install(ctx, { device: values.device });
       }

@@ -28,7 +28,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "shortDescription": "The OTT home screen of @tv-stack/renderer, as a desktop app.",
+    "shortDescription": "The OTT home screen of @tv-stack/renderer, as a desktop and phone app.",
     "publisher": "tv-stack"
   }
 }

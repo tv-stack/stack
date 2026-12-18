@@ -32,6 +32,9 @@ importers:
       '@tv-stack/hot-update':
         specifier: workspace:*
         version: link:packages/hot-update
+      '@tv-stack/native':
+        specifier: workspace:*
+        version: link:packages/native
       '@tv-stack/nativescript':
         specifier: workspace:*
         version: link:packages/nativescript
@@ -143,6 +146,9 @@ importers:
       '@tv-stack/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@tv-stack/native':
+        specifier: workspace:*
+        version: link:../../packages/native
       playwright-core:
         specifier: ^1.66.0
         version: 1.66.0
@@ -217,6 +223,12 @@ importers:
       vite:
         specifier: ^8.3.4
         version: 8.4.2(@types/node@22.20.8)
+
+  packages/native:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
 
   packages/nativescript:
     dependencies:
