@@ -85,7 +85,7 @@ describe("verifyManifest", () => {
     );
     const s = JSON.parse(signed(release()));
     s.format = "other/9";
-    await fails(JSON.stringify(s), "BAD_MANIFEST", /has format "other\/9"; this client reads "tv-stack-hot-update\/1"/);
+    await fails(JSON.stringify(s), "BAD_MANIFEST", /has format "other\/9"; this client reads "js-stack-hot-update\/1"/);
     await fails("<html>", "BAD_MANIFEST", /is not JSON/);
   });
 

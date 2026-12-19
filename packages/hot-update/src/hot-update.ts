@@ -353,7 +353,7 @@ export function createHotUpdate(options: HotUpdateOptions): HotUpdate {
   }
 
   const plugin: MicroPlugin = {
-    name: `tv-stack-hot-update:${app}`,
+    name: `js-stack-hot-update:${app}`,
     async beforeLoadApp(args) {
       if (args.name !== app) return;
       if (!preparing) preparing = prepare();

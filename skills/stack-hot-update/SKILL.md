@@ -75,7 +75,7 @@ pnpm dev                                         # http://localhost:5180 (?chann
 pnpm --filter example-host release               # publish the example releases again
 ```
 
-A browser profile is one TV: clear the site's data (IndexedDB `tv-stack-hot-update`) to start
+A browser profile is one TV: clear the site's data (IndexedDB `js-stack-hot-update`) to start
 over on the built-in copy. The private key of the example is made in `examples/host/.keys/` at
 the first release and never committed.
 

@@ -188,7 +188,7 @@ pnpm exec hot-update build --dir dist --out public/builtin/news --version 1.4.0 
 | `maxFailedStarts` | `number`                              | Launches in a row without `markReady()` after which a stored version is rolled back. Default `2`.                                                |
 | `checkOnStart`    | `boolean \| number`                   | Check for an update right after `start()` (`true`), that many milliseconds after it, or only when you call `check()` (`false`). Default `true`.  |
 | `crypto`          | `HotCrypto`                           | SHA-256 and signature checks. Default `webCrypto()` (the engine's `crypto.subtle`); `jsCrypto` from `@js-stack/hot-update/js-crypto` without it. |
-| `store`           | `HotStore`                            | Where versions are kept. Default `indexedDbStore()` (database `tv-stack-hot-update`).                                                            |
+| `store`           | `HotStore`                            | Where versions are kept. Default `indexedDbStore()` (database `js-stack-hot-update`).                                                            |
 | `read`            | `(url) => Promise<Uint8Array>`        | Reads a URL. Default `readUrl`: `fetch` (`cache: "no-store"`), or `XMLHttpRequest` for `file:` URLs (packaged apps).                             |
 | `verifyOnLaunch`  | `boolean`                             | Hash every stored file again at each launch before it runs (catches a corrupted store). Default `true`.                                          |
 | `reload`          | `() => void`                          | How `applyNow()` restarts the app. Default `location.reload()`.                                                                                  |
@@ -432,7 +432,7 @@ are in `@js-stack/hot-update/node` for your own scripts: `buildRelease`, `publis
 
 On the docs site: https://tv-stack.github.io/hot-update/storage
 
-Versions are kept in **IndexedDB** (one database, `tv-stack-hot-update`; files by SHA-256, so
+Versions are kept in **IndexedDB** (one database, `js-stack-hot-update`; files by SHA-256, so
 versions share their common files). Not in Cache Storage or a service worker:
 
 - webOS clears Cache Storage and service worker registrations when an app is closed; IndexedDB
