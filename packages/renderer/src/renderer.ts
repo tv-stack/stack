@@ -60,6 +60,17 @@ export interface RendererOptions {
    * frame so scrolling does not drop frames. At least one upload is done per frame. Default 4.
    */
   uploadBudget?: number;
+  /**
+   * Bytes of pixels uploaded per frame, past the first upload of the frame, which always goes. A
+   * WebGL upload hands its pixels to the GPU and returns before the GPU has copied them, so
+   * `uploadBudget`'s time does not see what it costs: without this, a fling past a row of new
+   * pictures could upload several megabytes in one frame, and that frame is late on a phone or a TV.
+   * The rest go up in the next frames. It bounds one picture too: the decoder (in its worker) cuts a
+   * picture of more bytes into bands of at most this many, one upload each, and the picture shows
+   * once its last band is in. Default 2 MB (a full HD backdrop goes up in four frames); a phone's
+   * GPU copies more slowly, so 512 KB suits it.
+   */
+  uploadByteBudget?: number;
   /** Images this far outside the screen (stage pixels) are loaded ahead. Default 540. */
   preloadMargin?: number;
   /**
@@ -68,6 +79,14 @@ export interface RendererOptions {
    * `false` keeps the file's size and lets the GPU scale it. Default `true`.
    */
   resizeImages?: boolean;
+  /**
+   * Draws text lines on a canvas kept in memory (`willReadFrequently`) instead of one the GPU draws.
+   * Each line is uploaded to a texture: from a GPU canvas a browser may first read the line back on
+   * the main thread, about 4 ms a line in a phone's WebKit (0.1 ms in memory), while Chrome reads it
+   * on its GPU process and draws in memory more slowly on the main thread (0.5 ms a line on a
+   * throttled CPU against 0.01). Turn it on where the readback is the cost. Default `false`.
+   */
+  textInMemory?: boolean;
   /**
    * Fetches, decodes and resizes images in a Web Worker (made from a `blob:` URL), so the main
    * thread only uploads them. Falls back to the main thread where a worker cannot start or has
@@ -283,6 +302,10 @@ interface Pending {
   tries: number;
   /** When it was given up (`now()`), with `failed`. */
   failedAt: number;
+  /** Its atlas entry while its bands go up (`Decoded.bands`), the bands that went and their height. */
+  entry: Entry<WebGLTexture> | null;
+  band: number;
+  y: number;
 }
 
 interface Preload {
@@ -393,6 +416,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const maxTexture = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) as number;
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
+  const uploadByteBudget = options.uploadByteBudget === undefined ? 2 * 1024 * 1024 : options.uploadByteBudget;
+  /** Whether a decoded picture (its next band) fits in this frame's uploads: its time and bytes. */
+  const fitsFrame = (p: Pending): boolean => {
+    const d = p.decoded!;
+    const s = d.bands ? (d.bands[p.band] as ImageBitmap) : d;
+    return now() < budgetEnd && gl.uploadBytes + s.width * s.height * 4 <= uploadByteBudget;
+  };
   const resizeImages = options.resizeImages !== false;
   const retryAfter = options.imageRetry || IMAGE_RETRY;
   const report =
@@ -442,7 +472,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     bytesPerPixel: 1,
     budget: options.textBudget === undefined ? 16 * 1024 * 1024 : options.textBudget,
   });
-  const canvasText = new CanvasText();
+  const canvasText = new CanvasText(options.textInMemory);
   canvasText.ratio = ratio;
 
   // --- quads ---
@@ -858,6 +888,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       holders: 0,
       tries: 0,
       failedAt: 0,
+      entry: null,
+      band: 0,
+      y: 0,
     };
     pending.set(key, p);
     if (preload) {
@@ -892,7 +925,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const retries = new Set<ReturnType<typeof setTimeout>>();
   function decodeFor(p: Pending, url: string, w: number, h: number, fit: number, preload: boolean): void {
     const key = p.key;
-    decoder.decode(url, w, h, fit).then(
+    decoder.decode(url, w, h, fit, uploadByteBudget).then(
       (d) => {
         if (preload) preloading--;
         else nodeDecodes--;
@@ -1004,41 +1037,73 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     };
   }
 
-  /** Uploads a decoded image; false when the GPU has no room for it now (it waits in `noRoom`). */
-  function addEntry(p: Pending): boolean {
+  /**
+   * Uploads a decoded image, or its next band: 1 when it is in, 2 when bands are left (it stays first
+   * in its queue), 0 when the GPU has no room for it now (it waits in `noRoom`).
+   */
+  function addEntry(p: Pending): number {
     const d = p.decoded!;
-    if (d.width > maxTexture || d.height > maxTexture) {
-      // No texture can hold it (a file decoded at its own size, `resizeImages: false`): one past the limit
-      // would have no storage and draw nothing, for good. Given up, and not asked for again while its
-      // nodes draw it; they get their error event.
-      d.close();
-      p.failed = new Error(`Image ${p.key} is ${d.width}x${d.height}, past the GPU's ${maxTexture} texels.`);
-      p.failedAt = Infinity;
-      pending.set(p.key, p);
-      touchUsers(imageUsers, p.key);
-      return true;
+    const bands = d.bands;
+    let entry = p.entry;
+    if (!entry) {
+      if (d.width > maxTexture || d.height > maxTexture) {
+        // No texture can hold it (a file decoded at its own size, `resizeImages: false`): one past the limit
+        // would have no storage and draw nothing, for good. Given up, and not asked for again while its
+        // nodes draw it; they get their error event.
+        d.close();
+        p.failed = new Error(`Image ${p.key} is ${d.width}x${d.height}, past the GPU's ${maxTexture} texels.`);
+        p.failedAt = Infinity;
+        pending.set(p.key, p);
+        touchUsers(imageUsers, p.key);
+        return 1;
+      }
+      const e = images.tryAdd(p.key, d.width, d.height, frame, p.variant);
+      if (!e) return 0;
+      entry = e;
+      e.opaque = d.opaque;
+      e.nw = d.nw;
+      e.nh = d.nh;
+      e.onEvict = () => {
+        // Evicted before its last band (not drawn yet): its bands go up again from the first.
+        if (p.entry === e) p.entry = null;
+        touchUsers(imageUsers, p.key);
+        touchUsers(variantUsers, p.key);
+      };
+      // A place a freed picture left holds its texels, padding included: cleared, or they show as a thin
+      // line at the edge of a transparent picture at a fractional place (a page no entry left is clear).
+      if (e.page.reused) gl.clearPadding(e.page.texture, e.rect.x, e.rect.y, e.rect.w, e.rect.h, false);
+      // In bands: not drawn until the last is in (`loading`).
+      if (bands) {
+        e.loading = true;
+        p.entry = e;
+        p.band = p.y = 0;
+      }
     }
-    const entry = images.tryAdd(p.key, d.width, d.height, frame, p.variant);
-    if (!entry) return false;
-    entry.opaque = d.opaque;
-    entry.nw = d.nw;
-    entry.nh = d.nh;
-    entry.onEvict = () => {
-      touchUsers(imageUsers, p.key);
-      touchUsers(variantUsers, p.key);
-    };
-    gl.upload(entry.page.texture, entry.rect.x, entry.rect.y, d.source, false, d.width * d.height * 4);
-    // A place a freed picture left holds its texels, padding included: cleared, or they show as a thin
-    // line at the edge of a transparent picture at a fractional place (a page no entry left is clear).
-    const rc = entry.rect;
-    if (entry.page.reused) gl.clearPadding(entry.page.texture, rc.x, rc.y, rc.w, rc.h, false);
+    // A band, or the whole picture.
+    const s = bands ? (bands[p.band++] as ImageBitmap) : d;
+    gl.upload(
+      entry.page.texture,
+      entry.rect.x,
+      entry.rect.y + p.y,
+      bands ? s : d.source,
+      false,
+      s.width * s.height * 4,
+    );
+    if (bands) {
+      p.y += s.height;
+      // Kept from eviction while it is on its way.
+      entry.used = frame;
+      if (p.band < bands.length) return 2;
+      entry.loading = false;
+      p.entry = null;
+    }
     d.close();
     // Nothing draws a preloaded image yet: no frame to draw for it.
     if (imageUsers.has(p.key) || variantUsers.has(p.key)) {
       touchUsers(imageUsers, p.key);
       touchUsers(variantUsers, p.key);
     }
-    return true;
+    return 1;
   }
 
   // Until then (ms), a layer's quad past the preload margin draws no picture: its entry can be evicted.
@@ -1098,22 +1163,34 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function uploadReady(force: boolean, quiet: boolean): void {
-    while (ready.length && (force || now() < budgetEnd)) {
-      const p = ready.shift()!;
-      pending.delete(p.key);
+    while (ready.length && (force || fitsFrame(ready[0]!))) {
+      const p = ready[0]!;
       // No node draws it any more (a reused card took another image before this one came, a node
       // was dropped): not uploaded. A node that asks for it again has it decoded again.
       if (!variantUsers.has(p.key) && !imageUsers.has(p.key)) {
+        if (p.entry) {
+          images.evict(p.entry);
+          continue;
+        }
+        ready.shift();
+        pending.delete(p.key);
         p.decoded!.close();
         continue;
       }
-      if (!addEntry(p)) {
-        pending.set(p.key, p);
+      const done = addEntry(p);
+      if (!done) {
+        ready.shift();
         noRoom.push(p);
         // Pictures far off the screen that a layer still holds give up their place (this frame's
         // write, then the draw order built again): the retry right after can take it.
         noRoomRetry();
         break;
+      }
+      // With bands left it waits first in `pending`, so its nodes do not ask for it again; one too
+      // large for the GPU stays there, given up.
+      if (done === 1) {
+        ready.shift();
+        if (!p.failed) pending.delete(p.key);
       }
       force = false;
     }
@@ -1129,14 +1206,19 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (p.holders <= 0) {
         readyPreloads.shift();
         pending.delete(p.key);
+        // Its bands that went give their place back.
+        if (p.entry) images.evict(p.entry);
         p.decoded!.close();
         continue;
       }
-      if (!quiet || ready.length || now() >= budgetEnd) break;
-      readyPreloads.shift();
-      pending.delete(p.key);
+      if (!quiet || ready.length || !fitsFrame(p)) break;
+      const done = addEntry(p);
+      if (done !== 2) {
+        readyPreloads.shift();
+        if (!p.failed) pending.delete(p.key);
+      }
       // No room: a preload is not needed yet, and a node that asks for it has it decoded again.
-      if (!addEntry(p)) p.decoded!.close();
+      if (!done) p.decoded!.close();
       break;
     }
   }
@@ -1292,6 +1374,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         use(imageUsers, key, node);
       }
       entry = images.get(key) || null;
+      // Its bands still on their way: drawn once the last is in.
+      if (entry && entry.loading) entry = null;
       // Short of GPU memory, a layer's quad far off the screen gives its picture up.
       if (entry && L > 0 && !near && tight()) {
         givenUp.push(entry);
@@ -1324,7 +1408,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         st.wantSrc = node._src;
         st.wantW = vw;
         st.wantH = vh;
-        const v = images.get(want);
+        const got = images.get(want);
+        const v = got && !got.loading ? got : undefined;
         if (v && st.variantKey === null) {
           st.variantKey = want;
           use(variantUsers, want, node);

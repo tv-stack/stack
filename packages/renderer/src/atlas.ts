@@ -151,6 +151,8 @@ export interface Entry<T> {
   /** The image file's own size (set by the renderer for images). */
   nw?: number;
   nh?: number;
+  /** Set by the renderer while a picture's bands go up: not drawn yet. */
+  loading?: boolean;
 }
 
 /** What the cache needs from the GPU: make and delete textures. */
