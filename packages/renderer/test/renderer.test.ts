@@ -1042,6 +1042,70 @@ describe("what builds the draw order again", () => {
     expect(r.drawn().filter((q) => q.u1 > 0)).toHaveLength(7);
   });
 
+  test("with loadAll every picture loads as soon as it is asked for, in the order asked", async () => {
+    const files: Record<string, [number, number]> = {};
+    for (let c = 0; c < 10; c++) files[`${c}.png`] = [100, 100];
+    const loads = fakeImages(files).loads;
+    const r = fakeRenderer({ loadAll: true });
+    for (let c = 0; c < 10; c++)
+      r.renderer.root.insert(r.renderer.createNode({ x: c * 110, w: 100, h: 100, src: `${c}.png` }));
+    r.renderer.flush();
+    // All sent at once, none waiting for another to end.
+    expect(loads.map((u) => u.split("/").pop())).toEqual(Object.keys(files));
+    await r.settle();
+    expect(r.drawn().filter((q) => q.u1 > 0)).toHaveLength(10);
+  });
+
+  test("with loadAll a picture whose node took another src before it came is uploaded all the same", async () => {
+    fakeImages({ "a.png": [100, 100], "b.png": [50, 50] });
+    const { renderer, uploads, drawn, settle } = fakeRenderer({ loadAll: true });
+    const n = renderer.createNode({ w: 100, h: 100, src: "a.png" });
+    renderer.root.insert(n);
+    renderer.flush();
+    n.src = "b.png";
+    n.w = n.h = 50;
+    renderer.flush();
+    await settle();
+    expect(uploads()).toEqual([
+      [100, 100],
+      [50, 50],
+    ]);
+    expect(drawn().filter((q) => q.u1 > 0)).toHaveLength(1);
+  });
+
+  test("with loadAll a hidden node loads its picture, and a restored context puts every picture back where it was", async () => {
+    fakeImages({ "a.png": [100, 100], "b.png": [200, 100], "c.png": [50, 50] });
+    const { renderer, gl, drawn, uploads, settle } = fakeRenderer({ loadAll: true });
+    const a = renderer.createNode({ x: 0, w: 100, h: 100, src: "a.png" });
+    const b = renderer.createNode({ x: 0, w: 200, h: 100, src: "b.png", hidden: true });
+    const page = renderer.createNode({ w: 1920, h: 1080, alpha: 0 });
+    page.insert(renderer.createNode({ x: 300, w: 50, h: 50, src: "c.png" }));
+    renderer.root.insert(a);
+    renderer.root.insert(b);
+    renderer.root.insert(page);
+    await settle();
+    // Each one, shown or not, in the order of the tree.
+    expect(uploads()).toEqual([
+      [100, 100],
+      [200, 100],
+      [50, 50],
+    ]);
+    expect(drawn().filter((q) => q.u1 > 0)).toHaveLength(1);
+    const places = () => gl.texSubImage2D.slice(-3).map((u) => u.args.slice(2, 4));
+    const before = places();
+    // Other frames, then the context lost: only b shows when it comes back.
+    a.hidden = true;
+    b.hidden = false;
+    await settle();
+    expect(uploads()).toHaveLength(3);
+    gl.loseContext();
+    gl.restoreContext();
+    await settle();
+    expect(uploads().slice(3)).toEqual(uploads().slice(0, 3));
+    expect(places()).toEqual(before);
+    expect(drawn().filter((q) => q.u1 > 0)).toHaveLength(1);
+  });
+
   test("a leaf at alpha 0 draws nothing and is drawn again without a new order", () => {
     const r = fakeRenderer();
     const page = r.renderer.createNode({ x: 0, y: 0, w: 1000, h: 1000 });
