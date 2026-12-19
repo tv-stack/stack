@@ -30,7 +30,7 @@
     "iOS": {
       "minimumSystemVersion": "15.0"
     },
-    "shortDescription": "The OTT home screen of @tv-stack/renderer, as a desktop and phone app.",
+    "shortDescription": "The OTT home screen of @js-stack/renderer, as a desktop and phone app.",
     "publisher": "tv-stack"
   },
   "plugins": {

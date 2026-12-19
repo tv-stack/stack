@@ -6,11 +6,11 @@ import { join } from "node:path";
 
 /** Options of the loader. */
 export interface JsxLoaderOptions {
-  /** The module the compiled JSX imports its renderer from. Default `"@tv-stack/renderer/solid"`. */
+  /** The module the compiled JSX imports its renderer from. Default `"@js-stack/renderer/solid"`. */
   moduleName?: string;
   /** Per file, in place of `moduleName`: the files of a page on another renderer, say. */
   moduleNames?: { test: string; moduleName: string }[];
-  /** The compiler's output mode. Default `"universal"` (a custom renderer, as `@tv-stack/renderer/solid`). */
+  /** The compiler's output mode. Default `"universal"` (a custom renderer, as `@js-stack/renderer/solid`). */
   generate?: "universal" | "dom";
 }
 
@@ -43,7 +43,7 @@ interface TypeScript {
 export function moduleNameFor(file: string, options: JsxLoaderOptions = {}): string {
   const path = file.replace(/\\/g, "/");
   for (const m of options.moduleNames || []) if (new RegExp(m.test).test(path)) return m.moduleName;
-  return options.moduleName || "@tv-stack/renderer/solid";
+  return options.moduleName || "@js-stack/renderer/solid";
 }
 
 /** Loads a package from the app's project first, then from beside this package. */

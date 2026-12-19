@@ -1,6 +1,6 @@
 // A renderer without a GPU, for tests: a canvas whose WebGL context does nothing but keep the
 // vertex buffer the renderer uploads, and image files that "decode" to bitmaps of the size asked.
-import { createRenderer, type Renderer, type RendererOptions } from "@tv-stack/renderer";
+import { createRenderer, type Renderer, type RendererOptions } from "@js-stack/renderer";
 
 /** The bytes of a PNG header of `w` x `h` (enough for the renderer's size and opaque checks). */
 export function pngHeader(w: number, h: number): Uint8Array {

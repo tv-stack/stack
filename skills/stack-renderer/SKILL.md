@@ -1,6 +1,6 @@
 ---
 name: stack-renderer
-description: Work on @tv-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
+description: Work on @js-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
 ---
 
 # Renderer and focus
@@ -192,7 +192,7 @@ create its canvas through `document`.
   (`node.draw`). Keep these hooks few and general. What one part alone needs goes in that part: it may
   wrap an owner's method (`detach`, also called with the root by `renderer.destroy()`), add a ticker, or
   listen to the canvas. The core imports nothing of them, not even a type.
-- Dynamic textures (`createDynamicTexture`, `@tv-stack/renderer/dynamic-texture`): `node.texture` is a
+- Dynamic textures (`createDynamicTexture`, `@js-stack/renderer/dynamic-texture`): `node.texture` is a
   `NodeTexture`, an object `writeNode` asks for an `Entry` to draw (`_entry`). A `DynamicTexture` answers
   with an entry on a `Page` of its own, so batches, `fit`, `radius`, `border` and layers treat it like
   an atlas image. It is `LINEAR`, `CLAMP_TO_EDGE`, with no mipmaps (any size in WebGL1). `update()`
@@ -202,7 +202,7 @@ create its canvas through `document`.
   on `destroy()`: then the page's `texture` is `null` and the order is built again, so the quad kept
   empty in it binds nothing deleted. A texture first uploaded in `_entry` marks its other nodes. One
   renderer at a time: `_entry` throws for a second one, after marking that whole tree to be walked again.
-- Backdrops (`createBackdrop`, `@tv-stack/renderer/backdrop`, `src/backdrop.ts`): a `NodeTexture` whose
+- Backdrops (`createBackdrop`, `@js-stack/renderer/backdrop`, `src/backdrop.ts`): a `NodeTexture` whose
   entry is the last pass's texture on a page of its own (opaque, so `writeNode` drops the fill). It
   touches no core code: per renderer it wraps the backend's `uploadIndices` (each slot's place in the
   order: `pos`), `uploadVertices` (a written slot before the node that is under it, or was: `_inside`
@@ -215,12 +215,12 @@ create its canvas through `document`.
   sized for the canvas (the same textures when it changes, so batches keep them). The first three
   blurs are timed with a 1-pixel `readPixels` (`maxMs`). Not with `subpixel` (`Object.getPrototypeOf`
   of the backend). Check: `pnpm backdrop:check`, `test/backdrop.test.ts`.
-- `resize(renderer, width, height, ratio?)` (`@tv-stack/renderer/resize`): sets the canvas, `screen`,
+- `resize(renderer, width, height, ratio?)` (`@js-stack/renderer/resize`): sets the canvas, `screen`,
   `renderer.width`/`height`/`ratio` and `root.setSize`, and deletes no GL texture. Each node's `clip` is
   set to the new screen, an object no node is clipped by, so `collect` works out `inView` again. Another
   `ratio` also sets `keysFor` to `null` and marks every node `DIRTY_VISUAL | DIRTY_TRANSFORM`; a new
   size alone marks the nodes that were culled or waited for a texture.
-- `subpixel` (`src/subpixel.ts`, `@tv-stack/renderer/subpixel`, passed as the option `subpixel`) is a
+- `subpixel` (`src/subpixel.ts`, `@js-stack/renderer/subpixel`, passed as the option `subpixel`) is a
   subclass of `GLBackend`. The core calls it `sub` (null without the option). It rounds with `px`:
   `Math`, or with the option the backend, whose `round`, `floor` and `ceil` do nothing: text, layer offsets (`layerOrigin`) and clips
   (`clipRect`, fractional scissors) then stay where they are. It also grows each quad by a pixel (`pad`), writes a node that
@@ -379,7 +379,7 @@ benchmark example.
 ## The benchmark (`examples/renderer-bench`)
 
 The same OTT home screen three times: `src/tvstack/` (this renderer, Solid through
-`@tv-stack/renderer/solid`), `src/solidtv/` (`@solidtv/renderer` 2.1 with `@solidtv/solid`) and
+`@js-stack/renderer/solid`), `src/solidtv/` (`@solidtv/renderer` 2.1 with `@solidtv/solid`) and
 `src/lightning/` (`@lightningjs/renderer` 3.15 used directly: `createNode`/`createTextNode`, SDF
 text, its rounded and border shaders, keys and focus in the page, no framework). `src/bench.ts` is
 loaded first by each: it counts WebGL calls and texture bytes, times

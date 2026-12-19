@@ -1,4 +1,4 @@
-// Captures the exact pixels of the @tv-stack/renderer page at fixed focus states in headless
+// Captures the exact pixels of the @js-stack/renderer page at fixed focus states in headless
 // Chrome, and compares two captures pixel by pixel: the proof that a change draws the same picture.
 //
 //   pnpm build && pnpm --filter example-renderer-bench build

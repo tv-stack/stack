@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { Node, type Renderer } from "@tv-stack/renderer";
-import { createAnimator, easings } from "@tv-stack/renderer/animation";
-import { createVirtualList } from "@tv-stack/renderer/virtual";
+import { Node, type Renderer } from "@js-stack/renderer";
+import { createAnimator, easings } from "@js-stack/renderer/animation";
+import { createVirtualList } from "@js-stack/renderer/virtual";
 
 // A renderer that only runs tickers, at the times the test gives.
 function fakeRenderer() {

@@ -1,9 +1,9 @@
-/** @jsxImportSource @tv-stack/renderer/solid */
+/** @jsxImportSource @js-stack/renderer/solid */
 import { For, createSignal } from "solid-js";
-import { Node, type Renderer } from "@tv-stack/renderer";
-import type { Animator } from "@tv-stack/renderer/animation";
-import { createVirtualList, type VirtualList } from "@tv-stack/renderer/virtual";
-import { registerFocus, renderInto, unregisterFocus } from "@tv-stack/renderer/solid";
+import { Node, type Renderer } from "@js-stack/renderer";
+import type { Animator } from "@js-stack/renderer/animation";
+import { createVirtualList, type VirtualList } from "@js-stack/renderer/virtual";
+import { registerFocus, renderInto, unregisterFocus } from "@js-stack/renderer/solid";
 import { focusCallback } from "../bench";
 import {
   CARD,

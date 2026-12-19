@@ -1,4 +1,4 @@
-// Checks the pixels of @tv-stack/renderer/backdrop in headless Chrome: what is behind a backdrop node is
+// Checks the pixels of @js-stack/renderer/backdrop in headless Chrome: what is behind a backdrop node is
 // blurred and tinted, its children are drawn sharp over it, the blur is drawn again only when what is
 // behind it changes (not for its children, nor for what moves elsewhere), a quad that leaves it leaves no
 // trace, a layer that scrolls under it is followed, and turned off it draws its fill. Run `pnpm build`

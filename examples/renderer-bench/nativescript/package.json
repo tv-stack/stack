@@ -17,7 +17,7 @@
     "@solidjs/universal": "^2.0.5",
     "@tv-stack/focus": "link:../../../packages/focus",
     "@tv-stack/nativescript": "link:../../../packages/nativescript",
-    "@tv-stack/renderer": "link:../../../packages/renderer",
+    "@js-stack/renderer": "link:../../../packages/renderer",
     "solid-js": "^2.0.5"
   },
   "devDependencies": {

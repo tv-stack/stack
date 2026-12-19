@@ -111,7 +111,7 @@ const DEFAULT_CONDITIONS = ["browser", "import", "module"];
 
 /**
  * Teaches `@nativescript/webpack`'s config (a webpack-chain `Config`) to build an app's `src/` the
- * way its web Vite build does: Solid JSX compiled for `@tv-stack/renderer/solid` (universal mode,
+ * way its web Vite build does: Solid JSX compiled for `@js-stack/renderer/solid` (universal mode,
  * by `@solidjs/compiler`), `.tsx`/`.jsx` resolved and `./a.js` found as `./a.ts`, packages
  * resolved with the `browser` condition (the base config asks for `node`, which gives `solid-js`'s
  * server build), the web build's aliases, `import.meta.env`, the `public/` files copied into the

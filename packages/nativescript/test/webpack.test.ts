@@ -78,12 +78,12 @@ function fakeChain(mode = "production") {
 describe("withTvStack", () => {
   it("compiles the app's .tsx and .jsx with the Solid JSX loader, only in src", () => {
     const c = fakeChain();
-    withTvStack(c.config, { webpack, src: "../src", jsx: { moduleName: "@tv-stack/renderer/solid" } });
+    withTvStack(c.config, { webpack, src: "../src", jsx: { moduleName: "@js-stack/renderer/solid" } });
     const rule = c.rules["tv-stack-jsx"]!;
     expect(rule.test!.test("App.tsx") && rule.test!.test("a.jsx") && !rule.test!.test("a.ts")).toBe(true);
     expect(rule.include).toEqual([resolve(process.cwd(), "../src")]);
     expect(rule.loader).toBe(JSX_LOADER);
-    expect(rule.options).toEqual({ moduleName: "@tv-stack/renderer/solid" });
+    expect(rule.options).toEqual({ moduleName: "@js-stack/renderer/solid" });
     expect(c.extensions).toEqual([".tvos.ts", ".ios.ts", ".ts", ".js", ".tsx", ".jsx"]);
     expect(c.resolveValues.extensionAlias).toEqual({ ".js": [".ts", ".tsx", ".js"], ".jsx": [".tsx", ".jsx"] });
   });
@@ -171,9 +171,9 @@ describe("withTvStack", () => {
   });
 });
 
-const APP = `/** @jsxImportSource @tv-stack/renderer/solid */
+const APP = `/** @jsxImportSource @js-stack/renderer/solid */
 import { createSignal } from "solid-js";
-import type { Node } from "@tv-stack/renderer";
+import type { Node } from "@js-stack/renderer";
 interface Props { label: string; node?: Node }
 export function Button(props: Props) {
   const [focused, setFocused] = createSignal<boolean>(false);
@@ -184,13 +184,13 @@ export function Button(props: Props) {
 `;
 
 describe("the JSX loader", () => {
-  it("compiles Solid JSX for @tv-stack/renderer/solid and strips the types", async () => {
+  it("compiles Solid JSX for @js-stack/renderer/solid and strips the types", async () => {
     const out = await compileJsx(APP, "/app/src/Button.tsx", process.cwd());
-    expect(out.code).toMatch(/from "@tv-stack\/renderer\/solid"/);
+    expect(out.code).toMatch(/from "@js-stack\/renderer\/solid"/);
     expect(out.code).toMatch(/createElement\("view"/);
     expect(out.code).not.toMatch(/interface Props|: boolean|<view|import type/);
     // The type-only import is gone; solid-js stays.
-    expect(out.code).not.toMatch(/"@tv-stack\/renderer"/);
+    expect(out.code).not.toMatch(/"@js-stack\/renderer"/);
     expect(out.code).toMatch(/from "solid-js"/);
   });
 
@@ -205,7 +205,7 @@ describe("the JSX loader", () => {
     );
     expect(out.code).toMatch(/from "other-renderer"/);
     expect(out.map).toBeTruthy();
-    expect(moduleNameFor("C:\\app\\src\\x.tsx")).toBe("@tv-stack/renderer/solid");
+    expect(moduleNameFor("C:\\app\\src\\x.tsx")).toBe("@js-stack/renderer/solid");
   });
 
   it("runs as a webpack loader, and passes a compile error on", async () => {

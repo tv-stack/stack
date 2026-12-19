@@ -2,8 +2,8 @@ Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Ren
 
 | Renderer              | CPU | fps avg | fps 1% low | dropped | frame p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |
 | --------------------- | --- | ------- | ---------- | ------- | -------------- | ----------------------- | -------------------------- | ------------------------ | ------------- | ------------ | ---------------- |
-| @tv-stack/renderer    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.25 / 0.70             | 0.42 / 2.9                 | 18.1 (27)                | 97.1          | 4.3          | 51               |
-| @tv-stack/renderer    | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.18 / 0.90             | 0.26 / 2.8                 | 18.1 (27)                | 97.1          | 4.3          | 134              |
+| @js-stack/renderer    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.25 / 0.70             | 0.42 / 2.9                 | 18.1 (27)                | 97.1          | 4.3          | 51               |
+| @js-stack/renderer    | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.18 / 0.90             | 0.26 / 2.8                 | 18.1 (27)                | 97.1          | 4.3          | 134              |
 | @solidtv/renderer     | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.06 / 0.20             | 0.04 / 0.6                 | 43.4 (71)                | 116.1         | 5.2          | 91               |
 | @solidtv/renderer     | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.14 / 0.70             | 0.09 / 2.3                 | 43.4 (71)                | 116.1         | 5.2          | 172              |
 | @lightningjs/renderer | 1x  | 60.0    | 59.5       | 1       | 16.8           | 0.53 / 1.60             | 0.36 / 5.6                 | 77.0 (116)               | 84.2          | 5.9          | 154              |
@@ -11,8 +11,8 @@ Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Ren
 
 | Renderer              | CPU | frame p50 (ms) | key to frame p50 / p95 / max (ms) | uploads (MB) | nodes | first screen images in (ms) | upload ms load / run | decode ms per image | keys not drawn | focus off the script | content blank |
 | --------------------- | --- | -------------- | --------------------------------- | ------------ | ----- | --------------------------- | -------------------- | ------------------- | -------------- | -------------------- | ------------- |
-| @tv-stack/renderer    | 1x  | 16.7           | 10.7 / 18.5 / 23.7                | 225.5        | 274   | 84                          | 22 / 103             | 5.5                 | 0              | 0                    | 0 of 88       |
-| @tv-stack/renderer    | 4x  | 16.7           | 8.5 / 17.2 / 22.3                 | 228.7        | 274   | 207                         | 53 / 158             | 9.4                 | 0              | 0                    | 0 of 89       |
+| @js-stack/renderer    | 1x  | 16.7           | 10.7 / 18.5 / 23.7                | 225.5        | 274   | 84                          | 22 / 103             | 5.5                 | 0              | 0                    | 0 of 88       |
+| @js-stack/renderer    | 4x  | 16.7           | 8.5 / 17.2 / 22.3                 | 228.7        | 274   | 207                         | 53 / 158             | 9.4                 | 0              | 0                    | 0 of 89       |
 | @solidtv/renderer     | 1x  | 16.7           | 10.3 / 18.2 / 23.5                | 292.3        | 418   | 110                         | 5 / 33               | 3.3                 | 0              | 0                    | 0 of 88       |
 | @solidtv/renderer     | 4x  | 16.7           | 8.1 / 17.0 / 22.6                 | 291.8        | 418   | 206                         | 18 / 116             | 9.7                 | 0              | 0                    | 0 of 86       |
 | @lightningjs/renderer | 1x  | 16.7           | 12.1 / 30.9 / 35.9                | 422.6        | 416   | 179                         | 4 / 79               | 3.7                 | 0              | 0                    | 0 of 96       |

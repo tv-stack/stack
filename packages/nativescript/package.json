@@ -2,7 +2,7 @@
   "name": "@tv-stack/nativescript",
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
-  "description": "Runs a @tv-stack/renderer app on Apple TV (tvOS) through NativeScript, from the same src/ as its web build: the renderer's canvas bound to an @nativescript/canvas view, the browser globals the canvas polyfill lacks, the Siri Remote as key events on document, the render loop paused in the background, and a webpack helper that compiles src/ as the web build does.",
+  "description": "Runs a @js-stack/renderer app on Apple TV (tvOS) through NativeScript, from the same src/ as its web build: the renderer's canvas bound to an @nativescript/canvas view, the browser globals the canvas polyfill lacks, the Siri Remote as key events on document, the render loop paused in the background, and a webpack helper that compiles src/ as the web build does.",
   "type": "module",
   "sideEffects": false,
   "files": [

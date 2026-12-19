@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ShelfPacker, TextureCache } from "@tv-stack/renderer";
+import { ShelfPacker, TextureCache } from "@js-stack/renderer";
 
 describe("ShelfPacker", () => {
   test("packs rectangles of a height on one shelf and opens a new shelf for taller ones", () => {

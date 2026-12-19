@@ -52,8 +52,8 @@ const query = [
   .filter(Boolean)
   .join("&");
 const APPS = [
-  { id: "tvstack", name: "@tv-stack/renderer", path: "tvstack.html" },
-  { id: "tvstack-all", name: "@tv-stack/renderer, no virtual rails", path: "tvstack.html?virtual=0" },
+  { id: "tvstack", name: "@js-stack/renderer", path: "tvstack.html" },
+  { id: "tvstack-all", name: "@js-stack/renderer, no virtual rails", path: "tvstack.html?virtual=0" },
   { id: "solidtv", name: "@solidtv/renderer", path: "solidtv.html" },
   { id: "lightning", name: "@lightningjs/renderer", path: "lightning.html" },
 ]

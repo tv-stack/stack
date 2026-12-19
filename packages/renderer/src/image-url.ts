@@ -1,5 +1,5 @@
-// @tv-stack/renderer/image-url: images at the size they are drawn, from a resizing server.
-//   import { createImageUrlDecoder } from "@tv-stack/renderer/image-url";
+// @js-stack/renderer/image-url: images at the size they are drawn, from a resizing server.
+//   import { createImageUrlDecoder } from "@js-stack/renderer/image-url";
 //   createRenderer({ imageDecoder: createImageUrlDecoder((src, w, h) => `${src}?w=${w}&h=${h}`) });
 import { createImageDecoder, type ImageDecoder } from "./images";
 

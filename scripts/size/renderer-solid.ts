@@ -1,8 +1,8 @@
 // vs: plain-renderer
 // The Solid 2 binding (with focus) on top of the plain renderer. Solid itself is external, like in
 // the other apps; the compiled JSX of an app calls these helpers.
-import { createRenderer } from "@tv-stack/renderer";
-import { createElement, insert, render, setProp } from "@tv-stack/renderer/solid";
+import { createRenderer } from "@js-stack/renderer";
+import { createElement, insert, render, setProp } from "@js-stack/renderer/solid";
 import { createFocusEngine } from "@tv-stack/focus";
 
 const renderer = createRenderer({ target: document.body });

@@ -8,7 +8,7 @@ import {
   layoutText,
   toRgba,
   type NodeOwner,
-} from "@tv-stack/renderer";
+} from "@js-stack/renderer";
 
 function owner() {
   const log = { frames: 0, display: 0, detached: [] as number[] };

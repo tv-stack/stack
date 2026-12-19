@@ -1,7 +1,7 @@
 // vs: plain-renderer
 // A panel drawn as a blur of what is behind it, on top of the plain renderer.
-import { createRenderer } from "@tv-stack/renderer";
-import { createBackdrop } from "@tv-stack/renderer/backdrop";
+import { createRenderer } from "@js-stack/renderer";
+import { createBackdrop } from "@js-stack/renderer/backdrop";
 const renderer = createRenderer({ target: document.body });
 renderer.root.insert(renderer.createNode({ w: 1920, h: 1080, src: "hero.jpg" }));
 const panel = renderer.createNode({ w: 360, h: 1080, color: 0x1b1d22ff });

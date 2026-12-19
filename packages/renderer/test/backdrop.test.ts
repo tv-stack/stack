@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createBackdrop, type BackdropFallback } from "@tv-stack/renderer/backdrop";
-import { subpixel } from "@tv-stack/renderer/subpixel";
+import { createBackdrop, type BackdropFallback } from "@js-stack/renderer/backdrop";
+import { subpixel } from "@js-stack/renderer/subpixel";
 import { fakeRenderer } from "./fake-gl";
 
 afterEach(() => vi.restoreAllMocks());

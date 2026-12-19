@@ -113,12 +113,12 @@ export interface RendererOptions {
   damage?: boolean;
   /**
    * Loads and decodes the images instead of the built-in decoder (then `imageWorker` is not
-   * read): `createImageUrlDecoder` from `@tv-stack/renderer/image-url` loads each image at the
+   * read): `createImageUrlDecoder` from `@js-stack/renderer/image-url` loads each image at the
    * size it is decoded at from a resizing server.
    */
   imageDecoder?: ImageDecoder;
   /**
-   * `subpixel` from `@tv-stack/renderer/subpixel`: draws everything at its exact place, to a
+   * `subpixel` from `@js-stack/renderer/subpixel`: draws everything at its exact place, to a
    * fraction of a canvas pixel, with antialiased edges, so slow motion is even (video, motion
    * graphics). Default: none (text on whole pixels, straight edges with no antialiasing).
    */
@@ -142,7 +142,7 @@ export interface RendererOptions {
 }
 
 /**
- * @internal What `@tv-stack/renderer/subpixel` is: the WebGL backend with shaders of its own. Its
+ * @internal What `@js-stack/renderer/subpixel` is: the WebGL backend with shaders of its own. Its
  * `round`, `floor` and `ceil` give a place back as it is.
  */
 export type SubpixelBackend = new (...args: ConstructorParameters<typeof GLBackend>) => GLBackend &

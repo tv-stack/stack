@@ -32,7 +32,7 @@ the example, requirements), `install`, `host`
 
 hot-update (`/hot-update/`): `index` (what it does, install, sizes), `how-it-works`,
 `shell` (`createHotUpdate` options, the `HotUpdate` object), `mini-app-build`, `releases` (the
-CLI, the release folder, `@tv-stack/hot-update/node`), `keys`, `channels` (rollout, kill switch,
+CLI, the release folder, `@js-stack/hot-update/node`), `keys`, `channels` (rollout, kill switch,
 what needs a store update), `launch`, `verification`, `signatures`, `storage`, `platforms`,
 `store-policies`, `old-engines`, `statuses` (statuses and error codes), `limits`.
 

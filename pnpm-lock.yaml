@@ -29,7 +29,7 @@ importers:
       '@tv-stack/focus':
         specifier: workspace:*
         version: link:packages/focus
-      '@tv-stack/hot-update':
+      '@js-stack/hot-update':
         specifier: workspace:*
         version: link:packages/hot-update
       '@tv-stack/native':
@@ -38,7 +38,7 @@ importers:
       '@tv-stack/nativescript':
         specifier: workspace:*
         version: link:packages/nativescript
-      '@tv-stack/renderer':
+      '@js-stack/renderer':
         specifier: workspace:*
         version: link:packages/renderer
       acorn:
@@ -96,7 +96,7 @@ importers:
       '@solidjs/web':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
-      '@tv-stack/hot-update':
+      '@js-stack/hot-update':
         specifier: workspace:*
         version: link:../../packages/hot-update
       solid-js:
@@ -127,7 +127,7 @@ importers:
       '@tv-stack/focus':
         specifier: workspace:*
         version: link:../../packages/focus
-      '@tv-stack/renderer':
+      '@js-stack/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
       solid-js:

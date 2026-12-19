@@ -2,7 +2,7 @@
   "name": "example-renderer-bench",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "The same OTT home and mixed scenes built on @tv-stack/renderer, @solidtv/renderer and @lightningjs/renderer, with scripted remote-key runs that measure all three.",
+  "description": "The same OTT home and mixed scenes built on @js-stack/renderer, @solidtv/renderer and @lightningjs/renderer, with scripted remote-key runs that measure all three.",
   "type": "module",
   "scripts": {
     "images": "node scripts/mixed-images.mjs",
@@ -24,7 +24,7 @@
     "@solidtv/renderer": "2.1.0",
     "@solidtv/solid": "2.0.0-1",
     "@tv-stack/focus": "workspace:*",
-    "@tv-stack/renderer": "workspace:*",
+    "@js-stack/renderer": "workspace:*",
     "solid-js": "^2.0.5"
   },
   "devDependencies": {

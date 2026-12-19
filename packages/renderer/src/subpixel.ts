@@ -1,5 +1,5 @@
-// @tv-stack/renderer/subpixel: everything drawn at its exact place, to a fraction of a canvas pixel,
-// with antialiased edges. Import it from "@tv-stack/renderer/subpixel" and pass it to
+// @js-stack/renderer/subpixel: everything drawn at its exact place, to a fraction of a canvas pixel,
+// with antialiased edges. Import it from "@js-stack/renderer/subpixel" and pass it to
 // `createRenderer({ subpixel })`. For video and motion graphics, where slow motion must be even; a TV
 // app does without it (its shaders cost more per pixel).
 //

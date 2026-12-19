@@ -1,4 +1,4 @@
-# @tv-stack/hot-update
+# @js-stack/hot-update
 
 **Docs: https://tv-stack.github.io/hot-update/** (English) and
 https://tv-stack.github.io/vi/hot-update/ (Vietnamese): this README in long form, one page
@@ -40,16 +40,16 @@ Each optional part is its own subpath, so an app pays only for what it imports:
 
 | Import                           | For                                             | Size (min+gzip)                                   |
 | -------------------------------- | ----------------------------------------------- | ------------------------------------------------- |
-| `@tv-stack/hot-update`           | the shell (host)                                | about 6.4 KB on top of the `@js-stack/micro` host |
-| `@tv-stack/hot-update/js-crypto` | engines or pages without `crypto.subtle`        | about 1.9 KB more                                 |
-| `@tv-stack/hot-update/node`      | release scripts and the `hot-update` CLI (Node) | not shipped to the browser                        |
+| `@js-stack/hot-update`           | the shell (host)                                | about 6.4 KB on top of the `@js-stack/micro` host |
+| `@js-stack/hot-update/js-crypto` | engines or pages without `crypto.subtle`        | about 1.9 KB more                                 |
+| `@js-stack/hot-update/node`      | release scripts and the `hot-update` CLI (Node) | not shipped to the browser                        |
 
 `pnpm size` in this repository measures the numbers above.
 
 ## Install
 
 ```bash
-pnpm add @tv-stack/hot-update @js-stack/micro
+pnpm add @js-stack/hot-update @js-stack/micro
 ```
 
 The `hot-update` CLI comes with the package (`pnpm exec hot-update --help`).
@@ -85,8 +85,8 @@ On the docs site: https://tv-stack.github.io/hot-update/shell
 
 ```ts
 import { createMicroHost } from "@js-stack/micro";
-import { createHotUpdate, webCrypto } from "@tv-stack/hot-update";
-import { jsCrypto } from "@tv-stack/hot-update/js-crypto";
+import { createHotUpdate, webCrypto } from "@js-stack/hot-update";
+import { jsCrypto } from "@js-stack/hot-update/js-crypto";
 
 const updates = createHotUpdate({
   app: "news", // the mini app's federation name
@@ -187,8 +187,8 @@ pnpm exec hot-update build --dir dist --out public/builtin/news --version 1.4.0 
 | `readyTimeout`    | `number`                              | Milliseconds a stored version has to call `markReady()`; if it does not, the next launch rolls back. Default `30000`; `0` turns the timer off.   |
 | `maxFailedStarts` | `number`                              | Launches in a row without `markReady()` after which a stored version is rolled back. Default `2`.                                                |
 | `checkOnStart`    | `boolean \| number`                   | Check for an update right after `start()` (`true`), that many milliseconds after it, or only when you call `check()` (`false`). Default `true`.  |
-| `crypto`          | `HotCrypto`                           | SHA-256 and signature checks. Default `webCrypto()` (the engine's `crypto.subtle`); `jsCrypto` from `@tv-stack/hot-update/js-crypto` without it. |
-| `store`           | `HotStore`                            | Where versions are kept. Default `indexedDbStore()` (database `tv-stack-hot-update`).                                                            |
+| `crypto`          | `HotCrypto`                           | SHA-256 and signature checks. Default `webCrypto()` (the engine's `crypto.subtle`); `jsCrypto` from `@js-stack/hot-update/js-crypto` without it. |
+| `store`           | `HotStore`                            | Where versions are kept. Default `indexedDbStore()` (database `js-stack-hot-update`).                                                            |
 | `read`            | `(url) => Promise<Uint8Array>`        | Reads a URL. Default `readUrl`: `fetch` (`cache: "no-store"`), or `XMLHttpRequest` for `file:` URLs (packaged apps).                             |
 | `verifyOnLaunch`  | `boolean`                             | Hash every stored file again at each launch before it runs (catches a corrupted store). Default `true`.                                          |
 | `reload`          | `() => void`                          | How `applyNow()` restarts the app. Default `location.reload()`.                                                                                  |
@@ -364,7 +364,7 @@ On the docs site: https://tv-stack.github.io/hot-update/signatures
   base64url) over the UTF-8 bytes of the payload string.
 - In the app, `webCrypto()` uses `crypto.subtle`. Chromium has it only in **secure contexts**:
   `https:`, `localhost`, and `file:` pages. Older engines, or pages served over plain `http:`
-  from a LAN, may not have it: pass `crypto: jsCrypto` from `@tv-stack/hot-update/js-crypto`
+  from a LAN, may not have it: pass `crypto: jsCrypto` from `@js-stack/hot-update/js-crypto`
   (SHA-256 and P-256 verification in JavaScript, about 1.9 KB; it needs `BigInt`, which Chromium
   67 and newer have). `webCrypto() || jsCrypto` takes the engine's when there is one.
 - Without any crypto, the built-in copy still runs (it comes with the store package), unchecked,
@@ -424,7 +424,7 @@ The release folder (upload it as it is; keep old `files/`, devices may still nee
 
 Serve it with **CORS** (`Access-Control-Allow-Origin`) for the shell's origin (`file://` and
 packaged apps send `Origin: null`; `*` is simplest, the files are public). The same functions
-are in `@tv-stack/hot-update/node` for your own scripts: `buildRelease`, `publishChannel`,
+are in `@js-stack/hot-update/node` for your own scripts: `buildRelease`, `publishChannel`,
 `signPayload`, `generateKeys`, `writeKeys`, `loadPrivateKey`, `findLinks`,
 `contentSecurityPolicy`, `main`.
 
@@ -432,7 +432,7 @@ are in `@tv-stack/hot-update/node` for your own scripts: `buildRelease`, `publis
 
 On the docs site: https://tv-stack.github.io/hot-update/storage
 
-Versions are kept in **IndexedDB** (one database, `tv-stack-hot-update`; files by SHA-256, so
+Versions are kept in **IndexedDB** (one database, `js-stack-hot-update`; files by SHA-256, so
 versions share their common files). Not in Cache Storage or a service worker:
 
 - webOS clears Cache Storage and service worker registrations when an app is closed; IndexedDB
