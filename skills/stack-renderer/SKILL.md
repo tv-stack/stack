@@ -157,6 +157,12 @@ create its canvas through `document`.
 - Layout places a child with `node.place(x, y)` (`_lx`/`_ly`); the world transform adds the
   child's own `_x`/`_y`, so an offset in a row or column moves only that child. Anything that
   computes a position from the tree (`liveRect` in `solid.ts`) adds `_lx`/`_ly`.
+- A `grow` child grows from its own size on every pass: `layoutChildren` keeps what it gave the
+  child (`_grown`, NaN for nothing) and the child's size before (`_ownMain`); a size still equal to
+  `_grown` counts as `_ownMain`, any other size was set since and is the child's own. With no room
+  left, or no `grow`, it goes back to its own size. Never grow from the current size: a spacer grown
+  before its siblings were measured would keep that size and push them out of the row. Test "grow
+  starts from the child's own size each pass" in `layout.test.ts`.
 - `./virtual`: lines of `lanes` items; a fixed `itemSize` places by arithmetic, a function or
   measured items by `starts` (prefix sums, rebuilt when a size changes; binary search for the
   line at an offset). `place()` syncs the path of an animated scroll (only the landing of a jump),

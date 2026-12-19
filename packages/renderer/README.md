@@ -194,6 +194,9 @@ that scrolls up and down, a rail's content (the virtual list's content is a laye
 `layout: "row" | "column"` lays out the children: `padding`, `gap`, `justify` (`start`, `center`,
 `end`, `space-between`, `space-around`, `space-evenly`), `align` (`start`, `center`, `end`,
 `stretch`) and the children's `grow`. A container without `w` or `h` takes its content's size.
+A `grow` child grows from its own size on every pass, never from the size an earlier pass gave it:
+when a sibling gets larger or the container narrower, it gives the room back (with no room left, it
+is its own size again), so the children after it stay inside the container.
 Only dirty containers are laid out again, deepest first.
 
 A child's own `x` and `y` are an offset from where the line puts it, on both axes: a card with
