@@ -231,6 +231,13 @@ export class Node {
   declare _justify: Justify;
   declare _align: Align;
   declare _grow: number;
+  /**
+   * What the parent's row or column last gave a `grow` child along its line (`_grown`, NaN for
+   * nothing) and the child's own size then (`_ownMain`): the next pass grows it from its own size,
+   * not from the size it grew to, so it shrinks again when its siblings or its parent change.
+   */
+  declare _grown: number;
+  declare _ownMain: number;
   declare _absolute: boolean;
   declare _itemSize: number;
   /** Where the parent's row or column put the node; its own `x` and `y` are added. */
@@ -313,6 +320,8 @@ export class Node {
     this._justify = "start";
     this._align = "start";
     this._grow = 0;
+    this._grown = NaN;
+    this._ownMain = 0;
     this._absolute = false;
     this._itemSize = 0;
     this.wx = 0;
