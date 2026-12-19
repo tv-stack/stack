@@ -1432,7 +1432,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         }
         if (v) {
           entry = v;
-          variant = !sub;
+          // Texel on pixel only when it came at the drawn size (on one side at least: contain keeps
+          // the picture's shape). A file smaller than that is decoded at its own pixels (never
+          // larger), and is then stretched over the box as any image: drawn 1:1 it would show small
+          // in the middle of a zoomed picture, the box's fill around it.
+          variant = !sub && Math.max(v.rect.w - vw, v.rect.h - vh) >= -1;
         } else if (st.variantKey === null) {
           st.writtenPass = pass;
           settling.add(node);

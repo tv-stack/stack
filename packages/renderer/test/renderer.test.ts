@@ -84,6 +84,28 @@ describe("image fit", () => {
     expect([q.x0, q.y0, q.x1, q.y1]).toEqual([25, 138, 475, 363]);
   });
 
+  test("drawn bigger than its file (a picture zoomed in): the image still covers the box", async () => {
+    // A viewer's picture: a box with a fill, zoomed with `scale`, its picture a child. The image at the
+    // drawn size comes back no larger than the file (400 x 600), and is drawn over the whole box, not
+    // at its own pixels in the middle with the box's fill around it.
+    const calls = fakeImages({ "a.png": [400, 600] });
+    const { renderer, quads, settle } = fakeRenderer();
+    const box = renderer.createNode({ x: 100, y: 100, w: 300, h: 450, color: 0x303030ff, scale: 2 });
+    box.insert(renderer.createNode({ w: 300, h: 450, src: "a.png" }));
+    renderer.root.insert(box);
+    await settle();
+    await settle();
+    expect(calls.at(-1)).toMatchObject({ width: 400, height: 600 });
+    const q = imageQuad(quads());
+    // The box is 600 x 900 on the screen, around its middle (250, 325).
+    expect([q.x0, q.y0, q.x1, q.y1]).toEqual([-50, -125, 550, 775]);
+    // Back to its own size: drawn at the box again.
+    box.scale = 1;
+    await settle();
+    const r = imageQuad(quads());
+    expect([r.x0, r.y0, r.x1, r.y1]).toEqual([100, 100, 400, 550]);
+  });
+
   test("a contained image keeps the fill under it (it does not cover the box)", async () => {
     fakeImages({ "a.png": [800, 400] });
     const { renderer, quads, settle } = fakeRenderer();
