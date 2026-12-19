@@ -43,7 +43,7 @@
   "results": [
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "throttle": 1,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
@@ -316,7 +316,7 @@
     },
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "throttle": 4,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
@@ -589,7 +589,7 @@
     },
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "throttle": 6,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
@@ -862,7 +862,7 @@
     },
     {
       "app": "tvstack-all",
-      "renderer": "@tv-stack/renderer, no virtual rails",
+      "renderer": "@js-stack/renderer, no virtual rails",
       "throttle": 1,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
@@ -1135,7 +1135,7 @@
     },
     {
       "app": "tvstack-all",
-      "renderer": "@tv-stack/renderer, no virtual rails",
+      "renderer": "@js-stack/renderer, no virtual rails",
       "throttle": 4,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
@@ -1408,7 +1408,7 @@
     },
     {
       "app": "tvstack-all",
-      "renderer": "@tv-stack/renderer, no virtual rails",
+      "renderer": "@js-stack/renderer, no virtual rails",
       "throttle": 6,
       "runs": 3,
       "gl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",

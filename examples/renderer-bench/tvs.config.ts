@@ -2,13 +2,13 @@ import { defineConfig } from "@tv-stack/cli";
 
 // The bench as a desktop app (tvs build desktop, tvs run desktop) and a phone app (tvs build
 // android|ios, tvs run android|ios): its unchanged src/ in a Tauri 2 window or webview. It opens the
-// home screen on @tv-stack/renderer (tvstack.html); the other pages are a Back key away
+// home screen on @js-stack/renderer (tvstack.html); the other pages are a Back key away
 // (index.html; on Android, the Back button).
 export default defineConfig({
   id: "dev.tvstack.rendererbench",
   name: "Renderer Bench",
   version: "1.0.0",
-  description: "The OTT home screen of @tv-stack/renderer, as a desktop and phone app.",
+  description: "The OTT home screen of @js-stack/renderer, as a desktop and phone app.",
   vendor: "tv-stack",
   web: { command: "node scripts/mixed-images.mjs && vite build", dir: "dist", entry: "tvstack.html" },
   desktop: {

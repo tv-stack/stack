@@ -1,10 +1,10 @@
 import { createSignal, flush as flushSolid } from "solid-js";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import * as root from "@tv-stack/renderer";
-import { createDynamicTexture, type DynamicTextureSource } from "@tv-stack/renderer/dynamic-texture";
-import { resize } from "@tv-stack/renderer/resize";
-import { createElement, effect, render, setProp } from "@tv-stack/renderer/solid";
-import type { JSX as RendererJSX } from "@tv-stack/renderer/solid/jsx-runtime";
+import * as root from "@js-stack/renderer";
+import { createDynamicTexture, type DynamicTextureSource } from "@js-stack/renderer/dynamic-texture";
+import { resize } from "@js-stack/renderer/resize";
+import { createElement, effect, render, setProp } from "@js-stack/renderer/solid";
+import type { JSX as RendererJSX } from "@js-stack/renderer/solid/jsx-runtime";
 import { fakeImages, fakeRenderer } from "./fake-gl";
 
 const globals = ["XMLHttpRequest", "createImageBitmap", "self"];
@@ -389,7 +389,7 @@ describe("DynamicTexture", () => {
     expect(drawn()).toHaveLength(1);
   });
 
-  test("works through @tv-stack/renderer/solid binding and cleans up on unmount", () => {
+  test("works through @js-stack/renderer/solid binding and cleans up on unmount", () => {
     const { renderer, drawn, gl } = fakeRenderer();
     const [tex, setTex] = createSignal<ReturnType<typeof createDynamicTexture> | null>(
       createDynamicTexture(fakeCanvas(400, 225)),
@@ -424,7 +424,7 @@ describe("DynamicTexture", () => {
     renderer.flush();
     expect(gl.liveTextures.size).toBe(0);
 
-    // Compile-time verification that @tv-stack/renderer/solid/jsx-runtime exposes `texture` on <view>.
+    // Compile-time verification that @js-stack/renderer/solid/jsx-runtime exposes `texture` on <view>.
     const jsxTextureProp: RendererJSX.IntrinsicElements["view"]["texture"] = createDynamicTexture(null);
     expect(jsxTextureProp).toBeTruthy();
   });
@@ -663,7 +663,7 @@ describe("without the opt-in imports", () => {
   test("neither feature is in the root entry, and using one is a type error", () => {
     expect(Object.keys(root).filter((k) => /dynamic|resize/i.test(k))).toEqual([]);
     const { renderer } = fakeRenderer();
-    // @ts-expect-error: `resize(renderer, ...)` of "@tv-stack/renderer/resize"
+    // @ts-expect-error: `resize(renderer, ...)` of "@js-stack/renderer/resize"
     expect(() => renderer.resize(800, 600)).toThrow(TypeError);
     // @ts-expect-error: a canvas is drawn through `createDynamicTexture`
     renderer.root.insert(renderer.createNode({ w: 10, h: 10, texture: fakeCanvas(10, 10) }));

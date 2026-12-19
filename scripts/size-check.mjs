@@ -1,5 +1,5 @@
-// Bundle-size check for the packages (@js-stack/micro, @tv-stack/hot-update, @js-stack/api,
-// @tv-stack/renderer, @tv-stack/focus, @js-stack/player, @tv-stack/native). Each app in scripts/size is bundled the way an app would
+// Bundle-size check for the packages (@js-stack/micro, @js-stack/hot-update, @js-stack/api,
+// @js-stack/renderer, @tv-stack/focus, @js-stack/player, @tv-stack/native). Each app in scripts/size is bundled the way an app would
 // be (rolldown, minified, the built packages' dist) and gzipped. The Module Federation runtime and
 // solid-js are left out (external): the federation build plugin puts the runtime in every host
 // anyway, and the check is about what the packages add. @tanstack/* is left out too (an app that

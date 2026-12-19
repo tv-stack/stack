@@ -1,4 +1,4 @@
-# @tv-stack/renderer
+# @js-stack/renderer
 
 A renderer for TV apps: a retained tree of nodes drawn with WebGL1, on demand. It is built for a
 steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
@@ -51,7 +51,7 @@ steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
 ## Install
 
 ```bash
-pnpm add @tv-stack/renderer
+pnpm add @js-stack/renderer
 # For the Solid binding:
 pnpm add solid-js @solidjs/universal @tv-stack/focus
 ```
@@ -59,7 +59,7 @@ pnpm add solid-js @solidjs/universal @tv-stack/focus
 ## Usage
 
 ```ts
-import { createRenderer } from "@tv-stack/renderer";
+import { createRenderer } from "@js-stack/renderer";
 
 const renderer = createRenderer({ target: document.body }); // a 1920x1080 stage
 const card = renderer.createNode({
@@ -100,9 +100,9 @@ Colors are `0xRRGGBBAA` numbers or `#rrggbb` / `#rrggbbaa` strings.
 | `imageWorker`       | `true`               | Loads, decodes and resizes images in a Web Worker (from a `blob:` URL). Falls back to the main thread where a worker cannot start (a CSP without `worker-src blob:`) or lacks `createImageBitmap`. Resizing on the main thread stalls frames in Chrome (10 dropped frames per run at 6x in the benchmark): without the worker, think about `resizeImages: false`.                                                                                    |
 | `imageFiles`        | 32 MB                | Bytes of image files (as downloaded) the built-in decoder keeps in memory, the least recently asked for going first: a picture evicted from the atlas and drawn again is decoded from them, never downloaded again. `0` keeps none.                                                                                                                                                                                                                  |
 | `imageRetry`        | `[1000, 3000, 9000]` | Milliseconds after which a picture that failed to load or decode is asked for again, one try after each; its nodes get their error event only after the last, and wait as for a picture on its way until then. A file that downloaded is decoded again from the bytes kept (`imageFiles`), never downloaded again. `[]` never tries again.                                                                                                           |
-| `imageDecoder`      | built in             | Loads and decodes the images instead of the built-in decoder (then `imageWorker` is not read). See `@tv-stack/renderer/image-url`.                                                                                                                                                                                                                                                                                                                   |
+| `imageDecoder`      | built in             | Loads and decodes the images instead of the built-in decoder (then `imageWorker` is not read). See `@js-stack/renderer/image-url`.                                                                                                                                                                                                                                                                                                                   |
 | `damage`            | `false`              | Redraws only the changed part of the screen (needs a preserved drawing buffer: a copy on some GPUs).                                                                                                                                                                                                                                                                                                                                                 |
-| `subpixel`          |                      | `subpixel` from [`/subpixel`](#tv-stackrenderersubpixel): draws everything at its exact place with antialiased edges. Without it, text goes on whole canvas pixels and straight edges are not antialiased.                                                                                                                                                                                                                                           |
+| `subpixel`          |                      | `subpixel` from [`/subpixel`](#js-stackrenderersubpixel): draws everything at its exact place with antialiased edges. Without it, text goes on whole canvas pixels and straight edges are not antialiased.                                                                                                                                                                                                                                           |
 | `webgl2`            | `false`              | Tries a WebGL2 context first (32-bit indices without an extension).                                                                                                                                                                                                                                                                                                                                                                                  |
 | `contextAttributes` |                      | Extra context attributes.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `onError`           | thrown again         | Gets what a callback threw (`onLoad`, `onError`, `onLayout`, a ticker, an `onFrame` listener): the frame goes on and the next events are still sent; a ticker that threw is taken out. Without it the error is thrown again outside the frame (`setTimeout`), so the console and `window.onerror` see it.                                                                                                                                            |
@@ -112,7 +112,7 @@ The renderer: `root`, `canvas`, `width`, `height`, `ratio`, `stats` (below), `cr
 `requestFrame()`, `addTicker(tick)` (runs before each frame while it returns `true`),
 `onFrame(listener)`, `flush()` (draw now), `measureText(text, style)` (sync),
 `preload(src, w, h, fit?)` (below), `destroy()`. The stage keeps its size, unless the app imports
-[`/resize`](#tv-stackrendererresize).
+[`/resize`](#js-stackrendererresize).
 
 **Preloading.** `renderer.preload(src, w, h, fit?)` loads an image before a node draws it, at the
 size the node will have (`w` x `h` stage pixels, and the node's `fit`: the same texture the node
@@ -180,7 +180,7 @@ that scrolls up and down, a rail's content (the virtual list's content is a laye
 - A layer that moves is drawn where it is, to a fraction of a canvas pixel, so a slow scroll (a
   glide slowing down, the end of an ease) moves by even steps instead of whole-pixel ones (1, 0, 1,
   0). Once it holds still for a frame it is drawn on whole canvas pixels, so its text is sharp (with
-  [`subpixel`](#tv-stackrenderersubpixel) it stays where it is).
+  [`subpixel`](#js-stackrenderersubpixel) it stays where it is).
 - 63 layers can be active at once (the GPU's uniform space); a layer past that acts as a plain
   node until an index comes free, and then takes it: what it holds is written again in its space.
   Layers nest.
@@ -215,10 +215,10 @@ keep now: lower for a while after the GPU refused a page, then tried again up to
 
 Each is a subpath; an app that does not import one does not ship it (`pnpm size` checks it).
 
-### `@tv-stack/renderer/animation`
+### `@js-stack/renderer/animation`
 
 ```ts
-import { createAnimator, easings } from "@tv-stack/renderer/animation";
+import { createAnimator, easings } from "@js-stack/renderer/animation";
 
 const animator = createAnimator(renderer);
 animator.tween(card, { scale: 1.08 }, { duration: 150, easing: easings.easeOut });
@@ -247,10 +247,10 @@ leaves the numbers ends on its target.
 animator.spring(list, { y: -960 }, { stiffness: 400, damping: 40, maxStep: 34, overshoot: false });
 ```
 
-### `@tv-stack/renderer/virtual`
+### `@js-stack/renderer/virtual`
 
 ```ts
-import { createVirtualList } from "@tv-stack/renderer/virtual";
+import { createVirtualList } from "@js-stack/renderer/virtual";
 
 const rail = createVirtualList({
   parent: railNode,
@@ -333,17 +333,17 @@ and 6x CPU 1.4 ms at p95 and 3.5 ms at worst against 2.7-3.8 and 18.5-27.8 ms. T
 same: images load only near the screen either way. Run it with
 `pnpm --filter example-renderer-bench grid` (`results/grid.md`).
 
-### `@tv-stack/renderer/stats`
+### `@js-stack/renderer/stats`
 
 `createStatsOverlay(renderer, { x, y, interval })` draws a box on top of the scene with the fps
 of drawn frames, the worst gap between frames, the work per frame (ms), draw calls, quads and
 texture MB. Frames are drawn only when something changes, so an idle screen shows no fps: read it
 while moving.
 
-### `@tv-stack/renderer/image-url`
+### `@js-stack/renderer/image-url`
 
 ```ts
-import { createImageUrlDecoder } from "@tv-stack/renderer/image-url";
+import { createImageUrlDecoder } from "@js-stack/renderer/image-url";
 
 const renderer = createRenderer({
   imageDecoder: createImageUrlDecoder((src, w, h) => `${src}?width=${w}&height=${h}`),
@@ -358,16 +358,16 @@ textures are the same size as without it. The picture is the server's resize, no
 use it with a resize as sharp as the browser's. `worker` is what `imageWorker` would be. It adds
 35 bytes gzip to an app that imports it, and nothing to one that does not.
 
-### `@tv-stack/renderer/dynamic-texture`
+### `@js-stack/renderer/dynamic-texture`
 
 `createDynamicTexture(source?)` (or `new DynamicTexture(source?)`) creates a live WebGL1 texture
 backed directly by a local pixel source (`HTMLCanvasElement`, `OffscreenCanvas`, `ImageBitmap`,
 `HTMLVideoElement` or `HTMLImageElement`) without URL loading or image probing. Bind it to any node
-with `node.texture = tex` (or `<view texture={tex} />` in `@tv-stack/renderer/solid`):
+with `node.texture = tex` (or `<view texture={tex} />` in `@js-stack/renderer/solid`):
 
 ```ts
-import { createRenderer } from "@tv-stack/renderer";
-import { createDynamicTexture } from "@tv-stack/renderer/dynamic-texture";
+import { createRenderer } from "@js-stack/renderer";
+import { createDynamicTexture } from "@js-stack/renderer/dynamic-texture";
 
 const renderer = createRenderer({ target: document.body });
 const canvas = document.createElement("canvas");
@@ -405,14 +405,14 @@ tex.update(); // or tex.invalidate(), or tex.update(nextBitmap)
   of a node and the question what it draws are left. The property takes what `createDynamicTexture`
   makes: anything else (a canvas) is a type error.
 
-### `@tv-stack/renderer/backdrop`
+### `@js-stack/renderer/backdrop`
 
 `createBackdrop(options?)` (or `new Backdrop(options?)`) draws a node as a blurred copy of what is drawn
 behind it, with a tint mixed over it: a frosted panel over the page. Set it as the node's `texture`
-(`<view texture={backdrop} />` in `@tv-stack/renderer/solid`):
+(`<view texture={backdrop} />` in `@js-stack/renderer/solid`):
 
 ```ts
-import { createBackdrop } from "@tv-stack/renderer/backdrop";
+import { createBackdrop } from "@js-stack/renderer/backdrop";
 
 const panel = renderer.createNode({ w: 360, h: 1080, color: "#1b1d22", radius: 16 });
 panel.texture = createBackdrop({ blur: 28, tint: "#1b1d22a6" });
@@ -448,10 +448,10 @@ renderer.root.insert(panel);
   imports nothing of it. `pnpm backdrop:check` checks its pixels in headless Chrome (`--cost`: frame
   times with it and without).
 
-### `@tv-stack/renderer/resize`
+### `@js-stack/renderer/resize`
 
 ```ts
-import { resize } from "@tv-stack/renderer/resize";
+import { resize } from "@js-stack/renderer/resize";
 
 addEventListener("resize", () => resize(renderer, innerWidth, innerHeight, devicePixelRatio));
 ```
@@ -464,11 +464,11 @@ ratio; when only the size changes, `root` lays out again and nodes that come int
 It does nothing when the size is the same or the renderer is destroyed. About 300 bytes gzip; with
 `/dynamic-texture` too, about 1.8 KB for both.
 
-### `@tv-stack/renderer/subpixel`
+### `@js-stack/renderer/subpixel`
 
 ```ts
-import { createRenderer } from "@tv-stack/renderer";
-import { subpixel } from "@tv-stack/renderer/subpixel";
+import { createRenderer } from "@js-stack/renderer";
+import { subpixel } from "@js-stack/renderer/subpixel";
 
 const renderer = createRenderer({ subpixel });
 ```
@@ -513,15 +513,15 @@ Everything at 0.3 px a frame, how far each frame's step is from 0.3 px (RMS, in 
 - An animation of `/animation` ends when a quarter pixel is left, which is then one step. For exact
   frames, set the places yourself for each frame and call `flush()`.
 
-### `@tv-stack/renderer/solid`
+### `@js-stack/renderer/solid`
 
 A Solid 2 universal renderer with `view` and `text` elements whose props are the node
 properties, plus focus props backed by `@tv-stack/focus`:
 
 ```tsx
-/** @jsxImportSource @tv-stack/renderer/solid */
+/** @jsxImportSource @js-stack/renderer/solid */
 import { createFocusEngine } from "@tv-stack/focus";
-import { render } from "@tv-stack/renderer/solid";
+import { render } from "@js-stack/renderer/solid";
 
 const focus = createFocusEngine();
 render(
@@ -541,7 +541,7 @@ document.addEventListener("keydown", (e) => focus.handleKey(e));
 ```
 
 Compile JSX with `@solidjs/compiler` (`generate: "universal"`, `moduleName:
-"@tv-stack/renderer/solid"`); JSX types come from `@tv-stack/renderer/solid/jsx-runtime`
+"@js-stack/renderer/solid"`); JSX types come from `@js-stack/renderer/solid/jsx-runtime`
 (`jsxImportSource`). Focus props: `focusable`, `focusGroup`, `focusOrder`, `autofocus`,
 `onAction`, `onFocusChange`, `onWithinChange`, `focusRef`. A `style` object sets several
 properties. `renderInto(code, node)` renders under any node (the virtual list's items),
@@ -549,15 +549,15 @@ properties. `renderInto(code, node)` renders under any node (the virtual list's 
 `focusRef` is called once the focus nodes inside the node are registered too (a group's ref sees
 its items); `focusEngine()` returns the engine given to `render`.
 
-### `@tv-stack/renderer/solid/nav`
+### `@js-stack/renderer/solid/nav`
 
 `Row`, `Column` and `Grid` for the Solid binding: a focus group with a selected index, an
 `onSelectedChanged` callback and scrolling that keeps the focused item in view, so an app does not
 wire focus and scrolling by hand. The binding never imports it (`pnpm size`: `renderer-solid-nav`).
 
 ```tsx
-/** @jsxImportSource @tv-stack/renderer/solid */
-import { Column, Grid, Row } from "@tv-stack/renderer/solid/nav";
+/** @jsxImportSource @js-stack/renderer/solid */
+import { Column, Grid, Row } from "@js-stack/renderer/solid/nav";
 
 <Column h={1080} animator={animator} scroll="edge">
   {/* Virtual: only the cards near the screen exist. */}
@@ -589,11 +589,11 @@ import { Column, Grid, Row } from "@tv-stack/renderer/solid/nav";
 | `onSelectedChanged`                                   | `(index, child)`: the focused item changed (also on the first entry).                                                        |
 | `scroll`                                              | `start` (the item at `offset` from the start, default), `edge` (only as much as needed), `center`, `none`.                   |
 | `offset`                                              | For `start`. Default: `padding`.                                                                                             |
-| `animator`, `duration`, `easing`                      | Animates scrolling (`@tv-stack/renderer/animation`); without an animator it jumps.                                           |
+| `animator`, `duration`, `easing`                      | Animates scrolling (`@js-stack/renderer/animation`); without an animator it jumps.                                           |
 | `wrap`                                                | Past the last item, the first.                                                                                               |
 | `leave`                                               | Row and Column: an arrow along the list leaves it at its ends. Default: it stops there (a held Right ends on the last card). |
 | `autofocus`, `onAction`, `onWithinChange`, `focusRef` | As on a `view`.                                                                                                              |
-| `count`, `itemSize`, `render`                         | Row and Column: virtual (`@tv-stack/renderer/virtual`); also `margin`, `preload`, `preloadItem`.                             |
+| `count`, `itemSize`, `render`                         | Row and Column: virtual (`@js-stack/renderer/virtual`); also `margin`, `preload`, `preloadItem`.                             |
 | `columns`, `itemWidth`, `itemHeight`                  | Grid: rows of `columns` cells of that size; it scrolls by rows.                                                              |
 
 Each is a group with `memory: true`, so coming back into it focuses the item it had. In a virtual
@@ -634,10 +634,10 @@ Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Ren
 
 | Renderer                             | CPU | fps avg | fps 1% low | dropped | frame p95 (ms) | rAF work avg / p95 (ms) | key handler avg / max (ms) | draw calls / frame (max) | textures (MB) | JS heap (MB) | first frame (ms) |
 | ------------------------------------ | --- | ------- | ---------- | ------- | -------------- | ----------------------- | -------------------------- | ------------------------ | ------------- | ------------ | ---------------- |
-| @tv-stack/renderer                   | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.34 / 0.80             | 0.55 / 2.6                 | 13.2 (15)                | 53.8          | 3.3          | 48               |
-| @tv-stack/renderer                   | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.13 / 0.70             | 0.23 / 2.4                 | 13.2 (15)                | 53.8          | 3.3          | 122              |
-| @tv-stack/renderer, no virtual rails | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.33 / 0.80             | 0.26 / 2.3                 | 12.6 (15)                | 37.8          | 3.4          | 45               |
-| @tv-stack/renderer, no virtual rails | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.17 / 0.90             | 0.11 / 2.2                 | 12.9 (15)                | 37.8          | 3.4          | 125              |
+| @js-stack/renderer                   | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.34 / 0.80             | 0.55 / 2.6                 | 13.2 (15)                | 53.8          | 3.3          | 48               |
+| @js-stack/renderer                   | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.13 / 0.70             | 0.23 / 2.4                 | 13.2 (15)                | 53.8          | 3.3          | 122              |
+| @js-stack/renderer, no virtual rails | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.33 / 0.80             | 0.26 / 2.3                 | 12.6 (15)                | 37.8          | 3.4          | 45               |
+| @js-stack/renderer, no virtual rails | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.17 / 0.90             | 0.11 / 2.2                 | 12.9 (15)                | 37.8          | 3.4          | 125              |
 | @solidtv/renderer                    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.27 / 0.70             | 0.19 / 1.8                 | 42.4 (66)                | 58.3          | 4.2          | 78               |
 | @solidtv/renderer                    | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.11 / 0.60             | 0.07 / 1.2                 | 42.4 (66)                | 58.3          | 4.1          | 166              |
 
@@ -704,7 +704,7 @@ runs, the build before and after (measured with the scaled focused card the benc
 - **Text pages are a quarter page tall** (2048x512, one byte per texel): the bench's 36 lines
   fill 316 rows, so its one text page is 1 MB instead of 4. More text gets more pages. 25 bytes
   gzip.
-- **`@tv-stack/renderer/image-url`** (opt-in subpath) loads each image at the size it is decoded
+- **`@js-stack/renderer/image-url`** (opt-in subpath) loads each image at the size it is decoded
   at from a resizing server; the default is unchanged. The `imageDecoder` option it plugs into
   costs 8 bytes gzip in the default build; the subpath adds 35 bytes to an app that imports it. The page's `?sized` asks for posters that `scripts/images.mjs` resized by area average:
   pixels differ inside the posters (up to 34 levels), because the picture is then the server's
@@ -739,9 +739,9 @@ picture, less work) and this build measured in the same session (`--runs 5`, `re
 
 | Renderer, key script after load        | fps avg   | fps 1% low | dropped | frame p50 / p95 / max (ms) | rAF work avg / p95 (ms) | draw calls (max) | textures (MB) | uploads (MB) | first frame (ms) |
 | -------------------------------------- | --------- | ---------- | ------- | -------------------------- | ----------------------- | ---------------- | ------------- | ------------ | ---------------- |
-| @tv-stack/renderer, main               | 54.6      | 35.7       | 16      | 18.6 / 23.6 / 49.1         | 1.67 / 5.5              | 25.8 (30)        | 56.8          | 11.1         | 434              |
-| @tv-stack/renderer                     | 54.9      | 28.4       | 19      | 18.7 / 23.3 / 47.0         | 1.65 / 5.3              | 13.2 (15)        | 53.8          | 11.2         | 415              |
-| @tv-stack/renderer, `damage`           | 54.5      | 29.6       | 22      | 18.6 / 23.6 / 46.9         | 1.64 / 5.8              | 13.2 (15)        | 53.8          | 11.2         | 430              |
+| @js-stack/renderer, main               | 54.6      | 35.7       | 16      | 18.6 / 23.6 / 49.1         | 1.67 / 5.5              | 25.8 (30)        | 56.8          | 11.1         | 434              |
+| @js-stack/renderer                     | 54.9      | 28.4       | 19      | 18.7 / 23.3 / 47.0         | 1.65 / 5.3              | 13.2 (15)        | 53.8          | 11.2         | 415              |
+| @js-stack/renderer, `damage`           | 54.5      | 29.6       | 22      | 18.6 / 23.6 / 46.9         | 1.64 / 5.8              | 13.2 (15)        | 53.8          | 11.2         | 430              |
 | @solidtv/renderer (3 sessions, ranges) | 53.1-53.3 | 23.3-23.7  | 41-47   | 18.3-18.6 / 26.1-26.6      | 1.53-1.57 / 5.0-5.1     | 42.3 (66)        | 58.3          | 55.1-55.2    | 721-859          |
 
 And run a second time in the same page, without a reload (`--runs 5 --warm`,
@@ -750,8 +750,8 @@ And run a second time in the same page, without a reload (`--runs 5 --warm`,
 
 | Renderer, second pass    | fps avg   | fps 1% low | dropped | frame p50 / p95 / max (ms)   | rAF work avg / p95 (ms) | draw calls (max) | uploads (MB) |
 | ------------------------ | --------- | ---------- | ------- | ---------------------------- | ----------------------- | ---------------- | ------------ |
-| @tv-stack/renderer, main | 56.0      | 38.4       | 10      | 17.0 / 22.6 / 38.7           | 0.91 / 2.8              | 28.4 (31)        | 7.3          |
-| @tv-stack/renderer       | 55.9      | 36.4       | 14      | 17.0 / 22.7 / 38.5           | 0.88 / 2.6              | 13.2 (17)        | 7.3          |
+| @js-stack/renderer, main | 56.0      | 38.4       | 10      | 17.0 / 22.6 / 38.7           | 0.91 / 2.8              | 28.4 (31)        | 7.3          |
+| @js-stack/renderer       | 55.9      | 36.4       | 14      | 17.0 / 22.7 / 38.5           | 0.88 / 2.6              | 13.2 (17)        | 7.3          |
 | @solidtv/renderer        | 56.5-56.6 | 27.2-28.1  | 14-18   | 16.9 / 21.4-21.6 / 51.1-51.3 | 0.31-0.32 / 1.2-1.3     | 48.3-48.4 (66)   | 7.1          |
 
 Half the draw calls and 3 MB less texture leave the TV's frame times where they were (the
@@ -1048,7 +1048,7 @@ again in the same place: a picture evicted while it was hidden is asked for agai
 - Clips are scissor rectangles: a clip inside a scaled node is clipped to its box, not to
   rounded corners.
 - Straight edges are not antialiased and text goes on whole pixels, unless the app imports
-  [`/subpixel`](#tv-stackrenderersubpixel).
+  [`/subpixel`](#js-stackrenderersubpixel).
 - No effects (blur of what is behind, masks, shaders per node).
 - On the Tizen TV measured, a canvas redrawn every frame shows at about 50 fps at most: scrolling
   is not 60 fps there. Frames that raster new titles, and some poster uploads, still take 25-50

@@ -21,7 +21,7 @@ What it adds to the federation runtime:
 - **Plugins**: one object carries the host's own hooks around a mini app load and any hook of the
   federation runtime (`beforeRequest`, `fetch`, `loadEntry`, `createScript`, `errorLoadRemote`,
   ...), so a later package can rewrite URLs, serve from a local cache, verify signatures or roll
-  back (see [Plugin hooks](#plugin-hooks); `@tv-stack/hot-update` is such a plugin).
+  back (see [Plugin hooks](#plugin-hooks); `@js-stack/hot-update` is such a plugin).
 - **Mini app convention**: `defineMiniApp` and an exposed `./entry` (`@js-stack/micro/remote`).
 - **Build preset**: `@module-federation/vite` with the singletons filled in from package.json and
   a manifest (`@js-stack/micro/vite`). `preset: "tv"` adds what TVs and other old engines need:
@@ -357,7 +357,7 @@ The order of one `host.load(name)`: `beforeLoadApp` â†’ (register the remote) â†
 
 ### Hot updates
 
-[`@tv-stack/hot-update`](../hot-update/README.md) is built on these hooks: `beforeLoadApp` picks
+[`@js-stack/hot-update`](../hot-update/README.md) is built on these hooks: `beforeLoadApp` picks
 the stored or built-in version, `fetch` serves the mini app's manifest from verified local bytes,
 `loadEntry` imports the remote entry from them, and `createScript`/`createLink` refuse a file of
 the release asked for by URL.
@@ -472,7 +472,7 @@ On the docs site: https://tv-stack.github.io/micro/limits
 - **CORS.** The host fetches each mini app's manifest and modules across origins.
 - **No manifest, no compat check.** A `remoteEntry.js` URL skips it.
 - **Hooks do not see every chunk** of an ES module remote (see [Plugin hooks](#plugin-hooks));
-  `@tv-stack/hot-update` works around it.
+  `@js-stack/hot-update` works around it.
 
 ## License
 

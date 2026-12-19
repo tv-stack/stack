@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { RendererOptions } from "@tv-stack/renderer";
-import { subpixel } from "@tv-stack/renderer/subpixel";
+import type { RendererOptions } from "@js-stack/renderer";
+import { subpixel } from "@js-stack/renderer/subpixel";
 import { fakeRenderer } from "./fake-gl";
 
 // The pixels are checked in Chrome by scripts/subpixel-check.mjs; here, what the CPU hands to the GPU.

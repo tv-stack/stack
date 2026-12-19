@@ -45,7 +45,7 @@ Rules when changing it:
   `refused` does) and restore it in `toMicroError`.
 - ES module remotes are loaded with `import()`: `createScript` does not run for them and the
   remote's other chunks pass no hook. Say so if a change relies on seeing every file.
-  `@tv-stack/hot-update` loads every chunk from verified `blob:` URLs for that reason; a change to
+  `@js-stack/hot-update` loads every chunk from verified `blob:` URLs for that reason; a change to
   the hooks it uses (`beforeLoadApp`, `fetch`, `loadEntry`, `createScript`, `createLink`) needs
   its tests and `pnpm example:check` to pass (see the `stack-hot-update` skill).
 - A new option, hook, error code or default goes into `packages/micro/README.md` (the tables) in
@@ -82,7 +82,7 @@ pnpm build && pnpm example:check                 # the production build in headl
 pnpm --filter "./examples/*" --parallel preview  # serve the production build yourself
 ```
 
-The host loads hello through `@tv-stack/hot-update` by default; open
+The host loads hello through `@js-stack/hot-update` by default; open
 http://localhost:5180/?direct to load it from the mini app's own server with micro alone. The
 examples import the packages from their `dist`: after changing a package, rebuild it (`pnpm dev`
 does) before looking at the example. Vite configs compile Solid JSX with `solidJsx`

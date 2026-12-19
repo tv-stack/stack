@@ -48,7 +48,7 @@ What each change needs:
 
 The runtime logs its own warnings to stderr in failing-load tests; that is expected.
 
-## Unit tests of @tv-stack/hot-update
+## Unit tests of @js-stack/hot-update
 
 `packages/hot-update/test/fixtures.ts`:
 
@@ -165,7 +165,7 @@ No NativeScript is installed in the repository, and none is needed:
 The real bundle is checked by `pnpm --dir examples/renderer-bench/nativescript bundle` (see the
 `stack-nativescript` skill); a simulator run needs Xcode.
 
-## Unit tests of @tv-stack/focus and @tv-stack/renderer
+## Unit tests of @tv-stack/focus and @js-stack/renderer
 
 The focus engine has no DOM: `packages/focus/test/engine.test.ts` builds trees with `add` and
 `rect` functions and asserts `move()`'s `to`, `rule` and `entry` (say which rule decided in the

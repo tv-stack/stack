@@ -1,7 +1,7 @@
-// @tv-stack/renderer/solid/nav: Row, Column and Grid for the Solid binding. Each is a focus group
+// @js-stack/renderer/solid/nav: Row, Column and Grid for the Solid binding. Each is a focus group
 // with a selected index, an `onSelectedChanged` callback, and scrolling that keeps the focused
 // item in view (animated with an Animator; Row and Column can be virtual lists). Import it from
-// "@tv-stack/renderer/solid/nav"; the binding never imports it.
+// "@js-stack/renderer/solid/nav"; the binding never imports it.
 import { children, onCleanup, type Element as SolidElement } from "solid-js";
 import type { ActionHandler, FocusEngine, FocusNode, GroupOptions } from "@tv-stack/focus";
 import type { Animator, Easing } from "../animation";

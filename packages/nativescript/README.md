@@ -3,7 +3,7 @@
 **Docs: https://tv-stack.github.io/nativescript/** (English) and
 https://tv-stack.github.io/vi/nativescript/ (Vietnamese).
 
-Runs a `@tv-stack/renderer` app on Apple TV (tvOS) from the same `src/` as its web build. tvOS has
+Runs a `@js-stack/renderer` app on Apple TV (tvOS) from the same `src/` as its web build. tvOS has
 no browser and no WebView, so the app runs in [NativeScript](https://docs.nativescript.org/)
 instead: JavaScript on V8 inside a native app, with the renderer drawing WebGL1 into an
 `@nativescript/canvas` view. A small `nativescript/` project beside `src/` holds the native app;
@@ -36,7 +36,7 @@ Apple TV support in NativeScript is new: it ships on the `tvos` npm dist-tags on
 ## Install
 
 In the `nativescript/` project (its own pnpm root, see [Project](#project)), next to the app's own
-runtime dependencies (`@tv-stack/renderer`, `solid-js`, `@solidjs/universal`, whatever `src/`
+runtime dependencies (`@js-stack/renderer`, `solid-js`, `@solidjs/universal`, whatever `src/`
 imports: the project resolves modules on its own). The example's
 [`package.json`](../../examples/renderer-bench/nativescript/package.json) is a complete list.
 
@@ -166,7 +166,7 @@ The module is ESM; `require()` of it needs Node 22.12 or newer.
 `withTvStack(config, options)` changes `@nativescript/webpack`'s config (a webpack-chain `Config`):
 
 - `.tsx` and `.jsx` files go through the Solid JSX loader (`@tv-stack/nativescript/webpack-loader`):
-  `@solidjs/compiler` in universal mode for `@tv-stack/renderer/solid`, as the web build's Vite
+  `@solidjs/compiler` in universal mode for `@js-stack/renderer/solid`, as the web build's Vite
   plugin does, then TypeScript's types stripped.
 - `.tsx` and `.jsx` resolve, and `./a.js` finds `./a.ts`, as in Vite.
 - Packages resolve with the `browser`, `import`, `module` and mode (`development`/`production`)
@@ -185,7 +185,7 @@ The module is ESM; `require()` of it needs Node 22.12 or newer.
 | Option       | Default                                    | What it does                                                                                                                                                                        |
 | ------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src`        | every `.tsx`/`.jsx` outside `node_modules` | The app's source folders, which get the JSX loader. Relative to the project folder.                                                                                                 |
-| `jsx`        | `{}`                                       | Loader options: `moduleName` (default `"@tv-stack/renderer/solid"`), `moduleNames` (`[{ test, moduleName }]`, per file by a regular expression string), `generate` (`"universal"`). |
+| `jsx`        | `{}`                                       | Loader options: `moduleName` (default `"@js-stack/renderer/solid"`), `moduleNames` (`[{ test, moduleName }]`, per file by a regular expression string), `generate` (`"universal"`). |
 | `alias`      | `{}`                                       | Import names to paths, as `resolve.alias` in the Vite config.                                                                                                                       |
 | `stubs`      | `[]`                                       | Packages with no Apple TV build that pages the app does not open there still import: each resolves to an empty module.                                                              |
 | `publicDir`  | none                                       | The web build's `public/`, copied to the app folder.                                                                                                                                |
@@ -329,7 +329,7 @@ pnpm exec webpack --config webpack.config.js --env tvos --env platform=tvos --en
   the frame gate and the lifecycle, `runTvApp` on a mocked `@nativescript/core`, the webpack helper
   on a fake webpack-chain config and the loader on real sources.
 - The renderer bench's unchanged `src/` bundled by the real `@nativescript/webpack` (`tvos` tag)
-  with `withTvStack`: one `solid-js`, its client build, JSX compiled for `@tv-stack/renderer/solid`,
+  with `withTvStack`: one `solid-js`, its client build, JSX compiled for `@js-stack/renderer/solid`,
   the posters and fonts copied.
 - Not run here: a simulator or device build (it needs Xcode).
 

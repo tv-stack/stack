@@ -1,4 +1,4 @@
-// The browser globals an app on @tv-stack/renderer reads that `@nativescript/canvas-polyfill`
+// The browser globals an app on @js-stack/renderer reads that `@nativescript/canvas-polyfill`
 // lacks, or installs in a shape the app cannot use. Install them after the polyfill and before
 // the app's own code runs.
 import { createHostEvent, createListenerMap, propagationStopped, type HostEvent, type HostListener } from "./events";

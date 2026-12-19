@@ -1,6 +1,6 @@
 # Renderer bench
 
-The benchmark of `@tv-stack/renderer` against `@solidtv/renderer` 2.1.0 with `@solidtv/solid`
+The benchmark of `@js-stack/renderer` against `@solidtv/renderer` 2.1.0 with `@solidtv/solid`
 2.0.0-1 and against `@lightningjs/renderer` 3.15.0: the same screen built three times
 (`tvstack.html`, `src/tvstack/`; `solidtv.html`, `src/solidtv/`; `lightning.html`,
 `src/lightning/`) and the same scripted remote keys run on each. The three-way results are under
@@ -40,7 +40,7 @@ Two scenes, picked by a parameter of the page:
   the page by less than a screen, so a row leaves while it is off the screen. The rows are 381 to
   704 px tall (wide rail 381, poster rail 516, list 636, banner 644, grid 681, featured 704). The
   bench windows them itself, the same way on both pages, so both make and drop the same rows at the
-  same keys; `createVirtualList` of `@tv-stack/renderer/virtual` now takes `itemSize` as a function
+  same keys; `createVirtualList` of `@js-stack/renderer/virtual` now takes `itemSize` as a function
   of the index and could make the rows of our page instead. `@solidtv/solid` offers
   `VirtualColumn` (a fixed number of items around the selection, re-sliced as it moves) and
   `LazyColumn` (mounts items ahead as focus goes down, never removes them); neither places rows of
@@ -416,7 +416,7 @@ Images uploaded again: image pixels uploaded during the whole run less the scene
 while scrolling down, so the uploads there go up although fewer images are sent. Dropped frames
 move by about 20 between launches (generated at 128 MB: 129 to 180).
 
-### Where `@tv-stack/renderer` is weaker here
+### Where `@js-stack/renderer` is weaker here
 
 - **CPU work per frame grows with nodes.** rAF work on the TV is 1.7 ms average (p95 5.8) for 274
   nodes against solidtv's 1.3 (4.8) for 418, and 3.3 ms (p95 8.5) with every row made (1790 nodes)

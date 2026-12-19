@@ -1,6 +1,6 @@
-// @tv-stack/renderer/animation: tweens (in milliseconds) and springs on x, y, scale and alpha,
+// @js-stack/renderer/animation: tweens (in milliseconds) and springs on x, y, scale and alpha,
 // driven by the renderer's frame loop (frames run only while something moves). Import it from
-// "@tv-stack/renderer/animation".
+// "@js-stack/renderer/animation".
 import type { Node } from "./node";
 import type { Renderer } from "./renderer";
 

@@ -32,7 +32,7 @@ importers:
       '@tv-stack/nativescript':
         specifier: link:../../../packages/nativescript
         version: link:../../../packages/nativescript
-      '@tv-stack/renderer':
+      '@js-stack/renderer':
         specifier: link:../../../packages/renderer
         version: link:../../../packages/renderer
       solid-js:

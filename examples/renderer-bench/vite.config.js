@@ -5,7 +5,7 @@ import { LEGACY_POLYFILLS } from "@js-stack/micro/polyfills";
 const page = (name) => fileURLToPath(new URL(`./${name}.html`, import.meta.url));
 
 // Solid JSX in universal mode, for the runtime of each app: src/solidtv (and @solidtv/solid's own
-// .jsx files) on @solidtv/solid, the rest on @tv-stack/renderer/solid.
+// .jsx files) on @solidtv/solid, the rest on @js-stack/renderer/solid.
 const universalJsx = {
   name: "solid-universal-jsx",
   enforce: "pre",
@@ -15,7 +15,7 @@ const universalJsx = {
       const { transformAsync } = await import("@solidjs/compiler");
       const moduleName = /\/src\/solidtv\/|\/@solidtv\/solid\//.test(id)
         ? "@solidtv/solid"
-        : "@tv-stack/renderer/solid";
+        : "@js-stack/renderer/solid";
       const out = await transformAsync(code, { filename: id, moduleName, generate: "universal", sourceMap: true });
       return { code: out.code, map: out.map };
     },

@@ -1,5 +1,5 @@
 {
-  "name": "@tv-stack/renderer",
+  "name": "@js-stack/renderer",
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
   "description": "A TV renderer: a retained node tree drawn with WebGL1 on demand by one shader in as few draw calls as textures and clips allow, with Canvas2D text in an alpha atlas, shelf-packed image atlases under a byte budget, rows and columns, and opt-in animation, virtual lists, an fps overlay, live canvas and video textures, resizing, exact places with antialiased edges for video, and Solid 2 JSX.",

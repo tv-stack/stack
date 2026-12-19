@@ -1,4 +1,4 @@
-// Checks the pixels of @tv-stack/renderer/subpixel in headless Chrome: things that move 0.3 px a frame
+// Checks the pixels of @js-stack/renderer/subpixel in headless Chrome: things that move 0.3 px a frame
 // move by even steps, what is on whole pixels is drawn as without the option, boxes that share an edge
 // show no seam, a frame drawn after others is the frame drawn first, and (with the option and without)
 // an icon put where a freed picture was in the atlas shows nothing of it at its edges. Run `pnpm build` first

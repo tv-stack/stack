@@ -4,7 +4,7 @@ A focus engine for TV apps, in plain TypeScript: no DOM, no timers, no renderer.
 of **groups** and **items**, the focused item, and moves focus with the remote's arrows. Every
 move says which rule decided it, so a wrong move can be explained from a log line.
 
-It works with any view layer: `@tv-stack/renderer/solid` uses it (the `focusable` and
+It works with any view layer: `@js-stack/renderer/solid` uses it (the `focusable` and
 `focusGroup` props), and a DOM app can use it with `rect` functions that read the elements.
 
 **Status: step 0 (a spike).** Not published yet.
@@ -162,7 +162,7 @@ saved after the microtasks of the current turn (after the Solid binding's `autof
 wins over). `save(key, group)` and `restore(key, group)` do it by hand; `forget(key)` drops it.
 A step that no longer exists falls back to that group's own entry (its memory, else its first
 item). For virtual lists, pass `reveal(group, order)`: called when an item is not made yet, it
-makes it (`revealFocus` of `@tv-stack/renderer/solid/nav` does it for its rows and columns).
+makes it (`revealFocus` of `@js-stack/renderer/solid/nav` does it for its rows and columns).
 
 ## Old TV engines
 

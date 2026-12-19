@@ -122,7 +122,7 @@ export interface Batch {
   scissor: Scissor | null;
 }
 
-/** The WebGL resources and calls. `@tv-stack/renderer/subpixel` extends it with its own shaders. */
+/** The WebGL resources and calls. `@js-stack/renderer/subpixel` extends it with its own shaders. */
 export class GLBackend {
   declare gl: WebGLRenderingContext;
   declare canvas: HTMLCanvasElement;

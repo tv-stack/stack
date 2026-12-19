@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { HotUpdateError, MANIFEST_FORMAT, verifyManifest, webCrypto, type ChannelRelease } from "@tv-stack/hot-update";
-import { jsCrypto } from "@tv-stack/hot-update/js-crypto";
-import { signPayload } from "@tv-stack/hot-update/node";
+import { HotUpdateError, MANIFEST_FORMAT, verifyManifest, webCrypto, type ChannelRelease } from "@js-stack/hot-update";
+import { jsCrypto } from "@js-stack/hot-update/js-crypto";
+import { signPayload } from "@js-stack/hot-update/node";
 import { testKey } from "./fixtures";
 
 const key = testKey("k1");

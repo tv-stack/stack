@@ -7,8 +7,8 @@ description: Keep tv-stack packages small and runnable on old TV engines - optio
 
 ## Opt-in: an app pays only for what it imports
 
-- Each optional part is a subpath export (`@js-stack/micro/solid`, `@tv-stack/hot-update/js-crypto`,
-  `@js-stack/api/auth`, `@js-stack/api/solid`, `@tv-stack/renderer/animation`,
+- Each optional part is a subpath export (`@js-stack/micro/solid`, `@js-stack/hot-update/js-crypto`,
+  `@js-stack/api/auth`, `@js-stack/api/solid`, `@js-stack/renderer/animation`,
   `@js-stack/player/youtube`), built from its own
   `src/<sub>.ts`. The root entry (`src/index.ts`) and the modules it imports never import a
   subpath. Types may be shared through a types-only file (`src/types.ts`).

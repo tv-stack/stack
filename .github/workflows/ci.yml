@@ -32,9 +32,9 @@ jobs:
       # The rest read the build above.
       - run: pnpm size
       - run: pnpm legacy
-      # The pixels of @tv-stack/renderer/subpixel in headless Chrome: even steps, no seams.
+      # The pixels of @js-stack/renderer/subpixel in headless Chrome: even steps, no seams.
       - run: pnpm subpixel:check
-      # The pixels of @tv-stack/renderer/backdrop in headless Chrome: blurred, tinted, drawn again only when what is behind changes.
+      # The pixels of @js-stack/renderer/backdrop in headless Chrome: blurred, tinted, drawn again only when what is behind changes.
       - run: pnpm backdrop:check
       # The built example in headless Chrome (the runner's /usr/bin/google-chrome).
       - run: pnpm example:check

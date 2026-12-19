@@ -1,5 +1,5 @@
-// @tv-stack/renderer/resize: another stage size or pixel ratio at run time. Import it from
-// "@tv-stack/renderer/resize". A renderer whose size never changes does without it.
+// @js-stack/renderer/resize: another stage size or pixel ratio at run time. Import it from
+// "@js-stack/renderer/resize". A renderer whose size never changes does without it.
 import { DIRTY_CHILD, DIRTY_TRANSFORM, DIRTY_VISUAL, type Node } from "./node";
 import type { DrawState, Renderer, RendererOwner } from "./renderer";
 

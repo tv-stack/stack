@@ -1,5 +1,5 @@
-// @tv-stack/renderer/dynamic-texture: live pixels (a canvas, a video, a bitmap) drawn by a node,
-// uploaded in place. Import it from "@tv-stack/renderer/dynamic-texture". The renderer only asks a
+// @js-stack/renderer/dynamic-texture: live pixels (a canvas, a video, a bitmap) drawn by a node,
+// uploaded in place. Import it from "@js-stack/renderer/dynamic-texture". The renderer only asks a
 // node's `texture` what to draw (`NodeTexture`); all of it is here, so an app without it pays nothing.
 import type { Entry, Page } from "./atlas";
 import { DIRTY_CHILD, DIRTY_TRANSFORM, DIRTY_VISUAL, type Node, type NodeTexture } from "./node";

@@ -9,7 +9,7 @@
     "experimentalDecorators": true,
     "lib": ["ESNext", "DOM"],
     "jsx": "preserve",
-    "jsxImportSource": "@tv-stack/renderer/solid",
+    "jsxImportSource": "@js-stack/renderer/solid",
     "types": ["@nativescript/types"]
   },
   "include": ["app/**/*"],

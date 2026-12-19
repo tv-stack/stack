@@ -1,6 +1,6 @@
 ---
 name: stack-nativescript
-description: Work on @tv-stack/nativescript, the host that runs a @tv-stack/renderer app on Apple TV (tvOS) through NativeScript from the same src/ as its web build - the shims over @nativescript/canvas-polyfill, the canvas binding, the Siri Remote and the Menu rule, the frame gate and lifecycle, runTvApp, the @nativescript/webpack helper and its Solid JSX loader, the example's NativeScript project (examples/renderer-bench/nativescript), and what can be checked without Xcode. Use when changing any of these, adding an Apple TV project to an app, or debugging an app that runs on the web but not on Apple TV.
+description: Work on @tv-stack/nativescript, the host that runs a @js-stack/renderer app on Apple TV (tvOS) through NativeScript from the same src/ as its web build - the shims over @nativescript/canvas-polyfill, the canvas binding, the Siri Remote and the Menu rule, the frame gate and lifecycle, runTvApp, the @nativescript/webpack helper and its Solid JSX loader, the example's NativeScript project (examples/renderer-bench/nativescript), and what can be checked without Xcode. Use when changing any of these, adding an Apple TV project to an app, or debugging an app that runs on the web but not on Apple TV.
 ---
 
 # @tv-stack/nativescript

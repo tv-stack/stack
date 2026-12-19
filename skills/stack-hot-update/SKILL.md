@@ -1,9 +1,9 @@
 ---
 name: stack-hot-update
-description: Work on @tv-stack/hot-update - createHotUpdate (launch choice, pending versions, rollback after a ready timeout or failed starts, markReady, applyNow), the signed channel manifest (ECDSA P-256, seq, rollout, kill switch, minShell and shared compat), loading every file of a release from verified bytes as blob: modules (the links the CLI records), the IndexedDB store, WebCrypto and the JavaScript crypto fallback, the hot-update CLI (keygen, build, publish, verify, csp) and keys, the example releases and CDN, and the Tizen/webOS/Android templates. Use when changing packages/hot-update, examples/host/scripts, or when an update, a rollback or a release build misbehaves.
+description: Work on @js-stack/hot-update - createHotUpdate (launch choice, pending versions, rollback after a ready timeout or failed starts, markReady, applyNow), the signed channel manifest (ECDSA P-256, seq, rollout, kill switch, minShell and shared compat), loading every file of a release from verified bytes as blob: modules (the links the CLI records), the IndexedDB store, WebCrypto and the JavaScript crypto fallback, the hot-update CLI (keygen, build, publish, verify, csp) and keys, the example releases and CDN, and the Tizen/webOS/Android templates. Use when changing packages/hot-update, examples/host/scripts, or when an update, a rollback or a release build misbehaves.
 ---
 
-# @tv-stack/hot-update
+# @js-stack/hot-update
 
 Read `AGENTS.md`, `packages/hot-update/README.md` (the user docs) and the `stack-micro` skill
 first: hot-update is a `MicroPlugin`. The long form of the docs is

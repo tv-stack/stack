@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DIRTY_CHILD, DIRTY_LAYOUT, Node, runLayout } from "@tv-stack/renderer";
+import { DIRTY_CHILD, DIRTY_LAYOUT, Node, runLayout } from "@js-stack/renderer";
 
 const box = (w: number, h: number, more = {}) => new Node({ w, h, ...more });
 // Where the layout put each child (its own x and y are added to it when drawn).

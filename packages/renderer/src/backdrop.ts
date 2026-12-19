@@ -1,5 +1,5 @@
-// @tv-stack/renderer/backdrop: a node drawn as a blurred, tinted copy of what is drawn behind it (a
-// frosted panel over the page). Import it from "@tv-stack/renderer/backdrop". The renderer only asks a
+// @js-stack/renderer/backdrop: a node drawn as a blurred, tinted copy of what is drawn behind it (a
+// frosted panel over the page). Import it from "@js-stack/renderer/backdrop". The renderer only asks a
 // node's `texture` what to draw (`NodeTexture`); all of it is here, so an app without it pays nothing.
 //
 // How: before the frame is drawn, the quads drawn before the node (in draw order) are drawn again into

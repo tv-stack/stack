@@ -1,6 +1,6 @@
 {
   "app": "tvstack-focus",
-  "renderer": "@tv-stack/renderer",
+  "renderer": "@js-stack/renderer",
   "tap": {
     "presses": 65,
     "moves": 65,
@@ -53,7 +53,7 @@
   "runs": [
     {
       "app": "tvstack-focus",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "tap": {
         "presses": 65,
         "moves": 65,
@@ -122,7 +122,7 @@
     },
     {
       "app": "tvstack-focus",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "tap": {
         "presses": 65,
         "moves": 65,
@@ -191,7 +191,7 @@
     },
     {
       "app": "tvstack-focus",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "tap": {
         "presses": 65,
         "moves": 65,

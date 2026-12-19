@@ -66,7 +66,7 @@ export interface NodeOwner {
 
 /**
  * What a node's `texture` draws: an object that brings its own pixels and its own code, so the
- * renderer holds none of it. `createDynamicTexture` of `@tv-stack/renderer/dynamic-texture` makes one.
+ * renderer holds none of it. `createDynamicTexture` of `@js-stack/renderer/dynamic-texture` makes one.
  */
 export interface NodeTexture {
   /**
@@ -118,7 +118,7 @@ export interface NodeProps {
   src?: string | null;
   /**
    * Live pixels (a canvas, a video) drawn over the fill in place of `src`: a texture made with
-   * `createDynamicTexture` of `@tv-stack/renderer/dynamic-texture`.
+   * `createDynamicTexture` of `@js-stack/renderer/dynamic-texture`.
    */
   texture?: NodeTexture | null;
   /**

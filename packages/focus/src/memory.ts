@@ -8,7 +8,7 @@ export interface FocusMemoryOptions {
   /**
    * Called when a saved item is not in its group (a virtual list that has not made it yet): make
    * the child of `group` with this `order` exist, then restoring goes on. `revealFocus` of
-   * `@tv-stack/renderer/solid/nav` does it for its rows, columns and grids.
+   * `@js-stack/renderer/solid/nav` does it for its rows, columns and grids.
    */
   reveal?(group: FocusNode, order: number): void;
 }

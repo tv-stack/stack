@@ -186,7 +186,7 @@ describe("bindCanvas", () => {
   });
 
   it("is the canvas createRenderer() makes and draws on", async () => {
-    const { createRenderer } = await import("@tv-stack/renderer");
+    const { createRenderer } = await import("@js-stack/renderer");
     const host = createFakeHost();
     const contexts: string[] = [];
     const view = {

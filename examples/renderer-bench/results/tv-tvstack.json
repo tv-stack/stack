@@ -1,6 +1,6 @@
 {
   "app": "tvstack",
-  "renderer": "@tv-stack/renderer",
+  "renderer": "@js-stack/renderer",
   "frames": 575,
   "durationMs": 10457,
   "fpsAvg": 54.88,
@@ -27,7 +27,7 @@
   "runs": [
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "frames": 575,
       "durationMs": 10454,
       "fpsAvg": 55,
@@ -54,7 +54,7 @@
     },
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "frames": 577,
       "durationMs": 10477,
       "fpsAvg": 55.08,
@@ -81,7 +81,7 @@
     },
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "frames": 573,
       "durationMs": 10440,
       "fpsAvg": 54.88,
@@ -108,7 +108,7 @@
     },
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "frames": 575,
       "durationMs": 10491,
       "fpsAvg": 54.81,
@@ -135,7 +135,7 @@
     },
     {
       "app": "tvstack",
-      "renderer": "@tv-stack/renderer",
+      "renderer": "@js-stack/renderer",
       "frames": 572,
       "durationMs": 10457,
       "fpsAvg": 54.7,
