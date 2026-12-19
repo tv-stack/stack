@@ -107,6 +107,18 @@ export interface RendererOptions {
    */
   imageRetry?: number[];
   /**
+   * Every picture a node asks for goes on the atlas, in the order asked: each load starts at once
+   * (no limit of 6 at a time), a node in a subtree the draw order leaves out (`hidden`, or under a
+   * parent at alpha 0) loads its picture and rasters its text as soon as it is made, and a picture
+   * whose node took another `src` before it came is uploaded all the same. With a decoder that
+   * resolves in the order it was called, what is on the atlas, and where, then follows the nodes and
+   * the frames drawn, never the time a load took, and a restored context puts it back in the order
+   * of the tree. For an offline render (video), whose frames must be the same in every process: a
+   * place in the atlas changes how texture coordinates round. Give it budgets that hold every
+   * picture. Default `false`.
+   */
+  loadAll?: boolean;
+  /**
    * Redraws only the part of the screen that changed (needs a preserved drawing buffer, which
    * costs a copy on some GPUs). Default `false`.
    */
@@ -417,6 +429,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const pageSize = Math.min(options.atlasSize || 2048, maxTexture);
   const uploadBudget = options.uploadBudget === undefined ? 4 : options.uploadBudget;
   const uploadByteBudget = options.uploadByteBudget === undefined ? 2 * 1024 * 1024 : options.uploadByteBudget;
+  const loadAll = !!options.loadAll;
+  const nodeLoads = loadAll ? Infinity : NODE_LOADS;
   /** Whether a decoded picture (its next band) fits in this frame's uploads: its time and bytes. */
   const fitsFrame = (p: Pending): boolean => {
     const d = p.decoded!;
@@ -905,7 +919,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   // Pictures nodes asked for that wait for a load (`NODE_LOADS`), in the order they were asked for.
   const waitingNodes = new Map<string, { p: Pending; url: string; w: number; h: number; fit: number }>();
   function pumpNodes(): void {
-    while (nodeDecodes < NODE_LOADS && waitingNodes.size) {
+    while (nodeDecodes < nodeLoads && waitingNodes.size) {
       let q!: { p: Pending; url: string; w: number; h: number; fit: number };
       waitingNodes.forEach((v) => (q = v));
       const key = q.p.key;
@@ -1166,8 +1180,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     while (ready.length && (force || fitsFrame(ready[0]!))) {
       const p = ready[0]!;
       // No node draws it any more (a reused card took another image before this one came, a node
-      // was dropped): not uploaded. A node that asks for it again has it decoded again.
-      if (!variantUsers.has(p.key) && !imageUsers.has(p.key)) {
+      // was dropped): not uploaded. A node that asks for it again has it decoded again. With
+      // `loadAll` it goes all the same: whether it came in time must not change the atlas.
+      if (!loadAll && !variantUsers.has(p.key) && !imageUsers.has(p.key)) {
         if (p.entry) {
           images.evict(p.entry);
           continue;
@@ -1319,8 +1334,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // A node the draw order leaves out is never near: what it would load is not drawn, so it would be
     // evicted first and asked for again at once, in a loop for as long as the GPU is full (a page
     // kept hidden behind the one shown). It loads once it shows (`update` writes it again then).
+    // With `loadAll` it loads all the same (an offline render, whose atlas must follow the tree).
     const near =
-      !st.hid &&
+      (loadAll || !st.hid) &&
       ax + w + preload > 0 &&
       ax - preload < canvas.width &&
       ay + h + preload > 0 &&
@@ -1560,7 +1576,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     st.textEntries.length = lines.length;
     let ready = true;
     for (let i = 0; i < lines.length; i++) {
-      let e = (inView && !st.hid) || near ? textEntry(node, keys[i]!, lines[i]!.text, t!) : texts.get(keys[i]!) || null;
+      let e =
+        (inView && (loadAll || !st.hid)) || near
+          ? textEntry(node, keys[i]!, lines[i]!.text, t!)
+          : texts.get(keys[i]!) || null;
       // Short of GPU memory, a layer's line far off the screen gives its place up, as a picture does.
       if (e && L > 0 && !near && tight()) {
         givenUp.push(e);
@@ -1569,7 +1588,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
       st.textEntries[i] = e;
       if (!e) ready = false;
-      if (!e && !((inView && !st.hid) || near)) waits = true;
+      if (!e && !((inView && (loadAll || !st.hid)) || near)) waits = true;
     }
     // In a text group, its lines show only with those of every other text node of the group.
     let group: Node | null = lines.length ? node : null;
@@ -1703,7 +1722,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const ax = x + offsets[L * 2]!;
     const ay = y + offsets[L * 2 + 1]!;
     const near =
-      !st.hid &&
+      (loadAll || !st.hid) &&
       ax + w + preload > 0 &&
       ax - preload < canvas.width &&
       ay + h + preload > 0 &&
