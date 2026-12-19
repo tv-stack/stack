@@ -8,7 +8,7 @@ import {
   type RemoteButton,
   type RemoteOptions,
   type RemotePress,
-} from "@tv-stack/nativescript";
+} from "@vie-stack/nativescript";
 import { createFakeHost } from "./fake-host";
 
 // UIGestureRecognizerState
@@ -183,7 +183,7 @@ describe("bindRemote", () => {
     const a = setup();
     bindRemote(a.bridge, a.window, { runtime: a.runtime });
     expect(a.runtime.UIGestureRecognizer.made).toHaveLength(1);
-    expect(a.runtime.UIGestureRecognizer.made[0]!.options).toEqual({ name: "TvStackRemoteRecognizer" });
+    expect(a.runtime.UIGestureRecognizer.made[0]!.options).toEqual({ name: "VieStackRemoteRecognizer" });
   });
 
   it("throws without UIKit", () => {

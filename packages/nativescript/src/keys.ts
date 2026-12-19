@@ -1,5 +1,5 @@
 // Remote buttons to DOM-shaped key events, so key handlers written for the browser (and
-// @tv-stack/focus) work unchanged.
+// @vie-stack/focus) work unchanged.
 import { createHostEvent, type HostEvent } from "./events";
 
 /** A button of the Siri Remote that the app gets as a key. */
@@ -13,7 +13,7 @@ export interface RemoteKey {
 
 /**
  * The key each button raises: the arrows, `Enter` for Select, `Backspace` (8) for Menu, which
- * `@tv-stack/focus` maps to `back`, and `MediaPlayPause` (179) for Play/Pause.
+ * `@vie-stack/focus` maps to `back`, and `MediaPlayPause` (179) for Play/Pause.
  */
 export const REMOTE_KEYS: Readonly<Record<RemoteButton, RemoteKey>> = {
   up: { key: "ArrowUp", keyCode: 38 },

@@ -1,9 +1,9 @@
 ---
 name: stack-nativescript
-description: Work on @tv-stack/nativescript, the host that runs a @js-stack/renderer app on Apple TV (tvOS) through NativeScript from the same src/ as its web build - the shims over @nativescript/canvas-polyfill, the canvas binding, the Siri Remote and the Menu rule, the frame gate and lifecycle, runTvApp, the @nativescript/webpack helper and its Solid JSX loader, the example's NativeScript project (examples/renderer-bench/nativescript), and what can be checked without Xcode. Use when changing any of these, adding an Apple TV project to an app, or debugging an app that runs on the web but not on Apple TV.
+description: Work on @vie-stack/nativescript, the host that runs a @js-stack/renderer app on Apple TV (tvOS) through NativeScript from the same src/ as its web build - the shims over @nativescript/canvas-polyfill, the canvas binding, the Siri Remote and the Menu rule, the frame gate and lifecycle, runTvApp, the @nativescript/webpack helper and its Solid JSX loader, the example's NativeScript project (examples/renderer-bench/nativescript), and what can be checked without Xcode. Use when changing any of these, adding an Apple TV project to an app, or debugging an app that runs on the web but not on Apple TV.
 ---
 
-# @tv-stack/nativescript
+# @vie-stack/nativescript
 
 Read `AGENTS.md` and `packages/nativescript/README.md` first. tvOS has no browser and no WebView:
 the app runs in NativeScript (V8 in a native app), `@nativescript/canvas` gives a WebGL view, and
@@ -22,7 +22,7 @@ lacks so a browser app runs unchanged.
 | `src/lifecycle.ts`      | `createFrameGate` (wraps `requestAnimationFrame`), `bindLifecycle` (`suspend`/`resume`).                         |
 | `src/app.ts`            | `./app`: `runTvApp`, the only module that imports NativeScript.                                                  |
 | `src/nativescript.d.ts` | The few NativeScript types `./app` uses, for this repo's type check (nothing of NativeScript is installed here). |
-| `src/webpack.ts`        | `./webpack` (Node only): `withTvStack` on a webpack-chain config.                                                |
+| `src/webpack.ts`        | `./webpack` (Node only): `withVieStack` on a webpack-chain config.                                               |
 | `src/webpack-loader.ts` | `./webpack-loader` (Node only): `@solidjs/compiler` (universal) then `typescript.transpileModule`.               |
 
 ## Rules
@@ -47,7 +47,7 @@ lacks so a browser app runs unchanged.
 
 ## The example
 
-`examples/renderer-bench/nativescript` runs the bench's `src/tvstack/main.tsx`, unchanged. It is
+`examples/renderer-bench/nativescript` runs the bench's `src/viestack/main.tsx`, unchanged. It is
 its own pnpm root (not in the repository's workspace or CI) and links the packages' `dist`, so run
 `pnpm build` at the root first (it also writes the posters into `public/img`).
 
@@ -68,7 +68,7 @@ On a Mac with Xcode and the tvOS platform, from that folder (not run in this rep
 LC_ALL=en_US.UTF-8 pnpm exec ns run tvos --emulator --no-hmr
 ```
 
-`tvs build tvos` and `tvs run tvos` of `@tv-stack/cli` run the same commands from an app's root
+`tvs build tvos` and `tvs run tvos` of `@vie-stack/cli` run the same commands from an app's root
 (its `tvs.config.ts`, `tvos.project` default `nativescript`); keep the two in step (see the
 `stack-cli` skill).
 

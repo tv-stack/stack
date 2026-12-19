@@ -1,4 +1,4 @@
-// The webpack loader `withTvStack` (`@tv-stack/nativescript/webpack`) puts on .tsx and .jsx files:
+// The webpack loader `withVieStack` (`@vie-stack/nativescript/webpack`) puts on .tsx and .jsx files:
 // Solid JSX compiled by @solidjs/compiler, as the web build's Vite plugin does, then TypeScript's
 // types stripped. Node only.
 import { createRequire } from "node:module";
@@ -86,7 +86,7 @@ export async function compileJsx(
 }
 
 /** The loader. */
-export default function tvStackJsxLoader(this: LoaderContext, source: string): void {
+export default function vieStackJsxLoader(this: LoaderContext, source: string): void {
   const done = this.async();
   compileJsx(source, this.resourcePath, this.rootContext, this.getOptions() || {}, !!this.sourceMap).then(
     (r) => done(null, r.code, r.map),

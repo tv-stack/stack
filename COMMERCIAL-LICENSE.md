@@ -1,12 +1,12 @@
 # Licensing
 
-Copyright © tv-stack.
+Copyright © vie-stack.
 
-Every package in this repository (`@tv-stack/*` and `@js-stack/*`) is dual licensed. You can use it
+Every package in this repository (`@vie-stack/*` and `@js-stack/*`) is dual licensed. You can use it
 under either license:
 
 1. **The GNU Affero General Public License, version 3 only** ([LICENSE](LICENSE)), for free.
-2. **A commercial license** from tv-stack, for a fee.
+2. **A commercial license** from vie-stack, for a fee.
 
 ## AGPL-3.0: free, with obligations
 
@@ -23,14 +23,14 @@ You may use, change and share the packages at no cost under the AGPL-3.0. In pla
 
 If you cannot or do not want to publish your source code under the AGPL-3.0, for example in a
 closed-source app or service, get a commercial license. It lets you use the packages without the
-AGPL-3.0's obligations, on terms agreed with tv-stack.
+AGPL-3.0's obligations, on terms agreed with vie-stack.
 
 To ask for one, open an issue or a discussion in the
-[tv-stack/stack](https://github.com/tv-stack/stack) repository titled **"Commercial license"**. Say
+[vie-stack/stack](https://github.com/vie-stack/stack) repository titled **"Commercial license"**. Say
 which packages you use and how; do not post anything confidential there, we will continue the
 conversation privately.
 
 ## Contributions
 
-Contributions are accepted under the AGPL-3.0 with a grant that lets tv-stack also license them
+Contributions are accepted under the AGPL-3.0 with a grant that lets vie-stack also license them
 commercially. See [CONTRIBUTING.md](CONTRIBUTING.md).

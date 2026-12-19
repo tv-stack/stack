@@ -1,4 +1,4 @@
-package dev.tvstack.mobile
+package dev.viestack.mobile
 
 import android.app.Activity
 import android.content.pm.ActivityInfo

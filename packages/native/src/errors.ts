@@ -23,7 +23,7 @@ const CODES: NativeErrorCode[] = [
   "FAILED",
 ];
 
-/** An error of `@tv-stack/native`. `code` says what failed; the message says what to do. */
+/** An error of `@vie-stack/native`. `code` says what failed; the message says what to do. */
 export class NativeError extends Error {
   // `declare`: set in the constructor, so the build emits no class field helpers.
   /** What failed. */

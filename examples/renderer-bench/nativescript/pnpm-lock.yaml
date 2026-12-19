@@ -26,10 +26,10 @@ importers:
       '@solidjs/universal':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
-      '@tv-stack/focus':
+      '@vie-stack/focus':
         specifier: link:../../../packages/focus
         version: link:../../../packages/focus
-      '@tv-stack/nativescript':
+      '@vie-stack/nativescript':
         specifier: link:../../../packages/nativescript
         version: link:../../../packages/nativescript
       '@js-stack/renderer':

@@ -1,15 +1,15 @@
-# @tv-stack/native
+# @vie-stack/native
 
-**Docs: https://tv-stack.github.io/cli/mobile#plugins** (English) and
-https://tv-stack.github.io/vi/cli/mobile#plugins (Vietnamese).
+**Docs: https://vie-stack.github.io/cli/mobile#plugins** (English) and
+https://vie-stack.github.io/vi/cli/mobile#plugins (Vietnamese).
 
 Native features for the desktop and phone apps that [`tvs`](../cli/README.md) builds with Tauri 2:
 
-- **Save to the photo library** (`@tv-stack/native/photos`): an image or a video into Android's
+- **Save to the photo library** (`@vie-stack/native/photos`): an image or a video into Android's
   media store, the iOS Photos library, or the user's Pictures or Movies folder on a desktop.
-- **The share sheet** (`@tv-stack/native/share`): text, an address and files through Android's
+- **The share sheet** (`@vie-stack/native/share`): text, an address and files through Android's
   chooser or iOS's activity sheet.
-- **Pick files and media** (`@tv-stack/native/pick`): the system's document picker and photo
+- **Pick files and media** (`@vie-stack/native/pick`): the system's document picker and photo
   picker on phones (no permission needed), an open dialog on desktops.
 
 Each feature is **opt in twice**: a subpath the page imports, and a Rust plugin (with its Kotlin
@@ -17,12 +17,12 @@ and Swift code) that `tvs` builds into the app only when `tvs.config.ts` lists i
 app that uses none has no code of it, in the page or in the app. The root entry holds only
 `isNativeApp` and the errors.
 
-| Import                    | Size (min+gzip, with the root) |
-| ------------------------- | ------------------------------ |
-| `@tv-stack/native`        | about 0.3 KB                   |
-| `@tv-stack/native/photos` | about 1.4 KB                   |
-| `@tv-stack/native/share`  | about 1.3 KB                   |
-| `@tv-stack/native/pick`   | about 0.9 KB                   |
+| Import                     | Size (min+gzip, with the root) |
+| -------------------------- | ------------------------------ |
+| `@vie-stack/native`        | about 0.3 KB                   |
+| `@vie-stack/native/photos` | about 1.4 KB                   |
+| `@vie-stack/native/share`  | about 1.3 KB                   |
+| `@vie-stack/native/pick`   | about 0.9 KB                   |
 
 `pnpm size` in this repository measures these numbers (`plain-native`, `native-photos`,
 `native-share`, `native-pick`).
@@ -30,7 +30,7 @@ app that uses none has no code of it, in the page or in the app. The root entry 
 ## Install
 
 ```bash
-pnpm add @tv-stack/native
+pnpm add @vie-stack/native
 ```
 
 ```ts
@@ -50,10 +50,10 @@ their lines in `src-tauri/Cargo.toml`, `src-tauri/src/plugins.rs` and their perm
 ## Usage
 
 ```ts
-import { isNativeApp, isNativeError } from "@tv-stack/native";
-import { saveToPhotos } from "@tv-stack/native/photos";
-import { share } from "@tv-stack/native/share";
-import { pickMedia, pickedUrl } from "@tv-stack/native/pick";
+import { isNativeApp, isNativeError } from "@vie-stack/native";
+import { saveToPhotos } from "@vie-stack/native/photos";
+import { share } from "@vie-stack/native/share";
+import { pickMedia, pickedUrl } from "@vie-stack/native/pick";
 
 if (isNativeApp()) {
   // A canvas picture into the library (Android: Pictures/Shots).
@@ -74,7 +74,7 @@ if (isNativeApp()) {
 Outside an app `tvs` built (a browser, a TV), `isNativeApp()` is `false` and every call rejects
 with `NOT_NATIVE`: check it first, or offer something else there.
 
-### `@tv-stack/native/photos`
+### `@vie-stack/native/photos`
 
 `saveToPhotos(source, options?)` saves an image or a video and resolves with where it went
 (`{ uri }` on Android and iOS, `{ path }` on a desktop).
@@ -94,14 +94,14 @@ with `NOT_NATIVE`: check it first, or offer something else there.
 Android 10 and later need no permission; Android 9 and older ask for storage. iOS asks once for
 adding to the library (`DENIED` when refused).
 
-### `@tv-stack/native/share`
+### `@vie-stack/native/share`
 
 `share({ title?, text?, url?, files? })` opens the share sheet and resolves when it closes (iOS
 says whether the user shared: `{ completed, activity }`). A file is `{ data, name?, type? }` (written
 to the app's cache first) or `{ path, type? }`. Desktops have no share sheet: it rejects with
 `UNSUPPORTED` there.
 
-### `@tv-stack/native/pick`
+### `@vie-stack/native/pick`
 
 | Function                           | What it does                                                                                                                                                                   |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -161,4 +161,4 @@ Each pick resolves with `{ path, name, type, size }` for each file, a copy in th
 
 Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
 meet the AGPL-3.0's terms (for example in a closed-source app or service). See
-[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).
+[COMMERCIAL-LICENSE.md](https://github.com/vie-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

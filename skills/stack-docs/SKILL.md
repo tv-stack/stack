@@ -1,6 +1,6 @@
 ---
 name: stack-docs
-description: Change the docs website of the tv-stack packages (https://tv-stack.github.io/micro/, /hot-update/, /api/, /player/, /nativescript/ and /cli/, built in the tv-stack/tv-stack.github.io repository from Markdown in docs/en/<package> and docs/vi/<package>) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
+description: Change the docs website of the vie-stack packages (https://vie-stack.github.io/micro/, /hot-update/, /api/, /player/, /nativescript/ and /cli/, built in the vie-stack/vie-stack.github.io repository from Markdown in docs/en/<package> and docs/vi/<package>) so it matches the code and the package READMEs, in English and Vietnamese, and check it (translations, links, no horizontal scroll). Use when a PR here changes an API, option, default, error code, status, CLI command or limit, when a package is added, or when asked to fix or extend the docs pages.
 ---
 
 # The docs website
@@ -8,14 +8,14 @@ description: Change the docs website of the tv-stack packages (https://tv-stack.
 Read `AGENTS.md` (Docs) first. The package READMEs (`packages/<name>/README.md`) are the short
 form of the docs and live here; the website is the long form and lives in another repository:
 
-| What                    | Where                                                                                                                                                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The site                | https://tv-stack.github.io/micro/, `/hot-update/`, `/api/`, `/player/`, `/nativescript/`, `/cli/` (Vietnamese: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`, `/vi/player/`, `/vi/nativescript/`, `/vi/cli/`) |
-| Its repository          | `tv-stack/tv-stack.github.io` (the org's homepage; Pages serves its `main` branch)                                                                                                                          |
-| English pages           | `docs/en/micro/*.md`, `docs/en/hot-update/*.md`, `docs/en/api/*.md`, `docs/en/player/*.md`, `docs/en/nativescript/*.md`, `docs/en/cli/*.md`                                                                 |
-| Vietnamese pages        | `docs/vi/micro/*.md`, `docs/vi/hot-update/*.md`, `docs/vi/api/*.md`, `docs/vi/player/*.md`, `docs/vi/nativescript/*.md`, `docs/vi/cli/*.md`, the same files                                                 |
-| Homepage card           | the `stack` entry of `data/stacks.json`: one button per package (`docs`)                                                                                                                                    |
-| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                                                                                                                                         |
+| What                    | Where                                                                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The site                | https://vie-stack.github.io/micro/, `/hot-update/`, `/api/`, `/player/`, `/nativescript/`, `/cli/` (Vietnamese: `/vi/micro/`, `/vi/hot-update/`, `/vi/api/`, `/vi/player/`, `/vi/nativescript/`, `/vi/cli/`) |
+| Its repository          | `vie-stack/vie-stack.github.io` (the org's homepage; Pages serves its `main` branch)                                                                                                                         |
+| English pages           | `docs/en/micro/*.md`, `docs/en/hot-update/*.md`, `docs/en/api/*.md`, `docs/en/player/*.md`, `docs/en/nativescript/*.md`, `docs/en/cli/*.md`                                                                  |
+| Vietnamese pages        | `docs/vi/micro/*.md`, `docs/vi/hot-update/*.md`, `docs/vi/api/*.md`, `docs/vi/player/*.md`, `docs/vi/nativescript/*.md`, `docs/vi/cli/*.md`, the same files                                                  |
+| Homepage card           | the `stack` entry of `data/stacks.json`: one button per package (`docs`)                                                                                                                                     |
+| Build, layout, renderer | `src/build.mjs`, `src/docs.mjs`, `src/markdown.mjs`, `src/docs.css`                                                                                                                                          |
 
 `docs/<lang>/<path>.md` is the page `/<path>` (English) or `/vi/<path>`; `index.md` is its
 folder's page. There is no `/stack/` section: each package is a folder at the root, and the
@@ -51,7 +51,7 @@ of each OS and no cross-building, the tools `tvs doctor` checks, signing, the ex
 `mobile` (the phone guide: the Tauri 2 project beside `src/`, what the mobile shell does by
 default, the `mobile`, `android` and `ios` options, the Android and iOS tools, debug and release
 builds, Android signing from the environment, runs on emulators, simulators and phones, the
-plugins of `@tv-stack/native` with their API and platforms, the example, limits).
+plugins of `@vie-stack/native` with their API and platforms, the example, limits).
 
 player (`/player/`): one page, `index` (what it is, install, a YouTube and a TikTok example,
 remote keys, the capability table, old engines and limits), linking to the package README for
@@ -68,8 +68,8 @@ README for the full reference.
 2. In a clone of the site, on a branch named `<user>/<topic>` from the latest `origin/main`:
 
    ```bash
-   gh repo clone tv-stack/tv-stack.github.io
-   cd tv-stack.github.io
+   gh repo clone vie-stack/vie-stack.github.io
+   cd vie-stack.github.io
    ```
 
    Edit the English page and its Vietnamese twin (same path under `docs/vi/`, same `order`). Keep

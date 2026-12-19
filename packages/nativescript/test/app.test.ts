@@ -77,7 +77,7 @@ function useHost(): FakeHost {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  delete (globalThis as Record<string, unknown>).__tvStackShims;
+  delete (globalThis as Record<string, unknown>).__vieStackShims;
   ns.canvases.length = 0;
   ns.handlers.clear();
   ns.ios = undefined;
@@ -86,7 +86,7 @@ afterEach(() => {
 describe("runTvApp", () => {
   it("makes a full-screen canvas, and on ready binds it and imports the entry", async () => {
     const host = useHost();
-    const { runTvApp } = await import("@tv-stack/nativescript/app");
+    const { runTvApp } = await import("@vie-stack/nativescript/app");
     const entry = vi.fn(async () => {
       // The app's own code, as on the web.
       const canvas = (host.document as unknown as Document).createElement("canvas");
@@ -126,7 +126,7 @@ describe("runTvApp", () => {
     vi.stubGlobal("UIGestureRecognizer", make());
     vi.stubGlobal("NSObject", make());
     vi.stubGlobal("UIGestureRecognizerDelegate", {});
-    const { runTvApp } = await import("@tv-stack/nativescript/app");
+    const { runTvApp } = await import("@vie-stack/nativescript/app");
     const app = runTvApp({ entry: async () => {} });
     ns.canvases[0]!.ready();
     await app.ready;
@@ -136,7 +136,7 @@ describe("runTvApp", () => {
 
   it("reports a failed entry instead of a black screen", async () => {
     useHost();
-    const { runTvApp } = await import("@tv-stack/nativescript/app");
+    const { runTvApp } = await import("@vie-stack/nativescript/app");
     const onError = vi.fn();
     runTvApp({ entry: () => Promise.reject(new Error("no entry")), onError });
     ns.canvases[0]!.ready();

@@ -8,7 +8,7 @@ export type PlatformName = "tizen" | "webos" | "tvos" | DesktopPlatformName | Mo
 export type MobilePlatformName = "android" | "ios";
 
 /**
- * A native plugin of `@tv-stack/native` that the desktop and mobile apps include: `photos` (save an
+ * A native plugin of `@vie-stack/native` that the desktop and mobile apps include: `photos` (save an
  * image or a video to the photo library), `share` (the system share sheet), `pick` (pick files,
  * photos or videos). A plugin that is not listed is not built into the app.
  */
@@ -88,7 +88,7 @@ export interface WebosConfig {
   appinfo?: Record<string, unknown>;
 }
 
-/** Settings for Apple TV, through a NativeScript project (experimental, see `@tv-stack/nativescript`). */
+/** Settings for Apple TV, through a NativeScript project (experimental, see `@vie-stack/nativescript`). */
 export interface TvosConfig {
   /**
    * The folder of the NativeScript project that runs the app on Apple TV (it holds
@@ -272,7 +272,7 @@ export interface TvsConfig {
   /** The iOS app. */
   ios?: IosConfig;
   /**
-   * The native plugins of `@tv-stack/native` the desktop and mobile apps include (add the package to
+   * The native plugins of `@vie-stack/native` the desktop and mobile apps include (add the package to
    * the app's dependencies). Default: none.
    */
   plugins?: NativePluginName[];

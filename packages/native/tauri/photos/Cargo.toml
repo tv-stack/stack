@@ -1,7 +1,7 @@
 [package]
 name = "tauri-plugin-tvs-photos"
 version = "0.0.0"
-description = "Saves images and videos to the photo library (Android, iOS) or to the user's Pictures and Movies folders (desktop), for @tv-stack/native/photos."
+description = "Saves images and videos to the photo library (Android, iOS) or to the user's Pictures and Movies folders (desktop), for @vie-stack/native/photos."
 edition = "2021"
 license = "AGPL-3.0-only"
 publish = false

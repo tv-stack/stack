@@ -1,15 +1,15 @@
 // The webpack side of an Apple TV build, for Node only. In the NativeScript project's
 // webpack.config.js:
-// const { withTvStack } = require("@tv-stack/nativescript/webpack");
-// webpack.chainWebpack((config) => withTvStack(config, { src: "../src", publicDir: "../public" }));
+// const { withVieStack } = require("@vie-stack/nativescript/webpack");
+// webpack.chainWebpack((config) => withVieStack(config, { src: "../src", publicDir: "../public" }));
 import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsxLoaderOptions } from "./webpack-loader";
 
-/** Options of {@link withTvStack}. */
-export interface TvStackWebpackOptions {
+/** Options of {@link withVieStack}. */
+export interface VieStackWebpackOptions {
   /**
    * The app's source folders (the web build's `src/`), whose .tsx and .jsx files get the Solid JSX
    * loader. Relative paths are from the project folder. Default: every .tsx and .jsx file outside
@@ -83,7 +83,7 @@ export interface ChainPlugin {
   tap(fn: (args: unknown[]) => unknown[]): unknown;
 }
 
-/** The loader `withTvStack` puts on .tsx and .jsx files. */
+/** The loader `withVieStack` puts on .tsx and .jsx files. */
 export const JSX_LOADER = loaderPath();
 
 function loaderPath(): string {
@@ -117,7 +117,7 @@ const DEFAULT_CONDITIONS = ["browser", "import", "module"];
  * server build), the web build's aliases, `import.meta.env`, the `public/` files copied into the
  * app, packages with no Apple TV build stubbed, and the bundle's type check off. Returns `config`.
  */
-export function withTvStack<C extends ChainConfig>(config: C, options: TvStackWebpackOptions = {}): C {
+export function withVieStack<C extends ChainConfig>(config: C, options: VieStackWebpackOptions = {}): C {
   const project = process.cwd();
   const from = (p: string) => (isAbsolute(p) ? p : resolve(project, p));
   const mode = String(config.get("mode") || "production");
@@ -143,13 +143,13 @@ export function withTvStack<C extends ChainConfig>(config: C, options: TvStackWe
   config.resolve.modules.add(own);
   for (const m of modules.length > 0 ? modules : ["node_modules"]) if (m !== own) config.resolve.modules.add(m);
 
-  const rule = config.module.rule("tv-stack-jsx").test(/\.[jt]sx$/);
+  const rule = config.module.rule("vie-stack-jsx").test(/\.[jt]sx$/);
   const src = options.src === undefined ? [] : Array.isArray(options.src) ? options.src : [options.src];
   // Webpack matches a file by its real path: a linked src/ is included by where it lives.
   if (src.length > 0) for (const s of src) rule.include.add(existsSync(from(s)) ? realpathSync(from(s)) : from(s));
   else rule.exclude.add(/[\\/]node_modules[\\/]/);
   rule
-    .use("tv-stack-jsx")
+    .use("vie-stack-jsx")
     .loader(JSX_LOADER)
     .options(options.jsx || {});
 
@@ -165,10 +165,10 @@ export function withTvStack<C extends ChainConfig>(config: C, options: TvStackWe
   config.optimization.set("nodeEnv", false);
   const definitions: Record<string, string> = envDefinitions(mode, options.env);
   definitions["process.env.NODE_ENV"] = JSON.stringify(typeof nodeEnv === "string" ? nodeEnv : mode);
-  config.plugin("tv-stack-env").use(webpack.DefinePlugin, [definitions]);
+  config.plugin("vie-stack-env").use(webpack.DefinePlugin, [definitions]);
   // The canvas polyfill asks for optional packages (audio, gamepads) inside a try/catch.
   config
-    .plugin("tv-stack-ignore-optional")
+    .plugin("vie-stack-ignore-optional")
     .use(webpack.IgnorePlugin, [{ resourceRegExp: /^@nativescript\/(audio-context|canvas-gamepad)$/ }]);
 
   if (options.publicDir) {

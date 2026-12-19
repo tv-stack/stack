@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// tvs: build, package, install and run tv-stack apps on TVs. See `tvs --help`.
+// tvs: build, package, install and run vie-stack apps on TVs. See `tvs --help`.
 import { main } from "../dist/node.js";
 
 main(process.argv.slice(2)).then(

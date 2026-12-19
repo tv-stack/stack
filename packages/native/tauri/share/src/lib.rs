@@ -1,6 +1,6 @@
 //! Opens the system share sheet: Android's chooser (files through a FileProvider), iOS's activity
 //! sheet. Desktops have none: `share` rejects with UNSUPPORTED there. The page calls it through
-//! `@tv-stack/native/share`; `tvs` adds it to the app when tvs.config.ts lists "share" in plugins.
+//! `@vie-stack/native/share`; `tvs` adds it to the app when tvs.config.ts lists "share" in plugins.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -79,7 +79,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .invoke_handler(tauri::generate_handler![stage, share])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _app.manage(Native(_api.register_android_plugin("dev.tvstack.plugins.share", "SharePlugin")?));
+            _app.manage(Native(_api.register_android_plugin("dev.viestack.plugins.share", "SharePlugin")?));
             #[cfg(target_os = "ios")]
             _app.manage(Native(_api.register_ios_plugin(init_plugin_tvs_share)?));
             Ok(())

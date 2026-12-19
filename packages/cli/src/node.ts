@@ -1,5 +1,5 @@
 // The tvs CLI and its parts, for Node only (the `tvs` binary, a build script):
-// import { main, loadConfig, PLATFORMS } from "@tv-stack/cli/node".
+// import { main, loadConfig, PLATFORMS } from "@vie-stack/cli/node".
 export { main, PLATFORMS, USAGE } from "./node/cli";
 export type { MainOptions } from "./node/cli";
 export {

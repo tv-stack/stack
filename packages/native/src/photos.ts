@@ -1,4 +1,4 @@
-// Save an image or a video to the photo library: import { saveToPhotos } from "@tv-stack/native/photos".
+// Save an image or a video to the photo library: import { saveToPhotos } from "@vie-stack/native/photos".
 // The app needs "photos" in plugins of tvs.config.ts.
 import { NativeError } from "./errors";
 import { fileName, invokePlugin, toBytes } from "./invoke";

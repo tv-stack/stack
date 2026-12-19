@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.tvstack.plugins.share"
+    namespace = "dev.viestack.plugins.share"
     compileSdk = 36
 
     defaultConfig {

@@ -5,12 +5,12 @@ the commands and the rules, and run the checks it lists (CI runs the same).
 
 ## License of contributions
 
-tv-stack is dual licensed: the [AGPL-3.0](LICENSE) for everyone, and a
+vie-stack is dual licensed: the [AGPL-3.0](LICENSE) for everyone, and a
 [commercial license](COMMERCIAL-LICENSE.md) for those who cannot meet the AGPL-3.0's terms. Dual
-licensing only works if tv-stack may license every line of the code both ways, so by contributing:
+licensing only works if vie-stack may license every line of the code both ways, so by contributing:
 
 1. You license your contribution under the AGPL-3.0-only.
-2. You grant tv-stack (the copyright holder of the project) a perpetual, worldwide, non-exclusive,
+2. You grant vie-stack (the copyright holder of the project) a perpetual, worldwide, non-exclusive,
    royalty-free, irrevocable license to use, change, sublicense and distribute your contribution
    under other licenses too, including commercial ones.
 3. You confirm the contribution is your own work, or that you have the right to give these

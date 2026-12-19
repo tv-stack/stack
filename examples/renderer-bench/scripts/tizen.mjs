@@ -5,7 +5,7 @@
 //   pnpm --filter example-renderer-bench tizen -- <TV_IP>        # build, sign, install, launch
 //   pnpm --filter example-renderer-bench tizen -- --package-only # build and sign only
 //
-// Options: --apps <list> (the pages each launch runs, default tvstack,solidtv,lightning),
+// Options: --apps <list> (the pages each launch runs, default viestack,solidtv,lightning),
 // --manual (the launcher waits for a pick instead of starting the run by itself),
 // --runs <n> (start the app n times; each launch runs every page of --apps, a different one first in turn, and
 // results/tv-<app>.json gets the median of each number and every run; default 1), --warm (each
@@ -93,10 +93,10 @@ const allRows = mixed && opt("vvirtual", "1") === "0";
 // --images real or real-local (src/images.ts; `node scripts/tmdb.mjs download` first for
 // real-local, whose JPEGs go into the package): results/tv-<app>-mixed-<images>.json.
 const images = opt("images", "generated");
-const apps = opt("apps", "tvstack,solidtv,lightning")
+const apps = opt("apps", "viestack,solidtv,lightning")
   .split(",")
-  .filter((a) => ["tvstack", "solidtv", "lightning"].includes(a));
-if (!apps.length) throw new Error("No valid apps in --apps (use tvstack, solidtv, lightning).");
+  .filter((a) => ["viestack", "solidtv", "lightning"].includes(a));
+if (!apps.length) throw new Error("No valid apps in --apps (use viestack, solidtv, lightning).");
 const suffix = mixed ? "-mixed" + (allRows ? "-allrows" : "") + (images === "generated" ? "" : "-" + images) : "";
 
 const run = (cmd, list, options = {}) => {
@@ -109,7 +109,7 @@ const run = (cmd, list, options = {}) => {
 const out = root + "dist-tizen/";
 rmSync(out, { recursive: true, force: true });
 run("node", ["scripts/mixed-images.mjs"], { cwd: root });
-for (const page of ["index", "tvstack", "solidtv", "lightning"])
+for (const page of ["index", "viestack", "solidtv", "lightning"])
   run("npx", ["vite", "build", "--logLevel", "warn"], { cwd: root, env: { ...process.env, BENCH_TIZEN: page } });
 
 // 2. The app: config.xml, an icon, where to send results.
@@ -125,7 +125,7 @@ writeFileSync(
 writeFileSync(
   out + "config.xml",
   `<?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://tv-stack.github.io/renderer-bench" version="1.0.0" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://vie-stack.github.io/renderer-bench" version="1.0.0" viewmodes="maximized">
   <tizen:application id="${APP_ID}" package="${PACKAGE}" required_version="2.3"/>
   <content src="index.html"/>
   <feature name="http://tizen.org/feature/screen.size.all"/>
@@ -199,7 +199,7 @@ const got = {};
 if (flag("focus")) {
   for (const app of apps) {
     got[app + "-focus"] = [];
-    if (app === "tvstack") got["tvstack-repeat-focus"] = [];
+    if (app === "viestack") got["viestack-repeat-focus"] = [];
   }
 } else for (const app of apps) for (const pass of flag("warm") ? ["", "-warm"] : [""]) got[app + suffix + pass] = [];
 // The median of each number, also inside objects and arrays (the focus run's sections and bursts,
@@ -223,7 +223,7 @@ const line = (r, label) =>
       (r.blank ? `, CONTENT AREA BLANK after ${r.blank} of ${r.probes} keys (${r.firstBlank})` : "")
     : "");
 const focusLine = (r, label) =>
-  `${r.renderer}${r.app.includes("repeat") ? " with @tv-stack/focus/repeat" : ""} focus on the TV${label}: taps p50/p95/max ` +
+  `${r.renderer}${r.app.includes("repeat") ? " with @vie-stack/focus/repeat" : ""} focus on the TV${label}: taps p50/p95/max ` +
   `${r.tap.latencyP50}/${r.tap.latencyP95}/${r.tap.latencyMax} ms, held ${r.hold.latencyP50}/${r.hold.latencyP95}/${r.hold.latencyMax} ms, ` +
   `dropped ${r.tap.dropped}+${r.hold.dropped}, engine ${r.engineMsAvg} ms (max ${r.engineMsMax}), ends ${r.bursts.map((b) => b.final).join(" ")}` +
   (r.tap.parts

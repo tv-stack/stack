@@ -1,7 +1,7 @@
 {
   "productName": "Renderer Bench",
   "version": "1.0.0",
-  "identifier": "dev.tvstack.rendererbench",
+  "identifier": "dev.viestack.rendererbench",
   "build": {
     "frontendDist": "../../dist",
     "devUrl": "http://localhost:5190"
@@ -10,7 +10,7 @@
     "windows": [
       {
         "title": "Renderer Bench",
-        "url": "tvstack.html",
+        "url": "viestack.html",
         "width": 1280,
         "height": 720,
         "resizable": true,
@@ -29,6 +29,6 @@
       "icons/icon.ico"
     ],
     "shortDescription": "The OTT home screen of @js-stack/renderer, as a desktop and phone app.",
-    "publisher": "tv-stack"
+    "publisher": "vie-stack"
   }
 }

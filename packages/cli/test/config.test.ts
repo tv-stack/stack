@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { defineConfig } from "@tv-stack/cli";
-import { initConfig, isTvsError, loadConfig, resolveConfig } from "@tv-stack/cli/node";
+import { defineConfig } from "@vie-stack/cli";
+import { initConfig, isTvsError, loadConfig, resolveConfig } from "@vie-stack/cli/node";
 import { CONFIG, makeApp } from "./fixtures";
 
 describe("defineConfig", () => {
@@ -28,7 +28,7 @@ describe("loadConfig", () => {
     const dir = mkdtempSync(join(tmpdir(), "tvs-"));
     writeFileSync(
       join(dir, "tvs.config.ts"),
-      `import { defineConfig } from "@tv-stack/cli";
+      `import { defineConfig } from "@vie-stack/cli";
 const version: string = "2.0.0";
 export default defineConfig({ id: "com.example.ts", name: "TS", version });
 `,
@@ -112,7 +112,7 @@ describe("initConfig", () => {
     const dir = mkdtempSync(join(tmpdir(), "tvs-"));
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@acme/my-app", version: "0.3.0" }));
     const file = initConfig(dir);
-    expect(readFileSync(file, "utf8")).toContain('import { defineConfig } from "@tv-stack/cli"');
+    expect(readFileSync(file, "utf8")).toContain('import { defineConfig } from "@vie-stack/cli"');
     const app = await loadConfig(dir);
     expect(app.config.id).toBe("com.example.myapp");
     expect(app.config.name).toBe("my-app");

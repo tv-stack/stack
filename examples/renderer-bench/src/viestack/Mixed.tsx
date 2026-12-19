@@ -1,5 +1,5 @@
 /** @jsxImportSource @js-stack/renderer/solid */
-// The mixed scene (src/mixed/scene.ts) on @js-stack/renderer and @tv-stack/focus: rails (virtual
+// The mixed scene (src/mixed/scene.ts) on @js-stack/renderer and @vie-stack/focus: rails (virtual
 // unless ?virtual=0), vertical lists, grids, and the side menu. Focus draws a ring outside the item
 // and changes its background; nothing scales.
 import { For, createMemo, createSignal, onCleanup } from "solid-js";
@@ -7,7 +7,7 @@ import { Node, type Renderer } from "@js-stack/renderer";
 import type { Animator } from "@js-stack/renderer/animation";
 import { createVirtualList, type VirtualList } from "@js-stack/renderer/virtual";
 import { registerFocus, renderInto, unregisterFocus } from "@js-stack/renderer/solid";
-import type { GroupOptions } from "@tv-stack/focus";
+import type { GroupOptions } from "@vie-stack/focus";
 import { focusLabel, lastKey } from "../mixed/run";
 import {
   COLORS,

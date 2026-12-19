@@ -11,36 +11,36 @@ importers:
       '@js-stack/api':
         specifier: workspace:*
         version: link:packages/api
+      '@js-stack/hot-update':
+        specifier: workspace:*
+        version: link:packages/hot-update
       '@js-stack/micro':
         specifier: workspace:*
         version: link:packages/micro
       '@js-stack/player':
         specifier: workspace:*
         version: link:packages/player
+      '@js-stack/renderer':
+        specifier: workspace:*
+        version: link:packages/renderer
       '@solidjs/compiler':
         specifier: ^2.0.4
         version: 2.0.4
       '@solidjs/web':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
-      '@tv-stack/cli':
+      '@vie-stack/cli':
         specifier: workspace:*
         version: link:packages/cli
-      '@tv-stack/focus':
+      '@vie-stack/focus':
         specifier: workspace:*
         version: link:packages/focus
-      '@js-stack/hot-update':
-        specifier: workspace:*
-        version: link:packages/hot-update
-      '@tv-stack/native':
+      '@vie-stack/native':
         specifier: workspace:*
         version: link:packages/native
-      '@tv-stack/nativescript':
+      '@vie-stack/nativescript':
         specifier: workspace:*
         version: link:packages/nativescript
-      '@js-stack/renderer':
-        specifier: workspace:*
-        version: link:packages/renderer
       acorn:
         specifier: ^8.19.2
         version: 8.19.2
@@ -90,15 +90,15 @@ importers:
 
   examples/host:
     dependencies:
+      '@js-stack/hot-update':
+        specifier: workspace:*
+        version: link:../../packages/hot-update
       '@js-stack/micro':
         specifier: workspace:*
         version: link:../../packages/micro
       '@solidjs/web':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
-      '@js-stack/hot-update':
-        specifier: workspace:*
-        version: link:../../packages/hot-update
       solid-js:
         specifier: ^2.0.5
         version: 2.0.5
@@ -112,6 +112,9 @@ importers:
 
   examples/renderer-bench:
     dependencies:
+      '@js-stack/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
       '@lightningjs/renderer':
         specifier: 3.15.0
         version: 3.15.0
@@ -124,12 +127,9 @@ importers:
       '@solidtv/solid':
         specifier: 2.0.0-1
         version: 2.0.0-1(@solidtv/renderer@2.1.0)(solid-js@2.0.5)
-      '@tv-stack/focus':
+      '@vie-stack/focus':
         specifier: workspace:*
         version: link:../../packages/focus
-      '@js-stack/renderer':
-        specifier: workspace:*
-        version: link:../../packages/renderer
       solid-js:
         specifier: ^2.0.5
         version: 2.0.5
@@ -143,10 +143,10 @@ importers:
       '@tauri-apps/cli':
         specifier: 2.13.1
         version: 2.13.1
-      '@tv-stack/cli':
+      '@vie-stack/cli':
         specifier: workspace:*
         version: link:../../packages/cli
-      '@tv-stack/native':
+      '@vie-stack/native':
         specifier: workspace:*
         version: link:../../packages/native
       playwright-core:
@@ -266,12 +266,12 @@ importers:
       '@solidjs/universal':
         specifier: ^2.0.5
         version: 2.0.5(solid-js@2.0.5)
-      '@tv-stack/focus':
-        specifier: workspace:*
-        version: link:../focus
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.8
+      '@vie-stack/focus':
+        specifier: workspace:*
+        version: link:../focus
       solid-js:
         specifier: ^2.0.5
         version: 2.0.5

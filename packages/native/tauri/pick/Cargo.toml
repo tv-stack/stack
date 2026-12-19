@@ -1,7 +1,7 @@
 [package]
 name = "tauri-plugin-tvs-pick"
 version = "0.0.0"
-description = "Picks files, photos and videos with the system's pickers (Android, iOS) or an open dialog (desktop), for @tv-stack/native/pick."
+description = "Picks files, photos and videos with the system's pickers (Android, iOS) or an open dialog (desktop), for @vie-stack/native/pick."
 edition = "2021"
 license = "AGPL-3.0-only"
 publish = false

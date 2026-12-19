@@ -1,4 +1,4 @@
-package dev.tvstack.plugins.photos
+package dev.viestack.plugins.photos
 
 import android.Manifest
 import android.app.Activity

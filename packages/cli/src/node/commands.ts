@@ -41,7 +41,7 @@ export function randomPackageId(): string {
 
 /** The text of a new tvs.config.ts. */
 export function configTemplate(values: { id: string; name: string; version: string; packageId: string }): string {
-  return `import { defineConfig } from "@tv-stack/cli";
+  return `import { defineConfig } from "@vie-stack/cli";
 
 export default defineConfig({
   id: ${JSON.stringify(values.id)},
@@ -60,7 +60,7 @@ export default defineConfig({
     // "auto": ares-package when it is installed, else the built-in packer.
     packager: "auto",
   },
-  // Apple TV (experimental): the NativeScript project beside src/ (see @tv-stack/nativescript).
+  // Apple TV (experimental): the NativeScript project beside src/ (see @vie-stack/nativescript).
   tvos: { project: "nativescript" },
   // Desktop apps (Tauri 2): tvs init desktop writes the project beside src/; tvs writes its
   // tauri.conf.json from this section. Each OS builds its own packages.

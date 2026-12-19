@@ -28,7 +28,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R, Option<serde_json::Value>> {
         .js_init_script(include_str!("init.js"))
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("dev.tvstack.mobile", "MobileShellPlugin")?;
+            _api.register_android_plugin("dev.viestack.mobile", "MobileShellPlugin")?;
             #[cfg(target_os = "ios")]
             _api.register_ios_plugin(init_plugin_tvs_mobile)?;
             Ok(())

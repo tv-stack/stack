@@ -8,17 +8,17 @@
   "scene": { "name": "mixed", "rows": 30, "virtualRows": false },
   "images": "generated",
   "sizes": {
-    "tvstack": {
+    "viestack": {
       "min": 153111,
       "gzip": 60598,
       "chunks": {
-        "tvstack": 5298,
+        "viestack": 5298,
         "data": 6224,
-        "tvstack-renderer": 20865,
+        "viestack-renderer": 20865,
         "solid": 15790,
         "helpers": 397,
         "run": 8617,
-        "tvstack-focus": 3407
+        "viestack-focus": 3407
       }
     },
     "solidtv": {
@@ -42,7 +42,7 @@
   },
   "results": [
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "throttle": 1,
       "runs": 3,
@@ -315,7 +315,7 @@
       "firstBlank": ""
     },
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "throttle": 4,
       "runs": 3,
@@ -588,7 +588,7 @@
       "firstBlank": ""
     },
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "throttle": 6,
       "runs": 3,

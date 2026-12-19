@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { isNativeApp, isNativeError, NativeError } from "@tv-stack/native";
-import { saveToPhotos } from "@tv-stack/native/photos";
-import { clearPicked, pickedUrl, pickFiles, pickMedia, readPicked } from "@tv-stack/native/pick";
-import { share } from "@tv-stack/native/share";
+import { isNativeApp, isNativeError, NativeError } from "@vie-stack/native";
+import { saveToPhotos } from "@vie-stack/native/photos";
+import { clearPicked, pickedUrl, pickFiles, pickMedia, readPicked } from "@vie-stack/native/pick";
+import { share } from "@vie-stack/native/share";
 
 interface Call {
   command: string;

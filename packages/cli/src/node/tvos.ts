@@ -34,7 +34,7 @@ export function nsTool(project: string): ToolSpec {
   return {
     name: "ns",
     role: `the NativeScript CLI of ${project}`,
-    hint: `Install the project's dependencies: cd ${project} && pnpm install (nativescript 9.2.0-tvos.0 in its devDependencies; see @tv-stack/nativescript).`,
+    hint: `Install the project's dependencies: cd ${project} && pnpm install (nativescript 9.2.0-tvos.0 in its devDependencies; see @vie-stack/nativescript).`,
     find: (host) => {
       const file = join(project, "node_modules", ".bin", host.os === "win32" ? "ns.cmd" : "ns");
       return host.runner.exists(file) ? file : undefined;
@@ -64,7 +64,7 @@ export function tvosProject(ctx: PlatformContext): string {
     throw new TvsError(
       "BAD_CONFIG",
       `There is no NativeScript project in ${dir}. Apple TV has no WebView, so the app runs in a ` +
-        "NativeScript project beside src/ that boots it with @tv-stack/nativescript (see its README), " +
+        "NativeScript project beside src/ that boots it with @vie-stack/nativescript (see its README), " +
         "or set tvos.project to its folder.",
     );
   }
@@ -116,7 +116,7 @@ function checkHost(host: Host): void {
 
 /**
  * Apple TV, experimental: tvOS has no WebView, so the app runs in the NativeScript project beside its
- * `src/` (booted by `@tv-stack/nativescript`, whose webpack build compiles `src/` itself: no web
+ * `src/` (booted by `@vie-stack/nativescript`, whose webpack build compiles `src/` itself: no web
  * build first). `tvs` runs that project's NativeScript CLI.
  */
 export const tvosPlatform: Platform = {

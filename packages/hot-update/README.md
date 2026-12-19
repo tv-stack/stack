@@ -1,7 +1,7 @@
 # @js-stack/hot-update
 
-**Docs: https://tv-stack.github.io/hot-update/** (English) and
-https://tv-stack.github.io/vi/hot-update/ (Vietnamese): this README in long form, one page
+**Docs: https://vie-stack.github.io/hot-update/** (English) and
+https://vie-stack.github.io/vi/hot-update/ (Vietnamese): this README in long form, one page
 per topic, with diagrams.
 
 Updates the **web part** of a TV app (its JavaScript, CSS and assets) without a store release. It is
@@ -56,7 +56,7 @@ The `hot-update` CLI comes with the package (`pnpm exec hot-update --help`).
 
 ## How it fits together
 
-On the docs site: https://tv-stack.github.io/hot-update/how-it-works
+On the docs site: https://vie-stack.github.io/hot-update/how-it-works
 
 ```text
  store package (installed by the TV's store)          static CDN (any host, CORS on)
@@ -81,7 +81,7 @@ On the docs site: https://tv-stack.github.io/hot-update/how-it-works
 
 ### The shell
 
-On the docs site: https://tv-stack.github.io/hot-update/shell
+On the docs site: https://vie-stack.github.io/hot-update/shell
 
 ```ts
 import { createMicroHost } from "@js-stack/micro";
@@ -124,7 +124,7 @@ if (updates.status().state === "ready" && userIsOnTheHomeScreen) await updates.a
 
 ### The mini app's build
 
-On the docs site: https://tv-stack.github.io/hot-update/mini-app-build
+On the docs site: https://vie-stack.github.io/hot-update/mini-app-build
 
 Build the mini app with the micro preset as usual, with three settings that let every file be
 loaded from verified bytes:
@@ -147,7 +147,7 @@ specifier) and says why.
 
 ### A release
 
-On the docs site: https://tv-stack.github.io/hot-update/releases
+On the docs site: https://vie-stack.github.io/hot-update/releases
 
 ```bash
 # Once: a key pair (keep the private key out of git; give it to CI as a secret).
@@ -209,7 +209,7 @@ pnpm exec hot-update build --dir dist --out public/builtin/news --version 1.4.0 
 
 ### Statuses
 
-On the docs site: https://tv-stack.github.io/hot-update/statuses
+On the docs site: https://vie-stack.github.io/hot-update/statuses
 
 `onStatus` and `status()` give `{ state, ... }`:
 
@@ -248,7 +248,7 @@ When the mini app itself fails to load, the host's usual `MicroError` handling a
 
 ## Choosing the version at launch
 
-On the docs site: https://tv-stack.github.io/hot-update/launch
+On the docs site: https://vie-stack.github.io/hot-update/launch
 
 At each launch, before the mini app loads (`decideLaunch`, exported and pure):
 
@@ -270,7 +270,7 @@ build under a new version.
 
 ## Channels, rollout and kill switch
 
-On the docs site: https://tv-stack.github.io/hot-update/channels
+On the docs site: https://vie-stack.github.io/hot-update/channels
 
 Each channel is one signed file, `<url><channel>.json`. Its payload is the release plus:
 
@@ -299,7 +299,7 @@ and the current version stays. The micro host's own compat check still runs at l
 
 ## How every chunk is verified
 
-On the docs site: https://tv-stack.github.io/hot-update/verification
+On the docs site: https://vie-stack.github.io/hot-update/verification
 
 A Vite build of a mini app is many ES modules: the remote entry imports chunks, which import more
 chunks, statically and with `import()`. The federation runtime has hooks for the manifest
@@ -358,7 +358,7 @@ lists them as warnings.
 
 ## Signatures and hashes
 
-On the docs site: https://tv-stack.github.io/hot-update/signatures
+On the docs site: https://vie-stack.github.io/hot-update/signatures
 
 - Releases are signed with **ECDSA P-256 / SHA-256**: the signature is `r` and `s` (64 bytes,
   base64url) over the UTF-8 bytes of the payload string.
@@ -373,7 +373,7 @@ On the docs site: https://tv-stack.github.io/hot-update/signatures
 
 ## Keys
 
-On the docs site: https://tv-stack.github.io/hot-update/keys
+On the docs site: https://vie-stack.github.io/hot-update/keys
 
 ```bash
 pnpm exec hot-update keygen --out ~/keys --key-id 2026-01
@@ -401,7 +401,7 @@ key can sign anything those devices accept). Shells that trust only new keys are
 
 ## The CLI
 
-On the docs site: https://tv-stack.github.io/hot-update/releases#the-cli
+On the docs site: https://vie-stack.github.io/hot-update/releases#the-cli
 
 ```text
 hot-update keygen  --out <dir> [--key-id <id>]
@@ -430,7 +430,7 @@ are in `@js-stack/hot-update/node` for your own scripts: `buildRelease`, `publis
 
 ## Storage
 
-On the docs site: https://tv-stack.github.io/hot-update/storage
+On the docs site: https://vie-stack.github.io/hot-update/storage
 
 Versions are kept in **IndexedDB** (one database, `js-stack-hot-update`; files by SHA-256, so
 versions share their common files). Not in Cache Storage or a service worker:
@@ -445,7 +445,7 @@ storage; keep releases small (a mini app is often a few hundred KB).
 
 ## Platforms
 
-On the docs site: https://tv-stack.github.io/hot-update/platforms
+On the docs site: https://vie-stack.github.io/hot-update/platforms
 
 The store package must ship with settings that let it reach the CDN and run `blob:` modules. They
 cannot be changed by a hot update. Templates are in this package's `templates/` folder.
@@ -482,7 +482,7 @@ permission. The CSP is the same `<meta>` tag in the shell's `index.html`.
 
 ### Store policies
 
-On the docs site: https://tv-stack.github.io/hot-update/store-policies
+On the docs site: https://vie-stack.github.io/hot-update/store-policies
 
 Check the current rules of each store before you rely on hot updates; these are the points that
 matter, as their policies read at the time of writing:
@@ -499,7 +499,7 @@ matter, as their policies read at the time of writing:
 
 ## Old TV engines
 
-On the docs site: https://tv-stack.github.io/hot-update/old-engines
+On the docs site: https://vie-stack.github.io/hot-update/old-engines
 
 The target is Chromium 68 and newer, like `@js-stack/micro`:
 
@@ -523,7 +523,7 @@ a release on a slow TV.
 
 ## Limits
 
-On the docs site: https://tv-stack.github.io/hot-update/limits
+On the docs site: https://vie-stack.github.io/hot-update/limits
 
 - **Mini apps only.** The shell (host page, federation runtime, shared singletons) is updated by
   the store; so are the app's config, CSP and permissions.
@@ -542,4 +542,4 @@ On the docs site: https://tv-stack.github.io/hot-update/limits
 
 Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
 meet the AGPL-3.0's terms (for example in a closed-source app or service). See
-[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).
+[COMMERCIAL-LICENSE.md](https://github.com/vie-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

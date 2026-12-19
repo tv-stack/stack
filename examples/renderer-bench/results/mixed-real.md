@@ -20,7 +20,7 @@ Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Ren
 
 By part of the script: dropped frames, frame p50 / p95 (ms), key to frame p50 / p95 (ms), draw calls per drawn frame, uploads (MB).
 
-| Part        | keys | tvstack 1x                            | tvstack 4x                            | solidtv 1x                            | solidtv 4x                            | lightning 1x                           | lightning 4x                           |
+| Part        | keys | viestack 1x                           | viestack 4x                           | solidtv 1x                            | solidtv 4x                            | lightning 1x                           | lightning 4x                           |
 | ----------- | ---- | ------------------------------------- | ------------------------------------- | ------------------------------------- | ------------------------------------- | -------------------------------------- | -------------------------------------- |
 | banner      | 10   | 0, 16.7 / 16.7, 12.1 / 17.1, 13, 0.1  | 0, 16.7 / 16.8, 6.3 / 13.8, 13, 0.1   | 0, 16.7 / 16.7, 10.9 / 16.5, 22, 8.3  | 0, 16.7 / 16.7, 5.8 / 14.9, 22, 8.2   | 0, 16.7 / 16.7, 11.0 / 16.8, 43, 15.0  | 0, 16.7 / 16.7, 12.8 / 14.9, 42, 15.0  |
 | poster      | 84   | 0, 16.7 / 16.7, 10.2 / 18.6, 19, 22.9 | 0, 16.7 / 16.8, 9.2 / 18.0, 18, 22.5  | 0, 16.7 / 16.7, 10.3 / 16.7, 40, 63.3 | 2, 16.7 / 16.7, 9.1 / 16.4, 41, 63.3  | 0, 16.7 / 16.7, 10.7 / 17.0, 74, 87.6  | 1, 16.7 / 16.7, 9.6 / 16.6, 76, 90.1   |
@@ -34,7 +34,7 @@ By part of the script: dropped frames, frame p50 / p95 (ms), key to frame p50 / 
 
 Scroll keys (down, then up) by the kind of row they land in: dropped frames, frame p50 / p95 (ms), key to frame p50 / p95 (ms), draw calls per drawn frame, uploads (MB).
 
-| Part     | keys | tvstack 1x                            | tvstack 4x                           | solidtv 1x                            | solidtv 4x                            | lightning 1x                          | lightning 4x                          |
+| Part     | keys | viestack 1x                           | viestack 4x                          | solidtv 1x                            | solidtv 4x                            | lightning 1x                          | lightning 4x                          |
 | -------- | ---- | ------------------------------------- | ------------------------------------ | ------------------------------------- | ------------------------------------- | ------------------------------------- | ------------------------------------- |
 | banner   | 5    | 0, 16.7 / 16.7, 7.4 / 10.9, 17, 24.9  | 0, 16.7 / 16.7, 9.4 / 11.1, 17, 24.6 | 0, 16.7 / 16.7, 6.3 / 11.2, 32, 12.1  | 0, 16.7 / 16.8, 10.7 / 11.7, 32, 10.0 | 0, 16.7 / 16.7, 10.9 / 12.3, 58, 46.5 | 0, 16.7 / 16.7, 14.1 / 15.7, 58, 39.5 |
 | poster   | 19   | 0, 16.7 / 16.7, 8.5 / 17.7, 19, 31.4  | 0, 16.7 / 16.7, 7.4 / 14.9, 19, 29.9 | 0, 16.7 / 16.7, 10.2 / 15.0, 39, 32.9 | 0, 16.7 / 16.7, 7.3 / 17.6, 39, 36.9  | 0, 16.7 / 16.7, 12.1 / 25.3, 71, 70.1 | 0, 16.7 / 16.8, 11.4 / 18.6, 72, 79.0 |
@@ -43,8 +43,8 @@ Scroll keys (down, then up) by the kind of row they land in: dropped frames, fra
 | list     | 50   | 0, 16.7 / 16.7, 10.0 / 18.1, 18, 44.4 | 0, 16.7 / 16.8, 9.4 / 15.8, 18, 44.3 | 0, 16.7 / 16.8, 10.2 / 16.1, 40, 31.1 | 1, 16.7 / 16.7, 9.3 / 16.1, 40, 37.6  | 0, 16.7 / 16.7, 12.0 / 30.9, 68, 41.6 | 0, 16.7 / 16.7, 11.5 / 30.5, 68, 42.6 |
 | grid     | 15   | 0, 16.7 / 16.8, 10.2 / 17.1, 19, 35.7 | 0, 16.7 / 16.8, 5.8 / 15.1, 18, 35.6 | 0, 16.7 / 16.7, 10.1 / 16.7, 56, 12.6 | 0, 16.7 / 16.8, 6.3 / 15.4, 56, 13.9  | 0, 16.7 / 16.7, 11.2 / 16.4, 91, 31.8 | 0, 16.7 / 16.7, 9.9 / 17.5, 93, 32.6  |
 
-| App       | JavaScript (min) | gzip     | by chunk (gzip)                                                                                    |
-| --------- | ---------------- | -------- | -------------------------------------------------------------------------------------------------- |
-| tvstack   | 149.5 KB         | 59.2 KB  | tvstack 5.2, data 6.1, tvstack-renderer 20.4, solid 15.4, helpers 0.4, run 8.4, tvstack-focus 3.3  |
-| solidtv   | 338.5 KB         | 114.9 KB | solidtv 4.7, data 6.1, solidtv-solid 16.2, solid 15.4, helpers 0.4, solidtv-renderer 63.7, run 8.4 |
-| lightning | 267.4 KB         | 77.6 KB  | lightning 3.2, data 6.1, run 8.4, lightning-renderer 59.4, helpers 0.4                             |
+| App       | JavaScript (min) | gzip     | by chunk (gzip)                                                                                      |
+| --------- | ---------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| viestack  | 149.5 KB         | 59.2 KB  | viestack 5.2, data 6.1, viestack-renderer 20.4, solid 15.4, helpers 0.4, run 8.4, viestack-focus 3.3 |
+| solidtv   | 338.5 KB         | 114.9 KB | solidtv 4.7, data 6.1, solidtv-solid 16.2, solid 15.4, helpers 0.4, solidtv-renderer 63.7, run 8.4   |
+| lightning | 267.4 KB         | 77.6 KB  | lightning 3.2, data 6.1, run 8.4, lightning-renderer 59.4, helpers 0.4                               |

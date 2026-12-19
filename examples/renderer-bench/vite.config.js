@@ -33,8 +33,8 @@ const polyfills = {
 const groups = [
   { name: "helpers", test: /defineProperty|toPropertyKey|toPrimitive|@babel[\\/]runtime|@oxc-project/, priority: 7 },
   { name: "solid", test: /[\\/]node_modules[\\/](solid-js|@solidjs)[\\/]/, priority: 6 },
-  { name: "tvstack-renderer", test: /packages[\\/]renderer[\\/]dist[\\/]/, priority: 5 },
-  { name: "tvstack-focus", test: /packages[\\/]focus[\\/]dist[\\/]/, priority: 4 },
+  { name: "viestack-renderer", test: /packages[\\/]renderer[\\/]dist[\\/]/, priority: 5 },
+  { name: "viestack-focus", test: /packages[\\/]focus[\\/]dist[\\/]/, priority: 4 },
   { name: "solidtv-renderer", test: /@solidtv[\\/]renderer/, priority: 3 },
   { name: "solidtv-solid", test: /@solidtv[\\/]solid/, priority: 2 },
   { name: "lightning-renderer", test: /@lightningjs[\\/]renderer/, priority: 1 },
@@ -73,7 +73,7 @@ export default defineConfig({
         ? { [tizen]: page(tizen) }
         : {
             index: page("index"),
-            tvstack: page("tvstack"),
+            viestack: page("viestack"),
             solidtv: page("solidtv"),
             lightning: page("lightning"),
             grid: page("grid"),

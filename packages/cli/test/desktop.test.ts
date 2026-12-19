@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { TvsConfig } from "@tv-stack/cli";
+import type { TvsConfig } from "@vie-stack/cli";
 import {
   crateName,
   desktopBundles,
@@ -12,7 +12,7 @@ import {
   mergeJson,
   resolveConfig,
   tauriConfig,
-} from "@tv-stack/cli/node";
+} from "@vie-stack/cli/node";
 import { ALL_TOOLS, CONFIG, type Call, fakeRunner, makeApp, makeTauriProject, output } from "./fixtures";
 
 const DESKTOP = { ...CONFIG, desktop: {} };

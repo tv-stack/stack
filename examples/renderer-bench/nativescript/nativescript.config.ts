@@ -1,7 +1,7 @@
 import type { NativeScriptConfig } from "@nativescript/core";
 
 export default {
-  id: "dev.tvstack.rendererbench",
+  id: "dev.viestack.rendererbench",
   projectName: "RendererBench",
   appPath: "app",
   appResourcesPath: "App_Resources",

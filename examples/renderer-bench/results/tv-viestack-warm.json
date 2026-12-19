@@ -1,5 +1,5 @@
 {
-  "app": "tvstack-warm",
+  "app": "viestack-warm",
   "renderer": "@js-stack/renderer",
   "frames": 584,
   "durationMs": 10461,
@@ -26,7 +26,7 @@
   "screen": [1920, 1080],
   "runs": [
     {
-      "app": "tvstack-warm",
+      "app": "viestack-warm",
       "renderer": "@js-stack/renderer",
       "frames": 589,
       "durationMs": 10536,
@@ -53,7 +53,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack-warm",
+      "app": "viestack-warm",
       "renderer": "@js-stack/renderer",
       "frames": 584,
       "durationMs": 10461,
@@ -80,7 +80,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack-warm",
+      "app": "viestack-warm",
       "renderer": "@js-stack/renderer",
       "frames": 583,
       "durationMs": 10416,
@@ -107,7 +107,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack-warm",
+      "app": "viestack-warm",
       "renderer": "@js-stack/renderer",
       "frames": 582,
       "durationMs": 10465,
@@ -134,7 +134,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack-warm",
+      "app": "viestack-warm",
       "renderer": "@js-stack/renderer",
       "frames": 585,
       "durationMs": 10456,

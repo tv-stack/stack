@@ -1,4 +1,4 @@
-// Runs the scripted remote-key session on each app (tvstack, tvstack-all, solidtv, lightning) in headless Chrome and writes the results
+// Runs the scripted remote-key session on each app (viestack, viestack-all, solidtv, lightning) in headless Chrome and writes the results
 // (results/results.json and results/results.md).
 //
 //   pnpm --filter example-renderer-bench build
@@ -33,7 +33,7 @@ const profileRuns = Number(arg("profile-runs", String(runs)));
 const port = Number(arg("port", "5192"));
 // --apps <ids>: the apps to run (default all four). --merge: keep the other apps' results, profiles
 // and sizes from the file this run writes, and replace only those of --apps.
-const only = arg("apps", "tvstack,tvstack-all,solidtv,lightning").split(",");
+const only = arg("apps", "viestack,viestack-all,solidtv,lightning").split(",");
 const merge = process.argv.includes("--merge");
 // --scene mixed: the mixed scene (src/mixed/scene.ts) with --rows rows (default 30), written to
 // results/mixed.json and results/mixed.md.
@@ -52,8 +52,8 @@ const query = [
   .filter(Boolean)
   .join("&");
 const APPS = [
-  { id: "tvstack", name: "@js-stack/renderer", path: "tvstack.html" },
-  { id: "tvstack-all", name: "@js-stack/renderer, no virtual rails", path: "tvstack.html?virtual=0" },
+  { id: "viestack", name: "@js-stack/renderer", path: "viestack.html" },
+  { id: "viestack-all", name: "@js-stack/renderer, no virtual rails", path: "viestack.html?virtual=0" },
   { id: "solidtv", name: "@solidtv/renderer", path: "solidtv.html" },
   { id: "lightning", name: "@lightningjs/renderer", path: "lightning.html" },
 ]
@@ -100,7 +100,7 @@ function bundle(entry) {
   return { min, gzip, chunks };
 }
 const sizes = {
-  tvstack: bundle("tvstack.html"),
+  viestack: bundle("viestack.html"),
   solidtv: bundle("solidtv.html"),
   lightning: bundle("lightning.html"),
 };

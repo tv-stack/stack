@@ -1,6 +1,6 @@
 ---
 name: stack-review
-description: Review a tv-stack pull request or local change against the repo's rules - package shape and exports, opt-in subpaths and bundle size, Chromium 68 compatibility, Module Federation hook use, errors, tests, docs, AGENTS.md and skills kept current, and PR conventions. Use when asked to review a PR, a branch or uncommitted changes in this repo, or to check work before opening a PR.
+description: Review a vie-stack pull request or local change against the repo's rules - package shape and exports, opt-in subpaths and bundle size, Chromium 68 compatibility, Module Federation hook use, errors, tests, docs, AGENTS.md and skills kept current, and PR conventions. Use when asked to review a PR, a branch or uncommitted changes in this repo, or to check work before opening a PR.
 ---
 
 # Review a change
@@ -37,7 +37,7 @@ Present the review in this order:
 
 - [ ] `pnpm size` passes. A changed `scripts/size-baseline.json` is explained in the PR body.
 - [ ] A new opt-in subpath has a size app and is in `OPT_IN`.
-- [ ] No web app or package root imports `@tv-stack/nativescript` (the size check's `NATIVESCRIPT`);
+- [ ] No web app or package root imports `@vie-stack/nativescript` (the size check's `NATIVESCRIPT`);
       its root entry imports nothing of NativeScript.
 
 ### Module Federation and the host
@@ -72,7 +72,7 @@ Present the review in this order:
       generated files (`tauri.conf.json`, `Info.ios.plist`, `src/plugins.rs`,
       `capabilities/tvs.json`, the plugin lines of `Cargo.toml`) are not edited by hand; what ran
       on an emulator, a simulator or a phone is in the PR body.
-- [ ] A plugin of `@tv-stack/native` is opt in twice (its subpath, and `plugins` in the config);
+- [ ] A plugin of `@vie-stack/native` is opt in twice (its subpath, and `plugins` in the config);
       each command it adds is in its `build.rs` and `permissions/default.toml`; its crate keeps
       `license = "AGPL-3.0-only"`.
 
@@ -85,7 +85,7 @@ Present the review in this order:
 ### Docs and guidance
 
 - [ ] The package README covers every new option, hook, error code, default and limit.
-- [ ] The docs website pages say the same (a linked PR in `tv-stack/tv-stack.github.io`, English
+- [ ] The docs website pages say the same (a linked PR in `vie-stack/vie-stack.github.io`, English
       and Vietnamese), or the PR says why none is needed.
 - [ ] `AGENTS.md` and the affected skills match the code; new commands were run.
 - [ ] `pnpm format:check` passes.

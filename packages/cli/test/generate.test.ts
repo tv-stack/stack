@@ -15,8 +15,8 @@ import {
   tizenAppId,
   tizenConfigXml,
   webosAppInfo,
-} from "@tv-stack/cli/node";
-import type { TvsConfig } from "@tv-stack/cli";
+} from "@vie-stack/cli/node";
+import type { TvsConfig } from "@vie-stack/cli";
 
 const config: TvsConfig = {
   id: "com.example.news",

@@ -1,4 +1,4 @@
-// License check: tv-stack is dual licensed, AGPL-3.0-only or a commercial license
+// License check: vie-stack is dual licensed, AGPL-3.0-only or a commercial license
 // (COMMERCIAL-LICENSE.md). It fails when:
 //
 // - the root LICENSE is missing or is not the GNU AGPL version 3 text;

@@ -1,7 +1,7 @@
 // vs: plain-native
 // Picking a photo and showing it, on top of the root.
-import { isNativeApp } from "@tv-stack/native";
-import { pickedUrl, pickMedia } from "@tv-stack/native/pick";
+import { isNativeApp } from "@vie-stack/native";
+import { pickedUrl, pickMedia } from "@vie-stack/native/pick";
 
 if (isNativeApp())
   pickMedia({ kind: "image" }).then(async (files) => {

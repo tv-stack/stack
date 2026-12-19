@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.tvstack.plugins.photos"
+    namespace = "dev.viestack.plugins.photos"
     compileSdk = 36
 
     defaultConfig {

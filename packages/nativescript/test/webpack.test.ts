@@ -2,8 +2,8 @@ import { mkdtempSync, mkdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { envDefinitions, JSX_LOADER, withTvStack, type ChainConfig } from "@tv-stack/nativescript/webpack";
-import loader, { compileJsx, moduleNameFor } from "@tv-stack/nativescript/webpack-loader";
+import { envDefinitions, JSX_LOADER, withVieStack, type ChainConfig } from "@vie-stack/nativescript/webpack";
+import loader, { compileJsx, moduleNameFor } from "@vie-stack/nativescript/webpack-loader";
 
 class FakePlugin {
   declare args: unknown;
@@ -75,11 +75,11 @@ function fakeChain(mode = "production") {
   return { config, resolveValues, alias, extensions, modules, rules, plugins, optimization };
 }
 
-describe("withTvStack", () => {
+describe("withVieStack", () => {
   it("compiles the app's .tsx and .jsx with the Solid JSX loader, only in src", () => {
     const c = fakeChain();
-    withTvStack(c.config, { webpack, src: "../src", jsx: { moduleName: "@js-stack/renderer/solid" } });
-    const rule = c.rules["tv-stack-jsx"]!;
+    withVieStack(c.config, { webpack, src: "../src", jsx: { moduleName: "@js-stack/renderer/solid" } });
+    const rule = c.rules["vie-stack-jsx"]!;
     expect(rule.test!.test("App.tsx") && rule.test!.test("a.jsx") && !rule.test!.test("a.ts")).toBe(true);
     expect(rule.include).toEqual([resolve(process.cwd(), "../src")]);
     expect(rule.loader).toBe(JSX_LOADER);
@@ -93,17 +93,17 @@ describe("withTvStack", () => {
     mkdirSync(join(dir, "real"));
     symlinkSync(join(dir, "real"), join(dir, "link"));
     const linked = fakeChain();
-    withTvStack(linked.config, { webpack, src: join(dir, "link") });
-    expect(linked.rules["tv-stack-jsx"]!.include[0]).toMatch(/real$/);
+    withVieStack(linked.config, { webpack, src: join(dir, "link") });
+    expect(linked.rules["vie-stack-jsx"]!.include[0]).toMatch(/real$/);
     const all = fakeChain();
-    withTvStack(all.config, { webpack });
-    expect(all.rules["tv-stack-jsx"]!.include).toEqual([]);
-    expect(all.rules["tv-stack-jsx"]!.exclude[0]!.test("/a/node_modules/b.jsx")).toBe(true);
+    withVieStack(all.config, { webpack });
+    expect(all.rules["vie-stack-jsx"]!.include).toEqual([]);
+    expect(all.rules["vie-stack-jsx"]!.exclude[0]!.test("/a/node_modules/b.jsx")).toBe(true);
   });
 
   it("resolves packages for the browser, from the project's own node_modules first", () => {
     const dev = fakeChain("development");
-    withTvStack(dev.config, { webpack, conditions: ["solid"] });
+    withVieStack(dev.config, { webpack, conditions: ["solid"] });
     expect(dev.resolveValues.conditionNames).toEqual([
       "solid",
       "browser",
@@ -114,13 +114,13 @@ describe("withTvStack", () => {
     ]);
     expect(dev.modules).toEqual([join(process.cwd(), "node_modules"), "node_modules"]);
     const prod = fakeChain();
-    withTvStack(prod.config, { webpack });
+    withVieStack(prod.config, { webpack });
     expect(prod.resolveValues.conditionNames).toContain("production");
   });
 
   it("sets the aliases and stubs the packages with no Apple TV build", () => {
     const c = fakeChain();
-    withTvStack(c.config, { webpack, alias: { theme: "../src/theme.ts", abs: "/x/y.ts" }, stubs: ["shaka-player"] });
+    withVieStack(c.config, { webpack, alias: { theme: "../src/theme.ts", abs: "/x/y.ts" }, stubs: ["shaka-player"] });
     expect(c.alias).toEqual({
       theme: resolve(process.cwd(), "../src/theme.ts"),
       abs: "/x/y.ts",
@@ -130,8 +130,8 @@ describe("withTvStack", () => {
 
   it("defines import.meta.env as Vite does, in place of webpack's own", () => {
     const c = fakeChain("development");
-    withTvStack(c.config, { webpack, env: { VITE_API: "https://api.tv", BASE_URL: "./" } });
-    const env = c.plugins["tv-stack-env"]!;
+    withVieStack(c.config, { webpack, env: { VITE_API: "https://api.tv", BASE_URL: "./" } });
+    const env = c.plugins["vie-stack-env"]!;
     expect(env.plugin).toBe(webpack.DefinePlugin);
     const defs = env.args![0] as Record<string, string>;
     expect(defs["import.meta.env.MODE"]).toBe('"development"');
@@ -148,7 +148,7 @@ describe("withTvStack", () => {
 
   it("copies public/ into the app folder, keeps the base copy rules, and drops the bundle's type check", () => {
     const c = fakeChain();
-    withTvStack(c.config, { webpack, publicDir: "../public" });
+    withVieStack(c.config, { webpack, publicDir: "../public" });
     const patterns = (c.plugins.CopyWebpackPlugin!.args![0] as { patterns: object[] }).patterns;
     expect(patterns).toEqual([
       { from: "assets/**" },
@@ -156,14 +156,14 @@ describe("withTvStack", () => {
     ]);
     expect(c.plugins.ForkTsCheckerWebpackPlugin).toBeUndefined();
     const checked = fakeChain();
-    withTvStack(checked.config, { webpack, typeCheck: true });
+    withVieStack(checked.config, { webpack, typeCheck: true });
     expect(checked.plugins.ForkTsCheckerWebpackPlugin).toBeDefined();
   });
 
   it("ignores the polyfill's optional packages", () => {
     const c = fakeChain();
-    withTvStack(c.config, { webpack });
-    const ignore = c.plugins["tv-stack-ignore-optional"]!;
+    withVieStack(c.config, { webpack });
+    const ignore = c.plugins["vie-stack-ignore-optional"]!;
     expect(ignore.plugin).toBe(webpack.IgnorePlugin);
     expect((ignore.args![0] as { resourceRegExp: RegExp }).resourceRegExp.test("@nativescript/audio-context")).toBe(
       true,

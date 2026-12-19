@@ -1,5 +1,5 @@
 {
-  "app": "tvstack-repeat-focus",
+  "app": "viestack-repeat-focus",
   "renderer": "@js-stack/renderer",
   "tap": {
     "presses": 65,
@@ -52,7 +52,7 @@
   "screen": [1920, 1080],
   "runs": [
     {
-      "app": "tvstack-repeat-focus",
+      "app": "viestack-repeat-focus",
       "renderer": "@js-stack/renderer",
       "tap": {
         "presses": 65,
@@ -121,7 +121,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack-repeat-focus",
+      "app": "viestack-repeat-focus",
       "renderer": "@js-stack/renderer",
       "tap": {
         "presses": 65,
@@ -190,7 +190,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack-repeat-focus",
+      "app": "viestack-repeat-focus",
       "renderer": "@js-stack/renderer",
       "tap": {
         "presses": 65,

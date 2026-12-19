@@ -1,5 +1,5 @@
 // swift-tools-version:5.5
-// The iOS side of @tv-stack/native/photos; the app's Xcode project builds it with the Tauri API.
+// The iOS side of @vie-stack/native/photos; the app's Xcode project builds it with the Tauri API.
 
 import PackageDescription
 

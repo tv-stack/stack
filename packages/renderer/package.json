@@ -66,20 +66,20 @@
   },
   "devDependencies": {
     "@solidjs/universal": "^2.0.5",
-    "@tv-stack/focus": "workspace:*",
+    "@vie-stack/focus": "workspace:*",
     "@types/node": "^22.0.0",
     "solid-js": "^2.0.5"
   },
   "peerDependencies": {
     "@solidjs/universal": "^2.0.5",
-    "@tv-stack/focus": "workspace:*",
+    "@vie-stack/focus": "workspace:*",
     "solid-js": "^2.0.5"
   },
   "peerDependenciesMeta": {
     "@solidjs/universal": {
       "optional": true
     },
-    "@tv-stack/focus": {
+    "@vie-stack/focus": {
       "optional": true
     },
     "solid-js": {

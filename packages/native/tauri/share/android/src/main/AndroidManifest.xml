@@ -4,7 +4,7 @@
         <!-- Hands the app's files to the app the user shares with, for the time of the share. Its own class:
              the app may declare FileProvider itself. -->
         <provider
-            android:name="dev.tvstack.plugins.share.ShareFileProvider"
+            android:name="dev.viestack.plugins.share.ShareFileProvider"
             android:authorities="${applicationId}.tvs.share"
             android:exported="false"
             android:grantUriPermissions="true">

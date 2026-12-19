@@ -1,4 +1,4 @@
-// Shared by the plugin crates of @tv-stack/native (each includes it with `include!`): file names,
+// Shared by the plugin crates of @vie-stack/native (each includes it with `include!`): file names,
 // the app's folders, and errors as "CODE: message" strings, which the JavaScript side reads.
 
 // Full paths only: the including crate has its own `use` lines.

@@ -3,7 +3,7 @@
 // item in view (animated with an Animator; Row and Column can be virtual lists). Import it from
 // "@js-stack/renderer/solid/nav"; the binding never imports it.
 import { children, onCleanup, type Element as SolidElement } from "solid-js";
-import type { ActionHandler, FocusEngine, FocusNode, GroupOptions } from "@tv-stack/focus";
+import type { ActionHandler, FocusEngine, FocusNode, GroupOptions } from "@vie-stack/focus";
 import type { Animator, Easing } from "../animation";
 import { runLayout } from "../layout";
 import { Node } from "../node";

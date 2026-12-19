@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RunOptions, RunResult, ToolRunner } from "@tv-stack/cli/node";
+import type { RunOptions, RunResult, ToolRunner } from "@vie-stack/cli/node";
 
 /** One call the fake runner saw. */
 export interface Call {
@@ -60,7 +60,7 @@ export function makeApp(config: Record<string, unknown>, file = "tvs.config.mjs"
   return dir;
 }
 
-/** A NativeScript project with its own CLI installed, in `dir/<folder>`, as @tv-stack/nativescript lays it out. */
+/** A NativeScript project with its own CLI installed, in `dir/<folder>`, as @vie-stack/nativescript lays it out. */
 export function makeNativeScriptProject(dir: string, folder = "nativescript", withCli = true): string {
   const project = join(dir, folder);
   mkdirSync(join(project, "node_modules/.bin"), { recursive: true });

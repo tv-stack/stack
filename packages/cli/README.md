@@ -1,25 +1,25 @@
-# @tv-stack/cli
+# @vie-stack/cli
 
-`tvs`, the one CLI for tv-stack apps on TVs, desktops and phones: it builds the web app, packages
+`tvs`, the one CLI for vie-stack apps on TVs, desktops and phones: it builds the web app, packages
 it for Samsung Tizen (a signed `.wgt`) and LG webOS (an `.ipk`), installs and starts it on a TV,
 lists devices and checks the SDK tools. The same web build runs as a desktop app on macOS, Windows
 and Linux in a Tauri 2 window (see [Desktop](#desktop-macos-windows-linux)), and as a phone app on
 Android and iOS in a Tauri 2 webview (see [Phones](#phones-android-ios)), with native plugins from
-[`@tv-stack/native`](../native/README.md) when the config asks for them. Apple TV is experimental:
+[`@vie-stack/native`](../native/README.md) when the config asks for them. Apple TV is experimental:
 tvOS has no WebView, so `tvs` builds and runs the app's NativeScript project there
-(`@tv-stack/nativescript`, from the same `src/`).
+(`@vie-stack/nativescript`, from the same `src/`).
 
 It is a **devDependency**: `tvs.config.ts` and the `tvs` binary run in Node. Nothing of this
 package goes into the app's bundle (the size check fails if a module of it does).
 
-Docs: https://tv-stack.github.io/cli/, the desktop guide https://tv-stack.github.io/cli/desktop and
-the phone guide https://tv-stack.github.io/cli/mobile (Vietnamese: https://tv-stack.github.io/vi/cli/,
-https://tv-stack.github.io/vi/cli/desktop, https://tv-stack.github.io/vi/cli/mobile).
+Docs: https://vie-stack.github.io/cli/, the desktop guide https://vie-stack.github.io/cli/desktop and
+the phone guide https://vie-stack.github.io/cli/mobile (Vietnamese: https://vie-stack.github.io/vi/cli/,
+https://vie-stack.github.io/vi/cli/desktop, https://vie-stack.github.io/vi/cli/mobile).
 
 ## Install
 
 ```bash
-pnpm add -D @tv-stack/cli
+pnpm add -D @vie-stack/cli
 pnpm exec tvs init      # writes tvs.config.ts
 pnpm exec tvs doctor    # which SDK tools are there, and how to get the others
 ```
@@ -47,7 +47,7 @@ current folder). Exit code 0 on success, 1 on an error; the error says what to d
 
 ```ts
 // tvs.config.ts
-import { defineConfig } from "@tv-stack/cli";
+import { defineConfig } from "@vie-stack/cli";
 
 export default defineConfig({
   id: "com.example.news",
@@ -108,7 +108,7 @@ the file `tvs.config.js`.
 | `appinfo`               | `{}`                  | More `appinfo.json` fields; they override the generated ones.                                       |
 
 `tvos`: `project` (default `"nativescript"`): the folder of the NativeScript project beside `src/`
-that runs the app on Apple TV (see [`@tv-stack/nativescript`](../nativescript/README.md)).
+that runs the app on Apple TV (see [`@vie-stack/nativescript`](../nativescript/README.md)).
 
 `desktop` (see [Desktop](#desktop-macos-windows-linux)):
 
@@ -160,7 +160,7 @@ field is refused.
 | `exportMethod`         | `"app-store-connect"`    | How a device build's `.ipa` is exported: `app-store-connect`, `release-testing` or `debugging` (`--debug`). |
 | `photoLibraryUsage`    | a sentence with `name`   | The text iOS shows when the `photos` plugin first asks to add to the library.                               |
 
-`plugins` (default `[]`): the native plugins of [`@tv-stack/native`](../native/README.md) to build
+`plugins` (default `[]`): the native plugins of [`@vie-stack/native`](../native/README.md) to build
 into the desktop and phone apps: `"photos"`, `"share"`, `"pick"`. Each is a Rust crate (with its
 Kotlin and Swift code) that `tvs` adds to the Tauri project; an app that lists none has none of
 their code, native or JavaScript.
@@ -208,7 +208,7 @@ Tools: the webOS CLI (`npm install -g @webos-tools/cli`): `ares-package` (option
 
 tvOS has no WebView, so the web build cannot run there. The app runs instead in a small
 NativeScript project beside its `src/`, booted by
-[`@tv-stack/nativescript`](../nativescript/README.md), whose webpack build compiles the same `src/`
+[`@vie-stack/nativescript`](../nativescript/README.md), whose webpack build compiles the same `src/`
 (`examples/renderer-bench/nativescript/` is one). `tvs` runs that project's own NativeScript CLI:
 
 ```text
@@ -353,13 +353,13 @@ three plugins built in.
 
 ### Another platform
 
-Each platform is a `Platform` object (`@tv-stack/cli/node`): its tools (for `doctor`), `build`,
+Each platform is a `Platform` object (`@vie-stack/cli/node`): its tools (for `doctor`), `build`,
 `install`, `launch`, `devices`, and whether it uses the web build. The commands call only that
 interface, so another target is one more object in `PLATFORMS` (or in `main(argv, { platforms })`).
 
 ## Node API
 
-`@tv-stack/cli/node` exports what the binary uses: `main`, `loadConfig`, `resolveConfig`,
+`@vie-stack/cli/node` exports what the binary uses: `main`, `loadConfig`, `resolveConfig`,
 `initConfig`, `initDesktop`, `initMobile`, `doctor`, the platforms (`tizenPlatform`, `webosPlatform`,
 `tvosPlatform`, `macPlatform`, `windowsPlatform`, `linuxPlatform`, `androidPlatform`, `iosPlatform`),
 the generators (`tizenConfigXml`, `webosAppInfo`, `packIpk`, `tauriConfig`, `desktopScaffold`,
@@ -416,4 +416,4 @@ desktop`, `tvs doctor`, `tvs build desktop` (a release build of the renderer ben
 
 Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
 meet the AGPL-3.0's terms (for example in a closed-source app or service). See
-[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).
+[COMMERCIAL-LICENSE.md](https://github.com/vie-stack/stack/blob/main/COMMERCIAL-LICENSE.md).
