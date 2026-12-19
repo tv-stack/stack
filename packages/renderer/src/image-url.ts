@@ -19,7 +19,7 @@ export function createImageUrlDecoder(
     get worker() {
       return d.worker;
     },
-    decode: (src, w, h) => d.decode(imageUrl(src, w, h), w, h),
+    decode: (src, w, h, _fit, band) => d.decode(imageUrl(src, w, h), w, h, 0, band),
     destroy: () => d.destroy(),
   };
 }

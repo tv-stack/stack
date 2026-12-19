@@ -398,12 +398,109 @@ describe("the uploads of a frame", () => {
     expect(await frames(4, 800, 400)).toEqual([1, 1, 1, 1]);
     // Posters (0.5 MB each): three a frame, under the 2 MB a frame takes by default.
     expect(Math.max(...(await frames(8, 300, 450)))).toBe(3);
-    // A picture larger than the budget still goes, alone.
-    expect(await frames(1, 1920, 1080)).toEqual([1]);
+    // A picture of exactly the budget goes whole, alone.
+    expect(await frames(2, 1024, 512)).toEqual([1, 1]);
   });
 
   test("uploadByteBudget sets the bytes a frame takes", async () => {
     expect(await frames(4, 800, 400, { uploadByteBudget: 8 * 1024 * 1024 })).toEqual([4]);
+  });
+
+  test("a picture past the budget goes up in bands, one a frame, and shows with its last", async () => {
+    fakeImages({ "a.png": [800, 400], "b.png": [300, 100] });
+    const r = fakeRenderer({ uploadByteBudget: 512 * 1024 });
+    // Per frame that uploaded: the sizes it uploaded, and whether the picture was drawn.
+    const log: [string[], boolean][] = [];
+    let seen = 0;
+    r.renderer.onFrame(() => {
+      const all = r.uploads();
+      if (all.length > seen) log.push([all.slice(seen).map(([w, h]) => w + "x" + h), r.quads().some((q) => q.u1 > 0)]);
+      seen = all.length;
+    });
+    const loads: string[] = [];
+    r.renderer.root.insert(r.renderer.createNode({ w: 800, h: 400, src: "a.png", onLoad: () => loads.push("a") }));
+    await vi.waitFor(() => expect(loads).toEqual(["a"]), { interval: 5 });
+    // 512 KB is 163 rows of 800: 163, 163 and the 74 left, in three frames; drawn after the last.
+    expect(log).toEqual([
+      [["800x163"], false],
+      [["800x163"], false],
+      [["800x74"], true],
+    ]);
+    // The bands lie one under the other on the page.
+    const ys = r.gl.texSubImage2D.slice(-3).map((c) => c.args[3] as number);
+    expect([ys[1]! - ys[0]!, ys[2]! - ys[1]!]).toEqual([163, 163]);
+    // A picture within the budget goes whole.
+    r.renderer.root.insert(
+      r.renderer.createNode({ y: 500, w: 300, h: 100, src: "b.png", onLoad: () => loads.push("b") }),
+    );
+    await vi.waitFor(() => expect(loads).toEqual(["a", "b"]), { interval: 5 });
+    expect(log.at(-1)![0]).toEqual(["300x100"]);
+  });
+
+  test("by default a picture past 2 MB goes up in bands of 2 MB at most (a full HD backdrop in four frames)", async () => {
+    fakeImages({ "hd.png": [1920, 1080] });
+    const r = fakeRenderer();
+    const perFrame: string[][] = [];
+    let seen = 0;
+    r.renderer.onFrame(() => {
+      const all = r.uploads();
+      if (all.length > seen) perFrame.push(all.slice(seen).map(([w, h]) => w + "x" + h));
+      seen = all.length;
+    });
+    const loads: string[] = [];
+    r.renderer.root.insert(r.renderer.createNode({ w: 1920, h: 1080, src: "hd.png", onLoad: () => loads.push("hd") }));
+    await vi.waitFor(() => expect(loads).toEqual(["hd"]), { interval: 5 });
+    expect(perFrame).toEqual([["1920x273"], ["1920x273"], ["1920x273"], ["1920x261"]]);
+  });
+
+  test("a node that lets its picture go while its bands go up frees its place", async () => {
+    fakeImages({ "a.png": [800, 400] });
+    const r = fakeRenderer({ uploadByteBudget: 512 * 1024 });
+    const node = r.renderer.createNode({ w: 800, h: 400, src: "a.png" });
+    // Let go in the frame of its first band.
+    const off = r.renderer.onFrame(() => {
+      if (!r.uploads().length) return;
+      off();
+      node.src = null;
+    });
+    r.renderer.root.insert(node);
+    await vi.waitFor(() => expect(r.uploads()).toHaveLength(1), { interval: 5 });
+    await r.settle();
+    await r.settle();
+    // The frame after it sees the node only once it uploaded (the node is written after the uploads):
+    // one band more at most, never the last, nothing drawn, and the picture's place is free again.
+    expect(r.uploads().length).toBeLessThanOrEqual(2);
+    expect(r.quads().some((q) => q.u1 > 0)).toBe(false);
+    expect(r.renderer.stats.imageBytes).toBe(0);
+    expect(r.renderer.stats.pendingUploads).toBe(0);
+  });
+});
+
+describe("decoded size", () => {
+  test("a picture drawn larger than its file is decoded at the file's size, its shape kept, and fills its box", async () => {
+    const calls = fakeImages({ "small.png": [200, 100], "tall.png": [100, 400] });
+    const r = fakeRenderer();
+    r.renderer.root.insert(r.renderer.createNode({ w: 400, h: 200, src: "small.png" }));
+    await r.settle();
+    expect(calls.at(-1)).toMatchObject({ width: 200, height: 100 });
+    expect(
+      r
+        .quads()
+        .filter((q) => q.u1 > 0)
+        .map((q) => [q.x0, q.y0, q.x1, q.y1]),
+    ).toEqual([[0, 0, 400, 200]]);
+    // Cover: the middle 100 x 50 of the file, larger on both sides, at its own pixels.
+    r.renderer.root.insert(r.renderer.createNode({ x: 500, w: 400, h: 200, src: "tall.png", fit: "cover" }));
+    await r.settle();
+    expect(calls.at(-1)).toMatchObject({ crop: [0, 175, 100, 50], width: 100, height: 50 });
+  });
+
+  test("a picture larger than its file on one side only keeps the drawn size", async () => {
+    const calls = fakeImages({ "wide.png": [1000, 100] });
+    const r = fakeRenderer();
+    r.renderer.root.insert(r.renderer.createNode({ w: 500, h: 200, src: "wide.png" }));
+    await r.settle();
+    expect(calls.at(-1)).toMatchObject({ width: 500, height: 200 });
   });
 });
 
@@ -1337,14 +1434,17 @@ describe("each picture is downloaded once", () => {
 
   test("a page kept hidden loads no picture, so it never evicts what shows nor asks again and again", async () => {
     const { images, rest, pictures, renderer } = scene();
+    const decodes = () => images.filter((c) => !c.band).length;
     await rest();
     expect(pictures()).toBe(4);
     expect([...images.loads].sort()).toEqual(["0.png", "1.png", "2.png", "3.png"]);
-    expect(images).toHaveLength(4);
+    expect(decodes()).toBe(4);
+    const cuts = images.length;
     const frames = renderer.stats.frames;
     await rest();
-    // Nothing left to do: no decode, no frame.
-    expect(images).toHaveLength(4);
+    // Nothing left to do: no decode, no band cut, no frame.
+    expect(decodes()).toBe(4);
+    expect(images).toHaveLength(cuts);
     expect(renderer.stats.frames).toBe(frames);
   });
 
@@ -1364,7 +1464,7 @@ describe("each picture is downloaded once", () => {
       expect(pictures()).toBe(4);
     }
     // Only 4 pictures fit: each page's were evicted for the other's and decoded again each time.
-    expect(images.length).toBeGreaterThan(8);
+    expect(images.filter((c) => !c.band).length).toBeGreaterThan(8);
     expect(images.loads).toHaveLength(8);
     expect(new Set(images.loads).size).toBe(8);
   }, 20000);

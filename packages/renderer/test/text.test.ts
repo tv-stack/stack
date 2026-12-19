@@ -64,4 +64,23 @@ describe("CanvasText", () => {
     expect(text.measure("Play", "normal 30px Roboto")).toBe(36);
     expect(fonts).toEqual(["normal 30px Roboto", "normal 60px Roboto"]);
   });
+
+  test("its canvas is kept in memory (willReadFrequently) only when asked", () => {
+    const asked: unknown[] = [];
+    const ctx = {
+      font: "",
+      measureText: (t: string) => ({ width: t.length * 10 }),
+      fillText: () => {},
+      clearRect: () => {},
+    };
+    vi.stubGlobal("document", {
+      createElement: () => ({ width: 0, height: 0, getContext: (...a: unknown[]) => (asked.push(a), ctx) }),
+    });
+    new CanvasText().raster("Play", "normal 30px Roboto", 30, 36, 28, 1);
+    new CanvasText(true).raster("Play", "normal 30px Roboto", 30, 36, 28, 1);
+    expect(asked).toEqual([
+      ["2d", undefined],
+      ["2d", { willReadFrequently: true }],
+    ]);
+  });
 });

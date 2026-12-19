@@ -21,6 +21,8 @@ export interface BitmapCall {
   crop: number[] | null;
   width: number;
   height: number;
+  /** Cut from a decoded bitmap (a band), not a decode of a file. */
+  band?: boolean;
 }
 
 /**
@@ -74,7 +76,7 @@ export function fakeImages(files: Record<string, [number, number] | null>): Bitm
         w = o.resizeWidth;
         h = o.resizeHeight!;
       }
-      calls.push({ crop, width: w, height: h });
+      calls.push({ crop, width: w, height: h, band: !(src instanceof Blob) });
       return { width: w, height: h, close() {} };
     });
   };

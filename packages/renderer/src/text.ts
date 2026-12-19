@@ -159,9 +159,12 @@ export class CanvasText {
    * as its glyphs show. Set by the renderer, which clears `widths` when it changes.
    */
   declare ratio: number;
+  /** Its canvas kept in memory (`willReadFrequently`): see `RendererOptions.textInMemory`. */
+  declare inMemory: boolean;
 
-  constructor() {
+  constructor(inMemory = false) {
     this.ratio = 1;
+    this.inMemory = inMemory;
     this.canvas = undefined;
     this.ctx = undefined;
     this.widths = new Map();
@@ -199,7 +202,11 @@ export class CanvasText {
       this.canvas = document.createElement("canvas");
       this.canvas.width = 2;
       this.canvas.height = 2;
-      this.ctx = this.canvas.getContext("2d") || undefined;
+      this.ctx =
+        (this.canvas.getContext(
+          "2d",
+          this.inMemory ? { willReadFrequently: true } : undefined,
+        ) as CanvasRenderingContext2D | null) || undefined;
     }
     return this.ctx;
   }

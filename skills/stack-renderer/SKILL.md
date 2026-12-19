@@ -29,7 +29,10 @@ create its canvas through `document`.
 - The walks of every frame (`update`, `collect`, the batches of `rebuild`) use indexed `for` loops:
   `for...of` runs far slower on the TVs' old engines (Chromium 53 on webOS 4.5).
 - Order: tickers (animations) → uploads of decoded images (within `uploadBudget` ms and `uploadByteBudget` bytes, 2 MB by default, since a WebGL upload
-  returns before the GPU has copied it and the time does not see its cost; at least one; a decoded image no node draws any more, as a reused card took another `src`, is closed, not uploaded) → `runLayout` (dirty containers only, deepest first) → `update` (world transforms down the
+  returns before the GPU has copied it and the time does not see its cost; at least one; a picture of
+  more bytes comes from the decoder in bands of at most that many (`Decoded.bands`, cut in the worker,
+  where a cut costs a tenth of one on the main thread in WebKit), one upload each, its atlas entry
+  `loading` and not drawn until the last; a picture is never decoded larger than its file; a decoded image no node draws any more, as a reused card took another `src`, is closed, not uploaded) → `runLayout` (dirty containers only, deepest first) → `update` (world transforms down the
   dirty paths; `writeNode` for nodes whose look changed; `shiftNode` for nodes that only moved,
   which adds the move to the positions of their quads; a layer that only moved updates its
   offset and stops there) → atlas `trim` → `rebuild` (only when the

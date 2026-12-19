@@ -8,6 +8,12 @@ export interface Decoded {
   nh: number;
   /** Whether the file has no transparent pixels (a JPEG, a PNG without alpha or tRNS). */
   opaque: boolean;
+  /**
+   * The picture cut across into bands, top to bottom, each as wide as the picture (`band` asked
+   * for them): uploaded one after another, so no upload is larger than a band. `source` is then the
+   * first one, and `width` x `height` the whole picture's size.
+   */
+  bands?: TexImageSource[];
   /** Frees the decoded pixels after the upload (an `ImageBitmap`'s `close`). */
   close(): void;
 }
@@ -17,9 +23,11 @@ export interface ImageDecoder {
   /**
    * Decodes the image at `url` at `w` x `h` (0: its own size). `fit` 1 (contain) decodes it at
    * the largest size of its own shape inside `w` x `h`; 2 (cover) at `w` x `h` from the middle of
-   * the image that has the shape of `w` x `h`.
+   * the image that has the shape of `w` x `h`. Never larger than the file: a picture drawn larger than
+   * its file is decoded at the file's size (the same shape) and the GPU scales it. With `band` (bytes),
+   * a picture of more bytes comes in `bands` of at most that many; a decoder may ignore it.
    */
-  decode(url: string, w: number, h: number, fit?: number): Promise<Decoded>;
+  decode(url: string, w: number, h: number, fit?: number, band?: number): Promise<Decoded>;
   /** Whether decoding runs in a Web Worker. */
   readonly worker: boolean;
   /** Stops the worker. */
@@ -28,6 +36,8 @@ export interface ImageDecoder {
 
 interface Bitmap {
   bitmap: ImageBitmap;
+  /** The bands, the first one `bitmap`, when it was asked for them. */
+  bands?: ImageBitmap[];
   opaque: boolean;
   nw: number;
   nh: number;
@@ -35,7 +45,23 @@ interface Bitmap {
 
 function fromBitmap(r: Bitmap): Decoded {
   const b = r.bitmap;
-  return { source: b, width: b.width, height: b.height, nw: r.nw, nh: r.nh, opaque: r.opaque, close: () => b.close() };
+  const bands = r.bands;
+  if (!bands)
+    return {
+      source: b,
+      width: b.width,
+      height: b.height,
+      nw: r.nw,
+      nh: r.nh,
+      opaque: r.opaque,
+      close: () => b.close(),
+    };
+  let height = 0;
+  for (let i = 0; i < bands.length; i++) height += bands[i]!.height;
+  const close = () => {
+    for (let i = 0; i < bands.length; i++) bands[i]!.close();
+  };
+  return { source: b, bands, width: b.width, height, nw: r.nw, nh: r.nh, opaque: r.opaque, close };
 }
 
 /**
@@ -90,8 +116,9 @@ export function opaqueFile(b: Uint8Array): boolean {
  * {@link ImageDecoder.decode}, for the formats {@link imageSize} reads) with `createImageBitmap`. Where the resize options are refused or
  * ignored (Chromium 69 on Tizen 5.5 takes them and ignores them: the size of the bitmap is
  * checked, not only whether the call worked), it is scaled on an `OffscreenCanvas` when there is
- * one. Runs in the worker as its text, and on the main thread: it uses nothing from outside, and
- * gets the file checks as arguments.
+ * one. Never larger than the file (the bytes a GPU uploads for nothing sharper). With `band`, a bitmap
+ * of more bytes is cut across into bitmaps of at most `band` bytes. Runs in the worker as its text, and
+ * on the main thread: it uses nothing from outside, and gets the file checks as arguments.
  */
 function decodeFile(
   buffer: ArrayBuffer,
@@ -100,6 +127,7 @@ function decodeFile(
   fit: number,
   opaqueFile: (b: Uint8Array) => boolean,
   imageSize: (b: Uint8Array) => number[],
+  band?: number,
 ): Promise<Bitmap> {
   const bytes = new Uint8Array(buffer);
   const opaque = opaqueFile(bytes.subarray(0, 4096));
@@ -122,6 +150,15 @@ function decodeFile(
         const cw = Math.round(w / k);
         const ch = Math.round(h / k);
         crop = [(nw - cw) >> 1, (nh - ch) >> 1, cw, ch];
+      }
+      // Larger than the part of the file it shows on both sides: the file's own pixels, its shape
+      // kept (no sharper, and more bytes to upload).
+      const sw = crop ? crop[2]! : nw;
+      const sh = crop ? crop[3]! : nh;
+      const up = sw > 0 && sh > 0 ? Math.min(w / sw, h / sh) : 0;
+      if (up > 1) {
+        w = Math.max(1, Math.round(w / up));
+        h = Math.max(1, Math.round(h / up));
       }
       const make = (o: ImageBitmapOptions) =>
         crop ? createImageBitmap(src, crop[0]!, crop[1]!, crop[2]!, crop[3]!, o) : createImageBitmap(src, o);
@@ -150,7 +187,27 @@ function decodeFile(
         nw = bitmap.width;
         nh = bitmap.height;
       }
-      return { bitmap, opaque, nw, nh };
+      const bw = bitmap.width;
+      const bh = bitmap.height;
+      const rows = band && band > 0 ? Math.max(1, Math.floor(band / (bw * 4))) : bh;
+      if (rows >= bh) return { bitmap, opaque, nw, nh };
+      // Cut across: each band a bitmap of its own (a WebGL 1 upload takes a whole source).
+      const cuts: Promise<ImageBitmap>[] = [];
+      for (let y = 0; y < bh; y += rows)
+        cuts.push(
+          createImageBitmap(bitmap, 0, y, bw, Math.min(rows, bh - y), {
+            premultiplyAlpha: "premultiply",
+            colorSpaceConversion: "none",
+          }),
+        );
+      return Promise.all(cuts).then(
+        (bands) => {
+          bitmap.close();
+          return { bitmap: bands[0]!, bands, opaque, nw, nh };
+        },
+        // Not cut (an engine that does not crop a bitmap): whole.
+        () => ({ bitmap, opaque, nw, nh }),
+      );
     });
 }
 
@@ -258,11 +315,15 @@ function workerMain(
   const load = keep(fetchFile, max);
   scope.postMessage({ ready: true, ok });
   scope.onmessage = (e: MessageEvent) => {
-    const d = e.data as { id: number; url: string; w: number; h: number; fit: number };
+    const d = e.data as { id: number; url: string; w: number; h: number; fit: number; band: number };
     load(d.url)
-      .then((buffer) => decode(buffer, d.w, d.h, d.fit, opaqueFile, imageSize))
+      .then((buffer) => decode(buffer, d.w, d.h, d.fit, opaqueFile, imageSize, d.band))
       .then(
-        (r) => scope.postMessage({ id: d.id, bitmap: r.bitmap, opaque: r.opaque, nw: r.nw, nh: r.nh }, [r.bitmap]),
+        (r) =>
+          scope.postMessage(
+            { id: d.id, bitmap: r.bitmap, bands: r.bands, opaque: r.opaque, nw: r.nw, nh: r.nh },
+            r.bands || [r.bitmap],
+          ),
         (err) => scope.postMessage({ id: d.id, error: String((err && err.message) || err) }),
       );
   };
@@ -294,11 +355,12 @@ function decodeHere(
   w: number,
   h: number,
   fit: number,
+  band: number,
   load: (url: string) => Promise<ArrayBuffer>,
 ): Promise<Decoded> {
   if (typeof createImageBitmap === "function")
     return load(url)
-      .then((buffer) => decodeFile(buffer, w, h, fit, opaqueFile, imageSize))
+      .then((buffer) => decodeFile(buffer, w, h, fit, opaqueFile, imageSize, band))
       .then(fromBitmap);
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -325,14 +387,14 @@ function decodeHere(
  */
 export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageDecoder {
   let here: ((url: string) => Promise<ArrayBuffer>) | null = null;
-  const decodeOnMain = (url: string, w: number, h: number, fit: number) =>
-    decodeHere(url, w, h, fit, here || (here = keepFiles(loadFile, files)));
+  const decodeOnMain = (url: string, w: number, h: number, fit: number, band: number) =>
+    decodeHere(url, w, h, fit, band, here || (here = keepFiles(loadFile, files)));
   let w: Worker | null = null;
   let ok: boolean | null = null;
   let ids = 0;
   const waiting = new Map<
     number,
-    { url: string; w: number; h: number; fit: number; resolve(d: Decoded): void; reject(e: Error): void }
+    { url: string; w: number; h: number; fit: number; band: number; resolve(d: Decoded): void; reject(e: Error): void }
   >();
   // Requests made before the worker said whether it can decode.
   const queue: number[] = [];
@@ -343,13 +405,13 @@ export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageD
     w = null;
     waiting.forEach((p, id) => {
       waiting.delete(id);
-      decodeOnMain(p.url, p.w, p.h, p.fit).then(p.resolve, p.reject);
+      decodeOnMain(p.url, p.w, p.h, p.fit, p.band).then(p.resolve, p.reject);
     });
     queue.length = 0;
   };
   const send = (id: number) => {
     const p = waiting.get(id);
-    if (p && w) w.postMessage({ id, url: p.url, w: p.w, h: p.h, fit: p.fit });
+    if (p && w) w.postMessage({ id, url: p.url, w: p.w, h: p.h, fit: p.fit, band: p.band });
   };
 
   if (worker && typeof Worker === "function" && typeof Blob === "function" && typeof URL !== "undefined") {
@@ -381,6 +443,7 @@ export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageD
           ok?: boolean;
           id: number;
           bitmap?: ImageBitmap;
+          bands?: ImageBitmap[];
           opaque?: boolean;
           nw?: number;
           nh?: number;
@@ -395,7 +458,8 @@ export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageD
         }
         const p = waiting.get(d.id);
         if (!p) {
-          if (d.bitmap) d.bitmap.close();
+          if (d.bands) for (let i = 0; i < d.bands.length; i++) d.bands[i]!.close();
+          else if (d.bitmap) d.bitmap.close();
           return;
         }
         waiting.delete(d.id);
@@ -416,13 +480,13 @@ export function createImageDecoder(worker: boolean, files = IMAGE_FILES): ImageD
     get worker() {
       return ok !== false && w !== null;
     },
-    decode(url, width, height, fit = 0) {
-      if (ok === false || !w) return decodeOnMain(url, width, height, fit);
+    decode(url, width, height, fit = 0, band = 0) {
+      if (ok === false || !w) return decodeOnMain(url, width, height, fit, band);
       // The worker runs at a blob: URL: give it absolute URLs.
       const abs = new URL(url, location.href).href;
       return new Promise((resolve, reject) => {
         const id = ++ids;
-        waiting.set(id, { url: abs, w: width, h: height, fit, resolve, reject });
+        waiting.set(id, { url: abs, w: width, h: height, fit, band, resolve, reject });
         if (ok) send(id);
         else queue.push(id);
       });
