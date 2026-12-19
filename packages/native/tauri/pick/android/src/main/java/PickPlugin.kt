@@ -1,4 +1,4 @@
-package dev.tvstack.plugins.pick
+package dev.viestack.plugins.pick
 
 import android.app.Activity
 import android.content.Intent

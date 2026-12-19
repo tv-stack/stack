@@ -1,8 +1,8 @@
 /** @jsxImportSource @js-stack/renderer/solid */
-// The home screen on @js-stack/renderer, with @tv-stack/focus. ?virtual=0 makes every card (no
+// The home screen on @js-stack/renderer, with @vie-stack/focus. ?virtual=0 makes every card (no
 // virtual rails); ?preload=<n> preloads the posters of n cards on each side of a virtual rail's
 // made ones (default 8, 0: none); ?stats shows the renderer's overlay; ?damage redraws only what
-// changed; ?repeat handles keys with @tv-stack/focus/repeat (a held arrow waits for the frame of
+// changed; ?repeat handles keys with @vie-stack/focus/repeat (a held arrow waits for the frame of
 // its previous move); ?sized loads each poster at the size it is drawn
 // (`createImageUrlDecoder`, as from a resizing CDN);
 // ?scene=mixed&rows=<n> draws the mixed scene (src/mixed/scene.ts) instead, its rows made only
@@ -13,8 +13,8 @@ import { createAnimator } from "@js-stack/renderer/animation";
 import { createStatsOverlay } from "@js-stack/renderer/stats";
 import { createImageUrlDecoder } from "@js-stack/renderer/image-url";
 import { render } from "@js-stack/renderer/solid";
-import { createFocusEngine } from "@tv-stack/focus";
-import { createKeyRepeat } from "@tv-stack/focus/repeat";
+import { createFocusEngine } from "@vie-stack/focus";
+import { createKeyRepeat } from "@vie-stack/focus/repeat";
 import { App } from "./App";
 import { MixedApp } from "./Mixed";
 import { mixedMounted } from "../mixed/run";

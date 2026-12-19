@@ -1,6 +1,6 @@
 ---
 name: stack-renderer
-description: Work on @js-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding) and @tv-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
+description: Work on @js-stack/renderer (a WebGL1 renderer for TV apps - node tree with dirty flags, frame loop on demand, quads drawn by a small program per kind, image and text atlases, Row/Column layout, image fit and events, onLayout, animation, virtual lists and grids, the fps overlay, the Solid 2 binding) and @vie-stack/focus (the focus engine), and run the renderer benchmark (examples/renderer-bench) against @solidtv/renderer. Use when changing either package, when a frame drops or a texture goes missing, or when asked for renderer numbers.
 ---
 
 # Renderer and focus
@@ -9,7 +9,7 @@ Read `AGENTS.md`, then `packages/renderer/README.md` and `packages/focus/README.
 the renderer is a steady 60 fps on TV hardware: every change is judged by what it costs per frame
 on a slow CPU, and by the benchmark.
 
-The renderer also runs on Apple TV through `@tv-stack/nativescript` (see the `stack-nativescript`
+The renderer also runs on Apple TV through `@vie-stack/nativescript` (see the `stack-nativescript`
 skill): there `document.createElement("canvas")` returns a native WebGL view and image workers
 from `blob:` are refused, so a change must keep the main-thread fallback of the image decoder and
 create its canvas through `document`.
@@ -337,7 +337,7 @@ maxTexture, noUint })`).
   in `capture --diff` (below) before and after; explain any pixel that differs or drop the change.
 - Opt-in parts stay subpaths: the root never imports `animation`, `virtual`, `stats`, `image-url`, `dynamic-texture`, `backdrop`,
   `resize`, `subpixel` or `solid`,
-  and imports `@tv-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
+  and imports `@vie-stack/focus` nowhere but as a type in `solid`. Check with `pnpm size`.
 - Chromium 68 rules apply (no class fields: `declare` and assign in the constructor).
 - Do not read or copy the source of proprietary renderers. `@solidtv/*` is MIT and
   `@lightningjs/renderer` Apache-2.0: they may be read for reference, and adapted code is credited
@@ -378,7 +378,7 @@ benchmark example.
 
 ## The benchmark (`examples/renderer-bench`)
 
-The same OTT home screen three times: `src/tvstack/` (this renderer, Solid through
+The same OTT home screen three times: `src/viestack/` (this renderer, Solid through
 `@js-stack/renderer/solid`), `src/solidtv/` (`@solidtv/renderer` 2.1 with `@solidtv/solid`) and
 `src/lightning/` (`@lightningjs/renderer` 3.15 used directly: `createNode`/`createTextNode`, SDF
 text, its rounded and border shaders, keys and focus in the page, no framework). `src/bench.ts` is
@@ -394,15 +394,15 @@ pnpm --filter example-renderer-bench dev                      # http://localhost
 `scripts/bench.mjs` serves the build on port 5192, runs each app in a fresh headless Chrome
 context per CPU throttling rate, takes medians, profiles one run at the first rate above 1, and
 writes `results/results.json` and `results/results.md` (paste those tables into the README and
-the PR). Options: `--throttle`, `--runs`, `--port`, `--apps tvstack,tvstack-all,solidtv,lightning`
-(`tvstack-all` turns the virtual rails off), `--merge` (keep the other apps' results in the file and
+the PR). Options: `--throttle`, `--runs`, `--port`, `--apps viestack,viestack-all,solidtv,lightning`
+(`viestack-all` turns the virtual rails off), `--merge` (keep the other apps' results in the file and
 replace only those of `--apps`). Build with `BENCH_PROFILE=1` for unminified function
 names in the profile.
 
 `?scene=mixed&rows=<n>` (every page; default 30 rows) draws the mixed scene instead of the home
 screen: a side menu and rows of six kinds (banners, posters, wide cards, featured posters, vertical
 lists, grids), focus drawn as a ring outside the item plus a background change, no scale.
-`src/mixed/scene.ts` has its data and key script; the script simulates `@tv-stack/focus`'s moves
+`src/mixed/scene.ts` has its data and key script; the script simulates `@vie-stack/focus`'s moves
 (memory, else nearest; a column entered along it, its near end), the solidtv app sets `selected`
 before entering a row so it lands alike, and the lightning app moves focus by the same rules itself. `src/mixed/run.ts` checks every key's landing
 (`mismatches` must be 0), reads back a column of the content area after each Up and Down (`blank`
@@ -424,7 +424,7 @@ Pages take `?run` (run the script on load and show the result on screen), `?fps`
 both apps), `?stats` (the renderer's own overlay), `?damage`, `?sized` (posters at their drawn
 size through `./image-url`) and `?virtual=0` (ours), `?focus`
 (with `?run`: the focus script instead, `runFocus`), `?repeat` (ours: keys through
-`@tv-stack/focus/repeat`).
+`@vie-stack/focus/repeat`).
 
 ```bash
 pnpm --filter example-renderer-bench capture -- --out /tmp/before   # this build's pixels
@@ -449,7 +449,7 @@ draw call; the second table of `results/focus.md` and `focusLine` in `scripts/ti
 Both pages focus with a border and the title color and no scale (the default focus style;
 `?scale` brings back the scaled card with a shadow that the key-script results were measured
 with). On the TV: `tizen -- <TV_IP> --focus --runs 5`, then `focus -- --tv` for the table. On a TV,
-open `http://<computer's LAN address>:5190/tvstack.html?run` from the dev server (it listens on
+open `http://<computer's LAN address>:5190/viestack.html?run` from the dev server (it listens on
 the LAN), in the TV's browser or a packaged app that loads that URL.
 
 ### On a Samsung Tizen TV
@@ -493,7 +493,7 @@ the scene's cost per extra replay. `readPixels` does not wait for the GPU there.
 
 ### The virtual grid (`grid.html`)
 
-`src/grid/main.ts` is a grid of 1000 posters (6 per line) moved by `@tv-stack/focus`, with every
+`src/grid/main.ts` is a grid of 1000 posters (6 per line) moved by `@vie-stack/focus`, with every
 card made in one layer (`?mode=all`) or with `./virtual` and `reuse` (`?mode=virtual`); `?count=`
 changes the size. `scripts/grid.mjs` runs both in headless Chrome and writes
 `results/grid.{json,md}` (JS heap after GC, nodes, quads drawn, textures, first

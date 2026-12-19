@@ -1,6 +1,6 @@
-// @tv-stack/focus/memory: focus memory across pages. A page's group is made again when the app
+// @vie-stack/focus/memory: focus memory across pages. A page's group is made again when the app
 // comes back to it; the memory puts focus back on the item it had. Import it from
-// "@tv-stack/focus/memory"; the root entry never imports it.
+// "@vie-stack/focus/memory"; the root entry never imports it.
 import type { FocusEngine, FocusNode } from "./engine";
 
 /** Options of {@link createFocusMemory}. */

@@ -4,7 +4,7 @@
 // (360x540), vertical lists (10 rows of 1200x120, 4 shown, clipped) and 6x3 grids of 16:9 tiles (240x135).
 // Focus draws a ring outside the item and changes its background; nothing scales.
 //
-// It also holds the key script (`mixedScript`): it simulates the focus moves of @tv-stack/focus
+// It also holds the key script (`mixedScript`): it simulates the focus moves of @vie-stack/focus
 // (memory, else the item nearest to the last focus, or the near end of a column entered along
 // it), so the script knows where each key lands, and both apps are checked against it.
 
@@ -264,7 +264,7 @@ export function focusCenter(row: Row, i: number): [number, number] {
 }
 
 /**
- * The item a row is entered at with no memory, as @tv-stack/focus picks it: a rail, the item whose
+ * The item a row is entered at with no memory, as @vie-stack/focus picks it: a rail, the item whose
  * center x is nearest to `from` (the rail not scrolled yet); a list entered along it, its near end;
  * a grid, the item nearest to `from`. `from` is a center on the page.
  */

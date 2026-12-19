@@ -3,7 +3,7 @@
 // Import it from "@js-stack/renderer/solid"; the core never imports it. For TypeScript, set
 // `jsxImportSource: "@js-stack/renderer/solid"` (the JSX types are in ./solid/jsx-runtime).
 import { createRenderer as createUniversal } from "@solidjs/universal";
-import type { ActionHandler, FocusEngine, FocusNode, GroupOptions } from "@tv-stack/focus";
+import type { ActionHandler, FocusEngine, FocusNode, GroupOptions } from "@vie-stack/focus";
 import { Node, type NodeProps } from "./node";
 import type { Renderer } from "./renderer";
 

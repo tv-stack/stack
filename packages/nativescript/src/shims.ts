@@ -61,7 +61,7 @@ type Host = Record<string, unknown> & {
   document?: Record<string, unknown>;
 };
 
-const MARK = "__tvStackShims";
+const MARK = "__vieStackShims";
 
 /**
  * Installs the shims on the global object, once (a second call returns what the first installed):

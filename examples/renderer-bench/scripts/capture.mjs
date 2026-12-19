@@ -130,7 +130,7 @@ for (const q of queries)
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`http://localhost:${port}/tvstack.html?${q}`);
+    await page.goto(`http://localhost:${port}/viestack.html?${q}`);
     await page.waitForFunction(() => window.__renderer, null, { timeout: 60000 });
     for (const k of state.before) {
       await page.keyboard.press(k);

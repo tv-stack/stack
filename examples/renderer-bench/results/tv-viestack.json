@@ -1,5 +1,5 @@
 {
-  "app": "tvstack",
+  "app": "viestack",
   "renderer": "@js-stack/renderer",
   "frames": 575,
   "durationMs": 10457,
@@ -26,7 +26,7 @@
   "screen": [1920, 1080],
   "runs": [
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "frames": 575,
       "durationMs": 10454,
@@ -53,7 +53,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "frames": 577,
       "durationMs": 10477,
@@ -80,7 +80,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "frames": 573,
       "durationMs": 10440,
@@ -107,7 +107,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "frames": 575,
       "durationMs": 10491,
@@ -134,7 +134,7 @@
       "screen": [1920, 1080]
     },
     {
-      "app": "tvstack",
+      "app": "viestack",
       "renderer": "@js-stack/renderer",
       "frames": 572,
       "durationMs": 10457,

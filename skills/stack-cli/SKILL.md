@@ -1,9 +1,9 @@
 ---
 name: stack-cli
-description: Work on @tv-stack/cli, the tvs binary that builds, packages, installs and runs tv-stack apps on Samsung Tizen, LG webOS, Apple TV, as desktop apps (macOS, Windows, Linux) and as phone apps (Android, iOS) through Tauri 2 - tvs.config.ts and defineConfig, the commands (init, init desktop, init mobile, build, install, run, devices, doctor), the Platform interface and adding a platform, SDK tools through the ToolRunner, Tizen config.xml and certificate-profile signing, webOS appinfo.json and the built-in .ipk packer, Apple TV through the NativeScript CLI, the desktop/ and mobile/ Tauri projects and tauri.conf.json, the mobile shell (safe areas, status bar, Back), Android signing, the native plugins of @tv-stack/native, and checking on a real TV, desktop, emulator or simulator. Use when asked to change tvs, add a command, option, platform or plugin, or debug a TV install, a desktop or a phone build.
+description: Work on @vie-stack/cli, the tvs binary that builds, packages, installs and runs vie-stack apps on Samsung Tizen, LG webOS, Apple TV, as desktop apps (macOS, Windows, Linux) and as phone apps (Android, iOS) through Tauri 2 - tvs.config.ts and defineConfig, the commands (init, init desktop, init mobile, build, install, run, devices, doctor), the Platform interface and adding a platform, SDK tools through the ToolRunner, Tizen config.xml and certificate-profile signing, webOS appinfo.json and the built-in .ipk packer, Apple TV through the NativeScript CLI, the desktop/ and mobile/ Tauri projects and tauri.conf.json, the mobile shell (safe areas, status bar, Back), Android signing, the native plugins of @vie-stack/native, and checking on a real TV, desktop, emulator or simulator. Use when asked to change tvs, add a command, option, platform or plugin, or debug a TV install, a desktop or a phone build.
 ---
 
-# @tv-stack/cli (tvs)
+# @vie-stack/cli (tvs)
 
 Read `AGENTS.md` (The tvs CLI) and `packages/cli/README.md` first.
 
@@ -57,7 +57,7 @@ Read `AGENTS.md` (The tvs CLI) and `packages/cli/README.md` first.
 4. README, docs page, `AGENTS.md`, this skill.
 
 Apple TV (`tvos.ts`) is the example of a platform without the web build: it runs the app's
-`nativescript/` project beside `src/` (the layout of `@tv-stack/nativescript`, see the
+`nativescript/` project beside `src/` (the layout of `@vie-stack/nativescript`, see the
 `stack-nativescript` skill; `tvos.project` names another folder) through its own CLI:
 `pnpm exec ns build tvos` and `pnpm exec ns run tvos --emulator|--device <id> --no-hmr`, in the
 project, with `LC_ALL=en_US.UTF-8` (Ruby's `xcodeproj` gem needs a UTF-8 locale). The CLI is found
@@ -124,17 +124,17 @@ aarch64-sim --no-sign --debug`; a device build needs the team and exports an `.i
   bounce back on, colors, the status bar style), `src/init.js` (ES5: the theme color through a
   `MutationObserver`, the Back answer from a bubble listener on `window`). Each command it calls
   is in `build.rs` `COMMANDS` and `permissions/default.toml`.
-- A plugin of `@tv-stack/native`: a crate in `packages/native/tauri/<name>/` (`tauri-plugin-tvs-<name>`,
+- A plugin of `@vie-stack/native`: a crate in `packages/native/tauri/<name>/` (`tauri-plugin-tvs-<name>`,
   `license = "AGPL-3.0-only"`, `links`), its commands in `build.rs` and `permissions/default.toml`,
   `include!("../../common.rs")` for files and errors, Kotlin in `android/` (package
-  `dev.tvstack.plugins.<name>`), Swift in `ios/`, an entry in `NATIVE_PLUGINS` and
+  `dev.viestack.plugins.<name>`), Swift in `ios/`, an entry in `NATIVE_PLUGINS` and
   `NativePluginName`, a subpath in `packages/native/src/<name>.ts`, a size app, the README tables.
 
 ## Check
 
 ```bash
 pnpm vitest run packages/cli
-pnpm --filter @tv-stack/cli build
+pnpm --filter @vie-stack/cli build
 node packages/cli/bin/tvs.js --help
 node packages/cli/bin/tvs.js doctor
 node packages/cli/bin/tvs.js devices

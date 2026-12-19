@@ -147,7 +147,7 @@ function classesFor(runtime: Runtime) {
         else if (this.super) this.super.pressesCancelledWithEvent!(presses, event);
       },
     },
-    { name: "TvStackRemoteRecognizer" },
+    { name: "VieStackRemoteRecognizer" },
   );
   const delegate = runtime.NSObject.extend(
     {
@@ -156,7 +156,7 @@ function classesFor(runtime: Runtime) {
         return !!(a && a.button && b && b.button);
       },
     },
-    { name: "TvStackRemoteDelegate", protocols: [runtime.UIGestureRecognizerDelegate] },
+    { name: "VieStackRemoteDelegate", protocols: [runtime.UIGestureRecognizerDelegate] },
   );
   const out = { recognizer, delegate };
   classes.set(runtime.UIGestureRecognizer, out);

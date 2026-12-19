@@ -53,7 +53,7 @@ steady 60 fps on TV hardware (webOS, Tizen and other Chromium 68+ engines):
 ```bash
 pnpm add @js-stack/renderer
 # For the Solid binding:
-pnpm add solid-js @solidjs/universal @tv-stack/focus
+pnpm add solid-js @solidjs/universal @vie-stack/focus
 ```
 
 ## Usage
@@ -291,7 +291,7 @@ Only the lines on screen (plus `margin` lines, default 2) exist; while a scroll 
 along its path exist until it ends, and a jump makes only where it lands. Ranges are whole lines,
 so a focus engine's `grid` group of the made items (registered with `order: i`) steps by `lanes`
 like the full grid: with `margin: 1` or more, the item an arrow goes to is always made before
-focus moves (the test moves focus down a 1000-item grid and back with `@tv-stack/focus`).
+focus moves (the test moves focus down a 1000-item grid and back with `@vie-stack/focus`).
 
 | Option                                              | What it does                                                                                                                                                                                                                                                                                                                                                                            |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -313,7 +313,7 @@ items and `preload` more on each side, and calls the cancel function it returns 
 leaves that range. The made items are included because a made item far from the screen (a rail
 further down the page) asks for its image only once it comes within `preloadMargin`.
 
-**Measured** with `examples/renderer-bench/grid.html` (1000 posters, 6 per line, `@tv-stack/focus`
+**Measured** with `examples/renderer-bench/grid.html` (1000 posters, 6 per line, `@vie-stack/focus`
 moving down 40 lines and back), every card made in one layer against `./virtual` with `reuse`:
 
 | Grid              | CPU | JS heap MB (up / after the run) | Nodes in the tree | Quads drawn | Textures MB | First frame ms | Frame gap p50 / p95 / max ms | Gaps > 25 ms | Renderer work p50 / p95 / max ms |
@@ -516,11 +516,11 @@ Everything at 0.3 px a frame, how far each frame's step is from 0.3 px (RMS, in 
 ### `@js-stack/renderer/solid`
 
 A Solid 2 universal renderer with `view` and `text` elements whose props are the node
-properties, plus focus props backed by `@tv-stack/focus`:
+properties, plus focus props backed by `@vie-stack/focus`:
 
 ```tsx
 /** @jsxImportSource @js-stack/renderer/solid */
-import { createFocusEngine } from "@tv-stack/focus";
+import { createFocusEngine } from "@vie-stack/focus";
 import { render } from "@js-stack/renderer/solid";
 
 const focus = createFocusEngine();
@@ -598,7 +598,7 @@ import { Column, Grid, Row } from "@js-stack/renderer/solid/nav";
 
 Each is a group with `memory: true`, so coming back into it focuses the item it had. In a virtual
 list each item sits in a one-item group whose `order` is its index; `revealFocus` (for
-`createFocusMemory(engine, { reveal: revealFocus })` of `@tv-stack/focus/memory`) makes a saved
+`createFocusMemory(engine, { reveal: revealFocus })` of `@vie-stack/focus/memory`) makes a saved
 item of a virtual list exist so a page comes back to it.
 
 They never change how an item looks: its focus style is its own. The default focus style is a
@@ -641,16 +641,16 @@ Headless Chrome 158.0.8127.109, darwin arm64, GPU: ANGLE (Apple, ANGLE Metal Ren
 | @solidtv/renderer                    | 1x  | 60.0    | 59.5       | 0       | 16.7           | 0.27 / 0.70             | 0.19 / 1.8                 | 42.4 (66)                | 58.3          | 4.2          | 78               |
 | @solidtv/renderer                    | 4x  | 60.0    | 59.5       | 0       | 16.7           | 0.11 / 0.60             | 0.07 / 1.2                 | 42.4 (66)                | 58.3          | 4.1          | 166              |
 
-| App     | JavaScript (min) | gzip     | by chunk (gzip)                                                              |
-| ------- | ---------------- | -------- | ---------------------------------------------------------------------------- |
-| tvstack | 112.1 KB         | 43.7 KB  | tvstack 2.6, data 3.7, tvstack-renderer 18.8, solid 15.7, tvstack-focus 2.8  |
-| solidtv | 306.0 KB         | 101.4 KB | solidtv 2.0, data 3.7, solidtv-solid 16.2, solid 15.7, solidtv-renderer 63.7 |
+| App      | JavaScript (min) | gzip     | by chunk (gzip)                                                                |
+| -------- | ---------------- | -------- | ------------------------------------------------------------------------------ |
+| viestack | 112.1 KB         | 43.7 KB  | viestack 2.6, data 3.7, viestack-renderer 18.8, solid 15.7, viestack-focus 2.8 |
+| solidtv  | 306.0 KB         | 101.4 KB | solidtv 2.0, data 3.7, solidtv-solid 16.2, solid 15.7, solidtv-renderer 63.7   |
 
 Main-thread profiles below are from the run before the off-screen batch skip and the shorter text pages (7 interleaved profiles at 4x; they do not touch the main thread's work):
 
-Main thread at 4x, tvstack (busy 302 of 10302 ms, median of 230 / 251 / 294 / 302 / 309 / 326 / 508): tvstack-renderer 34.4%, (program) 34.4%, bench harness and scene data 6.7%, texSubImage2D 6.2%, (garbage collector) 2.9%, bufferSubData 1.8%, solid 1.8%, tvstack-focus 1.6%
+Main thread at 4x, viestack (busy 302 of 10302 ms, median of 230 / 251 / 294 / 302 / 309 / 326 / 508): viestack-renderer 34.4%, (program) 34.4%, bench harness and scene data 6.7%, texSubImage2D 6.2%, (garbage collector) 2.9%, bufferSubData 1.8%, solid 1.8%, viestack-focus 1.6%
 
-Main thread at 4x, tvstack-all (busy 328 of 10290 ms, median of 283 / 293 / 306 / 328 / 332 / 341 / 367): (program) 35.7%, tvstack-renderer 30.8%, texSubImage2D 7.6%, bench harness and scene data 6.7%, requestAnimationFrame 2.7%, (garbage collector) 2.4%, bufferSubData 1.7%, clear 1.7%
+Main thread at 4x, viestack-all (busy 328 of 10290 ms, median of 283 / 293 / 306 / 328 / 332 / 341 / 367): (program) 35.7%, viestack-renderer 30.8%, texSubImage2D 7.6%, bench harness and scene data 6.7%, requestAnimationFrame 2.7%, (garbage collector) 2.4%, bufferSubData 1.7%, clear 1.7%
 
 Main thread at 4x, solidtv (busy 310 of 10297 ms, median of 248 / 253 / 286 / 310 / 312 / 338 / 340): (program) 38.9%, solidtv-renderer 25.6%, bench harness and scene data 7.7%, solidtv-solid 4.8%, requestAnimationFrame 3.8%, texImage2D 3.8%, solid 3.5%, getError 2%
 
@@ -800,7 +800,7 @@ ours was 0.1-0.16 ms behind on it, and ahead on every other number.
 - **Sharpness.** Nothing was traded for speed: same 1080p canvas, same text raster, same edge
   antialiasing. `scripts/tv-capture.mjs` reads the canvas on the TV (over the Web Inspector) at
   the same focus state for both renderers: `results/tv-<app>-hero.png` and
-  `results/tv-<app>-rail.png`; `results/tv-tvstack-*-3efa567.png` are the build before these
+  `results/tv-<app>-rail.png`; `results/tv-viestack-*-3efa567.png` are the build before these
   changes. The posters were softer than they should be before (in 3efa567 too): the image quad
   went from the first to the last texel centre, so a 240-texel poster drawn on 240 pixels was
   resampled half a texel off, and a focused card scaled 1.08 drew its 240-pixel image bigger.
@@ -849,7 +849,7 @@ later than the last round's so taps fall on every phase of the vsync), then held
 remote's repeat rate (a key-down every 50 ms, `repeat: true` after the first, one key-up at the
 end): Right 30 times along the first rail (19 moves, then its end), Left 30 back, Down 6 through
 the rails (5 moves), Up 7 to the hero. Ours runs twice: with `focus.handleKey` on each key-down,
-and with `@tv-stack/focus/repeat` (`?repeat`, repeats wait for the frame of the previous move).
+and with `@vie-stack/focus/repeat` (`?repeat`, repeats wait for the frame of the previous move).
 Both pages focus a card with a border and the title color, with no scale.
 
 - **Latency**: from the press (when it was due, so a key that waited for a busy main thread counts
@@ -866,41 +866,41 @@ Both pages focus a card with a border and the title color, with no scale.
 
 On the TV (Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/5.5 TV Safari/537.36), median of 3 launches.
 
-| Focus                      | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
-| -------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
-| @tv-stack/focus            | TV  | 10.9 / 17.6 / 21.5                 | 14.1 / 21.6 / 39.5                 | 49 / 73               | 5                    | 0                     | 10.3 / 17.8 / 5.6 / 20.8      | yes                  | 0.97 / 1.5 / 11.2                       |
-| @tv-stack/focus + ./repeat | TV  | 9.7 / 17.8 / 31.4                  | 12 / 21.6 / 39.6                   | 49 / 73               | 7                    | 0                     | 11.9 / 19.5 / 9.9 / 14.9      | yes                  | 1 / 1.8 / 4.9                           |
-| @solidtv/solid             | TV  | 10.9 / 17.6 / 23.5                 | 12.7 / 25.6 / 30.9                 | 49 / 73               | 19                   | 0                     | 3.3 / 13.6 / 7.3 / 20         | yes                  | 1.99 / 3 / 14.3                         |
+| Focus                       | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
+| --------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
+| @vie-stack/focus            | TV  | 10.9 / 17.6 / 21.5                 | 14.1 / 21.6 / 39.5                 | 49 / 73               | 5                    | 0                     | 10.3 / 17.8 / 5.6 / 20.8      | yes                  | 0.97 / 1.5 / 11.2                       |
+| @vie-stack/focus + ./repeat | TV  | 9.7 / 17.8 / 31.4                  | 12 / 21.6 / 39.6                   | 49 / 73               | 7                    | 0                     | 11.9 / 19.5 / 9.9 / 14.9      | yes                  | 1 / 1.8 / 4.9                           |
+| @solidtv/solid              | TV  | 10.9 / 17.6 / 23.5                 | 12.7 / 25.6 / 30.9                 | 49 / 73               | 19                   | 0                     | 3.3 / 13.6 / 7.3 / 20         | yes                  | 1.99 / 3 / 14.3                         |
 
 Where a tap's latency goes, p50 / p95 of each part (ms; the parts add up to each key's latency).
 
-| Focus                      | CPU | key due to handler | key JS (focus, app, Solid) | to the frame's start | frame start to draw call |
-| -------------------------- | --- | ------------------ | -------------------------- | -------------------- | ------------------------ |
-| @tv-stack/focus            | TV  | 0 / 1.1            | 1.6 / 3.7                  | 7.5 / 14.4           | 0.8 / 2.6                |
-| @tv-stack/focus + ./repeat | TV  | 0 / 1.1            | 1.7 / 3.6                  | 7.1 / 14.1           | 0.8 / 2.6                |
-| @solidtv/solid             | TV  | 0 / 1.4            | 1.8 / 3.4                  | 7.5 / 13.7           | 0.7 / 1.4                |
+| Focus                       | CPU | key due to handler | key JS (focus, app, Solid) | to the frame's start | frame start to draw call |
+| --------------------------- | --- | ------------------ | -------------------------- | -------------------- | ------------------------ |
+| @vie-stack/focus            | TV  | 0 / 1.1            | 1.6 / 3.7                  | 7.5 / 14.4           | 0.8 / 2.6                |
+| @vie-stack/focus + ./repeat | TV  | 0 / 1.1            | 1.7 / 3.6                  | 7.1 / 14.1           | 0.8 / 2.6                |
+| @solidtv/solid              | TV  | 0 / 1.4            | 1.8 / 3.4                  | 7.5 / 13.7           | 0.7 / 1.4                |
 
 Headless Chrome 158.0.8127.109, darwin arm64, median of 5 runs.
 
-| Focus                      | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
-| -------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
-| @tv-stack/focus            | 1x  | 11.9 / 19.8 / 23.5                 | 12.2 / 20 / 30.6                   | 49 / 73               | 0                    | 0                     | 16.2 / 10.1 / 8.9 / 20.3      | yes                  | 0.24 / 0.5 / 2.2                        |
-| @tv-stack/focus + ./repeat | 1x  | 12.3 / 20.4 / 23.5                 | 13.2 / 19.6 / 33.8                 | 49 / 73               | 0                    | 0                     | 6.1 / 13.2 / 8 / 33.2         | yes                  | 0.21 / 0.5 / 2.9                        |
-| @solidtv/solid             | 1x  | 11.4 / 19.9 / 23                   | 13.2 / 17.5 / 19.9                 | 49 / 73               | 0                    | 0                     | 14.2 / 10 / 17.3 / 15.6       | yes                  | 0.5 / 0.9 / 1.5                         |
-| @tv-stack/focus            | 6x  | 9.5 / 17.7 / 22.4                  | 10.7 / 18.1 / 25.7                 | 49 / 73               | 0                    | 0                     | 8.9 / 10.4 / 10.8 / 25.7      | yes                  | 0.15 / 0.6 / 2.7                        |
-| @tv-stack/focus + ./repeat | 6x  | 9.7 / 16.8 / 20.6                  | 6.8 / 15.3 / 26.8                  | 49 / 73               | 0                    | 0                     | 6.4 / 6.8 / 14.5 / 23.4       | yes                  | 0.2 / 0.8 / 3                           |
-| @solidtv/solid             | 6x  | 9.3 / 18.4 / 21.2                  | 14.4 / 17.3 / 18.2                 | 49 / 73               | 0                    | 0                     | 10.1 / 6.8 / 7.4 / 12.8       | yes                  | 0.4 / 1.3 / 4.6                         |
+| Focus                       | CPU | taps: latency p50 / p95 / max (ms) | held: latency p50 / p95 / max (ms) | held: moves / presses | held: dropped frames | held: coalesced moves | held: last move to frame (ms) | ends where it should | engine JS per move avg / p95 / max (ms) |
+| --------------------------- | --- | ---------------------------------- | ---------------------------------- | --------------------- | -------------------- | --------------------- | ----------------------------- | -------------------- | --------------------------------------- |
+| @vie-stack/focus            | 1x  | 11.9 / 19.8 / 23.5                 | 12.2 / 20 / 30.6                   | 49 / 73               | 0                    | 0                     | 16.2 / 10.1 / 8.9 / 20.3      | yes                  | 0.24 / 0.5 / 2.2                        |
+| @vie-stack/focus + ./repeat | 1x  | 12.3 / 20.4 / 23.5                 | 13.2 / 19.6 / 33.8                 | 49 / 73               | 0                    | 0                     | 6.1 / 13.2 / 8 / 33.2         | yes                  | 0.21 / 0.5 / 2.9                        |
+| @solidtv/solid              | 1x  | 11.4 / 19.9 / 23                   | 13.2 / 17.5 / 19.9                 | 49 / 73               | 0                    | 0                     | 14.2 / 10 / 17.3 / 15.6       | yes                  | 0.5 / 0.9 / 1.5                         |
+| @vie-stack/focus            | 6x  | 9.5 / 17.7 / 22.4                  | 10.7 / 18.1 / 25.7                 | 49 / 73               | 0                    | 0                     | 8.9 / 10.4 / 10.8 / 25.7      | yes                  | 0.15 / 0.6 / 2.7                        |
+| @vie-stack/focus + ./repeat | 6x  | 9.7 / 16.8 / 20.6                  | 6.8 / 15.3 / 26.8                  | 49 / 73               | 0                    | 0                     | 6.4 / 6.8 / 14.5 / 23.4       | yes                  | 0.2 / 0.8 / 3                           |
+| @solidtv/solid              | 6x  | 9.3 / 18.4 / 21.2                  | 14.4 / 17.3 / 18.2                 | 49 / 73               | 0                    | 0                     | 10.1 / 6.8 / 7.4 / 12.8       | yes                  | 0.4 / 1.3 / 4.6                         |
 
 Where a tap's latency goes, p50 / p95 of each part (ms; the parts add up to each key's latency).
 
-| Focus                      | CPU | key due to handler | key JS (focus, app, Solid) | to the frame's start | frame start to draw call |
-| -------------------------- | --- | ------------------ | -------------------------- | -------------------- | ------------------------ |
-| @tv-stack/focus            | 1x  | 2 / 4.7            | 0.5 / 1                    | 8.6 / 17.3           | 0.2 / 0.4                |
-| @tv-stack/focus + ./repeat | 1x  | 2.2 / 5.1          | 0.5 / 1.1                  | 10 / 17.2            | 0.2 / 0.4                |
-| @solidtv/solid             | 1x  | 1.6 / 4.4          | 0.7 / 1                    | 8.1 / 17.1           | 0.2 / 0.3                |
-| @tv-stack/focus            | 6x  | 0.3 / 1.3          | 0.2 / 1.4                  | 8.3 / 16.4           | 0.1 / 0.7                |
-| @tv-stack/focus + ./repeat | 6x  | 0.3 / 1.4          | 0.3 / 1.1                  | 8.2 / 15.8           | 0.1 / 0.7                |
-| @solidtv/solid             | 6x  | 0.3 / 1.4          | 0.3 / 1.3                  | 8.7 / 16.6           | 0 / 0.5                  |
+| Focus                       | CPU | key due to handler | key JS (focus, app, Solid) | to the frame's start | frame start to draw call |
+| --------------------------- | --- | ------------------ | -------------------------- | -------------------- | ------------------------ |
+| @vie-stack/focus            | 1x  | 2 / 4.7            | 0.5 / 1                    | 8.6 / 17.3           | 0.2 / 0.4                |
+| @vie-stack/focus + ./repeat | 1x  | 2.2 / 5.1          | 0.5 / 1.1                  | 10 / 17.2            | 0.2 / 0.4                |
+| @solidtv/solid              | 1x  | 1.6 / 4.4          | 0.7 / 1                    | 8.1 / 17.1           | 0.2 / 0.3                |
+| @vie-stack/focus            | 6x  | 0.3 / 1.3          | 0.2 / 1.4                  | 8.3 / 16.4           | 0.1 / 0.7                |
+| @vie-stack/focus + ./repeat | 6x  | 0.3 / 1.4          | 0.3 / 1.1                  | 8.2 / 15.8           | 0.1 / 0.7                |
+| @solidtv/solid              | 6x  | 0.3 / 1.4          | 0.3 / 1.3                  | 8.7 / 16.6           | 0 / 0.5                  |
 
 - On the Tizen 5.5 TV, taps are as fast as @solidtv's: 10.9 / 17.6 ms p50 / p95 against
   10.9 / 17.6 (9.7 / 17.8 through `./repeat`, which runs the same code for a tap). Most of a tap
@@ -983,12 +983,12 @@ address>`, `--port <collector>`, `--package-only` (no TV: just
    each renderer opens the page, presses the same keys, waits for the images, and reads the canvas
    right after the next draw: `results/tv-<app>-hero.png` ("Play" focused) and
    `results/tv-<app>-rail.png` (the third card of the first rail focused, the rail scrolled).
-   Options: `--apps tvstack,solidtv`, `--port <local port>` (default 9471), `--suffix <s>`
+   Options: `--apps viestack,solidtv`, `--port <local port>` (default 9471), `--suffix <s>`
    (`results/tv-<app>-<state>-<s>.png`, for a capture of another build).
 
 **Any TV browser, or webOS.** `pnpm --filter example-renderer-bench dev` serves the pages on the
 LAN (port 5190): open `http://<computer>:5190/` (the launcher), or
-`http://<computer>:5190/tvstack.html?run&fps` and `solidtv.html?run&fps` directly. Add
+`http://<computer>:5190/viestack.html?run&fps` and `solidtv.html?run&fps` directly. Add
 `&report=http://<computer>:5191/results` to have results POSTed to a collector.
 
 **Reading the screen:**
@@ -1058,4 +1058,4 @@ again in the same place: a picture evicted while it was hidden is asked for agai
 
 Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
 meet the AGPL-3.0's terms (for example in a closed-source app or service). See
-[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).
+[COMMERCIAL-LICENSE.md](https://github.com/vie-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

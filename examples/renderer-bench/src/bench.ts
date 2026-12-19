@@ -640,7 +640,7 @@ function keepReport(query: string): string {
  * on to `next` if given. `suffix` is added to the app's name ("-warm" for a second pass).
  */
 function report(name: string, r: Result | FocusResult, params: URLSearchParams, suffix: string, last: boolean): void {
-  // The page's name (tvstack, solidtv): the launcher and the collector key results by it.
+  // The page's name (viestack, solidtv): the launcher and the collector key results by it.
   const app = ((/(\w+)\.html/.exec(location.pathname) || [])[1] || name) + suffix;
   const renderer = (window as unknown as { __renderer?: { stats: { imageWorker: boolean } } }).__renderer;
   const text = JSON.stringify({

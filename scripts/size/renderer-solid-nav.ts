@@ -6,7 +6,7 @@ import { createRenderer } from "@js-stack/renderer";
 import { createAnimator } from "@js-stack/renderer/animation";
 import { createComponent, createElement, render, setProp } from "@js-stack/renderer/solid";
 import { Column, Grid, Row } from "@js-stack/renderer/solid/nav";
-import { createFocusEngine } from "@tv-stack/focus";
+import { createFocusEngine } from "@vie-stack/focus";
 
 const renderer = createRenderer({ target: document.body });
 const animator = createAnimator(renderer);

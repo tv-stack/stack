@@ -1,7 +1,7 @@
 //! Picks files, photos and videos: Android's document picker and photo picker, iOS's Files and
 //! Photos pickers (neither needs a permission), or a desktop's open dialog. Every picked file is
 //! copied into the app's cache (`tvs-pick/`), the only place `read` reads from. The page calls it
-//! through `@tv-stack/native/pick`; `tvs` adds it to the app when tvs.config.ts lists "pick" in
+//! through `@vie-stack/native/pick`; `tvs` adds it to the app when tvs.config.ts lists "pick" in
 //! plugins.
 
 use serde::{Deserialize, Serialize};
@@ -238,7 +238,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .invoke_handler(tauri::generate_handler![pick_files, pick_media, read, clear])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _app.manage(Native(_api.register_android_plugin("dev.tvstack.plugins.pick", "PickPlugin")?));
+            _app.manage(Native(_api.register_android_plugin("dev.viestack.plugins.pick", "PickPlugin")?));
             #[cfg(target_os = "ios")]
             _app.manage(Native(_api.register_ios_plugin(init_plugin_tvs_pick)?));
             Ok(())

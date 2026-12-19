@@ -121,43 +121,43 @@ export interface TauriPluginCrate {
   mobileOnly?: boolean;
 }
 
-/** The plugins of `@tv-stack/native`, by name. */
+/** The plugins of `@vie-stack/native`, by name. */
 export const NATIVE_PLUGINS: Record<NativePluginName, TauriPluginCrate> = {
   photos: {
     crate: "tauri-plugin-tvs-photos",
-    pkg: "@tv-stack/native",
+    pkg: "@vie-stack/native",
     dir: "tauri/photos",
     permission: "tvs-photos:default",
   },
   share: {
     crate: "tauri-plugin-tvs-share",
-    pkg: "@tv-stack/native",
+    pkg: "@vie-stack/native",
     dir: "tauri/share",
     permission: "tvs-share:default",
   },
-  pick: { crate: "tauri-plugin-tvs-pick", pkg: "@tv-stack/native", dir: "tauri/pick", permission: "tvs-pick:default" },
+  pick: { crate: "tauri-plugin-tvs-pick", pkg: "@vie-stack/native", dir: "tauri/pick", permission: "tvs-pick:default" },
 };
 
 /**
- * The mobile shell of `@tv-stack/cli`, in every phone app: safe areas, the status bar in the app's
+ * The mobile shell of `@vie-stack/cli`, in every phone app: safe areas, the status bar in the app's
  * theme color, the orientation, and Android's Back button sent to the page as a key.
  */
 export const MOBILE_SHELL: TauriPluginCrate = {
   crate: "tauri-plugin-tvs-mobile",
-  pkg: "@tv-stack/cli",
+  pkg: "@vie-stack/cli",
   dir: "tauri/mobile",
   permission: "tvs-mobile:default",
   mobileOnly: true,
 };
 
-/** The folder of `@tv-stack/cli` itself (it holds `tauri/mobile`). */
+/** The folder of `@vie-stack/cli` itself (it holds `tauri/mobile`). */
 export function cliPackageDir(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
     const file = join(dir, "package.json");
-    if (existsSync(file) && JSON.parse(readFileSync(file, "utf8")).name === "@tv-stack/cli") return dir;
+    if (existsSync(file) && JSON.parse(readFileSync(file, "utf8")).name === "@vie-stack/cli") return dir;
     const up = dirname(dir);
-    if (up === dir) throw new TvsError("BAD_CONFIG", "The folder of @tv-stack/cli was not found.");
+    if (up === dir) throw new TvsError("BAD_CONFIG", "The folder of @vie-stack/cli was not found.");
     dir = up;
   }
 }
@@ -178,7 +178,7 @@ export function findPackageDir(root: string, pkg: string): string | undefined {
 }
 
 function crateDir(root: string, plugin: TauriPluginCrate): string {
-  const pkg = findPackageDir(root, plugin.pkg) ?? (plugin.pkg === "@tv-stack/cli" ? cliPackageDir() : undefined);
+  const pkg = findPackageDir(root, plugin.pkg) ?? (plugin.pkg === "@vie-stack/cli" ? cliPackageDir() : undefined);
   if (!pkg) {
     throw new TvsError(
       "BAD_CONFIG",

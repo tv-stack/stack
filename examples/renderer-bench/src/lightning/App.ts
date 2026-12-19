@@ -1,6 +1,6 @@
 // The home screen (src/data.ts) directly on @lightningjs/renderer 3 (WebGL, MSDF text, Rounded /
 // RoundedWithBorder / RoundedWithBorderAndShadow shaders), with the same layout, images, scroll
-// curves and focus moves as src/tvstack/App.tsx and src/solidtv/App.tsx.
+// curves and focus moves as src/viestack/App.tsx and src/solidtv/App.tsx.
 import type { CoreShaderNode, INode, ITextNode, RendererMain } from "@lightningjs/renderer";
 import { focusCallback } from "../bench";
 import {

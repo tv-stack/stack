@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { main, type MainOptions } from "@tv-stack/cli/node";
+import { main, type MainOptions } from "@vie-stack/cli/node";
 import { ALL_TOOLS, CONFIG, type Call, fakeRunner, makeApp, makeNativeScriptProject, output } from "./fixtures";
 
 const SDB_ONE = "List of devices attached\n192.168.0.5:26101\tdevice\tUA43TU8000\n";

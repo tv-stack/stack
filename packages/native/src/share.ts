@@ -1,4 +1,4 @@
-// The system share sheet: import { share } from "@tv-stack/native/share". The app needs "share" in
+// The system share sheet: import { share } from "@vie-stack/native/share". The app needs "share" in
 // plugins of tvs.config.ts.
 import { NativeError } from "./errors";
 import { fileName, invokePlugin, toBytes } from "./invoke";

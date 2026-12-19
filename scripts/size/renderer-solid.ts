@@ -3,7 +3,7 @@
 // the other apps; the compiled JSX of an app calls these helpers.
 import { createRenderer } from "@js-stack/renderer";
 import { createElement, insert, render, setProp } from "@js-stack/renderer/solid";
-import { createFocusEngine } from "@tv-stack/focus";
+import { createFocusEngine } from "@vie-stack/focus";
 
 const renderer = createRenderer({ target: document.body });
 const card = renderer.createNode({ x: 64, y: 64, w: 240, h: 360, color: 0x202030ff, radius: 12 });

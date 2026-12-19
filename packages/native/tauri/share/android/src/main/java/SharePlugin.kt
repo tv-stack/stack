@@ -1,4 +1,4 @@
-package dev.tvstack.plugins.share
+package dev.viestack.plugins.share
 
 import android.app.Activity
 import android.content.ClipData

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHostEvent, installShims, resolveAppUrl, type HostTarget } from "@tv-stack/nativescript";
+import { createHostEvent, installShims, resolveAppUrl, type HostTarget } from "@vie-stack/nativescript";
 import { createFakeHost } from "./fake-host";
 
 const APP = "/var/containers/Bundle/Application/X/App.app/app";

@@ -1,6 +1,6 @@
 ---
 name: stack-opt-in-and-legacy
-description: Keep tv-stack packages small and runnable on old TV engines - optional parts as subpath exports that the root entry never imports, the bundle-size check (scripts/size-check.mjs, scripts/size/*.ts, the baseline), and the Chromium 68 legacy check (scripts/legacy-check.mjs, LEGACY_POLYFILLS, the TV preset of microFederation). Use when adding a subpath or a dependency, when pnpm size or pnpm legacy fails, or when asked about which TV engines are supported.
+description: Keep vie-stack packages small and runnable on old TV engines - optional parts as subpath exports that the root entry never imports, the bundle-size check (scripts/size-check.mjs, scripts/size/*.ts, the baseline), and the Chromium 68 legacy check (scripts/legacy-check.mjs, LEGACY_POLYFILLS, the TV preset of microFederation). Use when adding a subpath or a dependency, when pnpm size or pnpm legacy fails, or when asked about which TV engines are supported.
 ---
 
 # Opt-in parts and old engines
@@ -32,7 +32,7 @@ and gzips it.
   nothing of the player. `plain-hot-update` is the host with
   `createHotUpdate`; `plain-renderer` a renderer with a few nodes; `plain-focus` the focus engine
   with a rail.
-- **Every app**: holds no module of `@tv-stack/cli` (`cli/dist/`): it is a devDependency whose
+- **Every app**: holds no module of `@vie-stack/cli` (`cli/dist/`): it is a devDependency whose
   config and binary run in Node. It has no size app.
 - **Other apps**: the cost of one subpath over the plain app named in their first line
   (`// vs: plain-remote`), else `plain-host`.
@@ -40,9 +40,9 @@ and gzips it.
   `scripts/size-baseline.json`. An opt-in part that grows fails like a plain app; a new app has no
   baseline until `--write`.
 
-- **No app** holds a module of `@tv-stack/nativescript` (`NATIVESCRIPT`): it is the Apple TV host,
+- **No app** holds a module of `@vie-stack/nativescript` (`NATIVESCRIPT`): it is the Apple TV host,
   imported only by an app's `nativescript/` project, never by a web build.
-- `plain-native` is `@tv-stack/native`'s root (`isNativeApp`, the errors): it holds none of
+- `plain-native` is `@vie-stack/native`'s root (`isNativeApp`, the errors): it holds none of
   `photos`, `share` or `pick` (in `OPT_IN`), and no other plain app holds anything of
   `native/dist/`. `native-photos`, `native-share` and `native-pick` are each subpath over it.
 

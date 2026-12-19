@@ -25,7 +25,7 @@ export const PLATFORMS: Record<PlatformName, Platform> = {
 };
 
 /** The CLI's help text. */
-export const USAGE = `tvs: build, package, install and run tv-stack apps on TVs, desktops and phones.
+export const USAGE = `tvs: build, package, install and run vie-stack apps on TVs, desktops and phones.
 
   tvs init [--id <app id>] [--name <name>] [--force]
       Writes tvs.config.ts (app id, name, version, icon, web build, per-platform settings)
@@ -223,7 +223,7 @@ async function route(argv: string[], options: MainOptions, log: (line: string) =
           `Unknown init target "${positionals[0]}": use tvs init, tvs init desktop or tvs init mobile.`,
         );
       const file = initConfig(cwd, { id: values.id, name: values.name, force: values.force });
-      log(`Wrote ${file}. Add @tv-stack/cli to devDependencies, then run tvs doctor.`);
+      log(`Wrote ${file}. Add @vie-stack/cli to devDependencies, then run tvs doctor.`);
       return 0;
     }
     case "doctor": {

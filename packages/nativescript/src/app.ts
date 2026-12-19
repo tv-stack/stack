@@ -1,5 +1,5 @@
 // The boot of an Apple TV app, for its NativeScript project's app/app.ts:
-// import { runTvApp } from "@tv-stack/nativescript/app";
+// import { runTvApp } from "@vie-stack/nativescript/app";
 // runTvApp({ entry: () => import("../../src/main") });
 import "@nativescript/canvas-polyfill";
 import { Application, Color, GridLayout } from "@nativescript/core";

@@ -1,6 +1,6 @@
 // The host of a @js-stack/renderer app on Apple TV, in pieces: import { installShims, bindCanvas,
-// createKeyBridge, bindRemote, createFrameGate, bindLifecycle } from "@tv-stack/nativescript".
-// `runTvApp` (`@tv-stack/nativescript/app`) puts them together. Nothing here imports NativeScript.
+// createKeyBridge, bindRemote, createFrameGate, bindLifecycle } from "@vie-stack/nativescript".
+// `runTvApp` (`@vie-stack/nativescript/app`) puts them together. Nothing here imports NativeScript.
 export { installShims, resolveAppUrl } from "./shims";
 export type { HostLocation, HostTarget, InstalledShims, ShimOptions } from "./shims";
 export { createHostEvent, createListenerMap } from "./events";

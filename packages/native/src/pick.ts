@@ -1,5 +1,5 @@
 // Pick files, photos and videos: import { pickFiles, pickMedia, readPicked } from
-// "@tv-stack/native/pick". The app needs "pick" in plugins of tvs.config.ts.
+// "@vie-stack/native/pick". The app needs "pick" in plugins of tvs.config.ts.
 import { invokePlugin } from "./invoke";
 
 /** A file the user picked: a copy in the app's cache, which {@link readPicked} reads. */

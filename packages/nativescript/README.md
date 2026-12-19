@@ -1,7 +1,7 @@
-# @tv-stack/nativescript
+# @vie-stack/nativescript
 
-**Docs: https://tv-stack.github.io/nativescript/** (English) and
-https://tv-stack.github.io/vi/nativescript/ (Vietnamese).
+**Docs: https://vie-stack.github.io/nativescript/** (English) and
+https://vie-stack.github.io/vi/nativescript/ (Vietnamese).
 
 Runs a `@js-stack/renderer` app on Apple TV (tvOS) from the same `src/` as its web build. tvOS has
 no browser and no WebView, so the app runs in [NativeScript](https://docs.nativescript.org/)
@@ -18,15 +18,15 @@ What it does:
   `fetch`) for the app's own files by relative URL, and workers from `blob:` URLs refused so the
   renderer decodes images on the main thread.
 - **Siri Remote**: arrows, Select, Menu and Play/Pause as `keydown`/`keyup` on `document`, a held
-  arrow repeating as a keyboard's does (`createKeyBridge`, `bindRemote`). `@tv-stack/focus` and the
+  arrow repeating as a keyboard's does (`createKeyBridge`, `bindRemote`). `@vie-stack/focus` and the
   app's key handlers work unchanged. A Menu the app does not handle goes to the system, which shows
   the Home screen.
 - **Lifecycle**: no frame runs while the app is in the background, and `document` becomes `hidden`
   with a `visibilitychange` event (`createFrameGate`, `bindLifecycle`).
-- **Build**: a helper for `@nativescript/webpack` (`withTvStack`) that compiles `src/` as the web
+- **Build**: a helper for `@nativescript/webpack` (`withVieStack`) that compiles `src/` as the web
   Vite build does. NativeScript's Vite integration has no tvOS platform; the web build keeps Vite.
 
-`runTvApp` (`@tv-stack/nativescript/app`) puts the pieces together in one call. Nothing of this
+`runTvApp` (`@vie-stack/nativescript/app`) puts the pieces together in one call. Nothing of this
 package goes into a web build: only the `nativescript/` project imports it (the size check fails
 any web app that holds a module of it).
 
@@ -66,7 +66,7 @@ my-app/
     app/app.ts             the boot: runTvApp({ entry: () => import("../../src/main") })
     App_Resources/tvOS/    Info.plist, build.xcconfig (and iOS/: the CLI reads the team there)
     nativescript.config.ts
-    webpack.config.js      withTvStack(...)
+    webpack.config.js      withVieStack(...)
     tsconfig.json
     package.json
     pnpm-workspace.yaml    makes this folder its own pnpm root
@@ -107,11 +107,11 @@ export default {
 } as NativeScriptConfig;
 ```
 
-## Boot: `@tv-stack/nativescript/app`
+## Boot: `@vie-stack/nativescript/app`
 
 ```ts
 // nativescript/app/app.ts
-import { runTvApp } from "@tv-stack/nativescript/app";
+import { runTvApp } from "@vie-stack/nativescript/app";
 
 runTvApp({ entry: () => import("../../src/main") });
 ```
@@ -140,17 +140,17 @@ It returns `{ ready, gate, canvas, bridge, remote, lifecycle }`: `ready` resolve
 has loaded; the others are filled in when the view is ready. `remote` stays `undefined` where there
 is no UIKit remote to read.
 
-## Build: `@tv-stack/nativescript/webpack`
+## Build: `@vie-stack/nativescript/webpack`
 
 ```js
 // nativescript/webpack.config.js
 const webpack = require("@nativescript/webpack");
-const { withTvStack } = require("@tv-stack/nativescript/webpack");
+const { withVieStack } = require("@vie-stack/nativescript/webpack");
 
 module.exports = (env) => {
   webpack.init(env);
   webpack.chainWebpack((config) => {
-    withTvStack(config, {
+    withVieStack(config, {
       src: "../src",
       publicDir: "../public",
       alias: { "~": "../src" },
@@ -163,9 +163,9 @@ module.exports = (env) => {
 
 The module is ESM; `require()` of it needs Node 22.12 or newer.
 
-`withTvStack(config, options)` changes `@nativescript/webpack`'s config (a webpack-chain `Config`):
+`withVieStack(config, options)` changes `@nativescript/webpack`'s config (a webpack-chain `Config`):
 
-- `.tsx` and `.jsx` files go through the Solid JSX loader (`@tv-stack/nativescript/webpack-loader`):
+- `.tsx` and `.jsx` files go through the Solid JSX loader (`@vie-stack/nativescript/webpack-loader`):
   `@solidjs/compiler` in universal mode for `@js-stack/renderer/solid`, as the web build's Vite
   plugin does, then TypeScript's types stripped.
 - `.tsx` and `.jsx` resolve, and `./a.js` finds `./a.ts`, as in Vite.
@@ -194,7 +194,7 @@ The module is ESM; `require()` of it needs Node 22.12 or newer.
 | `typeCheck`  | `false`                                    | Keeps the bundle's type check.                                                                                                                                                      |
 | `webpack`    | the project's `webpack`                    | The `webpack` module, for `DefinePlugin` and `IgnorePlugin`.                                                                                                                        |
 
-## The pieces: `@tv-stack/nativescript`
+## The pieces: `@vie-stack/nativescript`
 
 The root entry imports nothing of NativeScript: every native object is passed in, so each piece
 can be used on its own (and is tested with stand-ins).
@@ -244,15 +244,15 @@ default); the view shows it full screen.
 
 Turns button presses into key events on `target` (default `document`):
 
-| Siri Remote | `key`            | `keyCode` | `@tv-stack/focus` action |
-| ----------- | ---------------- | --------- | ------------------------ |
-| Up          | `ArrowUp`        | 38        | `up`                     |
-| Down        | `ArrowDown`      | 40        | `down`                   |
-| Left        | `ArrowLeft`      | 37        | `left`                   |
-| Right       | `ArrowRight`     | 39        | `right`                  |
-| Select      | `Enter`          | 13        | `enter`                  |
-| Menu        | `Backspace`      | 8         | `back`                   |
-| Play/Pause  | `MediaPlayPause` | 179       | `playPause`              |
+| Siri Remote | `key`            | `keyCode` | `@vie-stack/focus` action |
+| ----------- | ---------------- | --------- | ------------------------- |
+| Up          | `ArrowUp`        | 38        | `up`                      |
+| Down        | `ArrowDown`      | 40        | `down`                    |
+| Left        | `ArrowLeft`      | 37        | `left`                    |
+| Right       | `ArrowRight`     | 39        | `right`                   |
+| Select      | `Enter`          | 13        | `enter`                   |
+| Menu        | `Backspace`      | 8         | `back`                    |
+| Play/Pause  | `MediaPlayPause` | 179       | `playPause`               |
 
 `press(button)` dispatches `keydown` and, for the repeat buttons (default the arrows), repeated
 `keydown`s with `repeat: true` after `repeatDelay` (400 ms) every `repeatInterval` (100 ms);
@@ -308,7 +308,7 @@ LC_ALL=en_US.UTF-8 pnpm exec ns run tvos --emulator --no-hmr
 LC_ALL=en_US.UTF-8 pnpm exec ns build tvos
 ```
 
-From the app's root, `tvs run tvos` and `tvs build tvos` of [`@tv-stack/cli`](../cli/README.md) run
+From the app's root, `tvs run tvos` and `tvs build tvos` of [`@vie-stack/cli`](../cli/README.md) run
 the same two commands in `nativescript/`.
 
 The CLI merges xcconfig files with Ruby's `xcodeproj` gem (`gem install --user-install
@@ -325,11 +325,11 @@ pnpm exec webpack --config webpack.config.js --env tvos --env platform=tvos --en
 
 - Unit tests (Vitest, NativeScript mocked): the shims on a stand-in of the polyfill's globals, the
   canvas binding (with the real `createRenderer`), the key bridge's events and repeats and
-  `@tv-stack/focus` driven by them, the remote's recognizers and the Menu modes on a fake UIKit,
+  `@vie-stack/focus` driven by them, the remote's recognizers and the Menu modes on a fake UIKit,
   the frame gate and the lifecycle, `runTvApp` on a mocked `@nativescript/core`, the webpack helper
   on a fake webpack-chain config and the loader on real sources.
 - The renderer bench's unchanged `src/` bundled by the real `@nativescript/webpack` (`tvos` tag)
-  with `withTvStack`: one `solid-js`, its client build, JSX compiled for `@js-stack/renderer/solid`,
+  with `withVieStack`: one `solid-js`, its client build, JSX compiled for `@js-stack/renderer/solid`,
   the posters and fonts copied.
 - Not run here: a simulator or device build (it needs Xcode).
 
@@ -347,4 +347,4 @@ pnpm exec webpack --config webpack.config.js --env tvos --env platform=tvos --en
 
 Dual licensed: [AGPL-3.0-only](LICENSE) for everyone, or a commercial license for those who cannot
 meet the AGPL-3.0's terms (for example in a closed-source app or service). See
-[COMMERCIAL-LICENSE.md](https://github.com/tv-stack/stack/blob/main/COMMERCIAL-LICENSE.md).
+[COMMERCIAL-LICENSE.md](https://github.com/vie-stack/stack/blob/main/COMMERCIAL-LICENSE.md).

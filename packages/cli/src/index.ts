@@ -1,5 +1,5 @@
-// The config of `tvs` (the @tv-stack/cli binary), for tvs.config.ts:
-// import { defineConfig } from "@tv-stack/cli". The CLI itself is @tv-stack/cli/node.
+// The config of `tvs` (the @vie-stack/cli binary), for tvs.config.ts:
+// import { defineConfig } from "@vie-stack/cli". The CLI itself is @vie-stack/cli/node.
 export { defineConfig } from "./config";
 export type {
   AndroidConfig,

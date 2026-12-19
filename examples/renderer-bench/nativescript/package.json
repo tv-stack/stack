@@ -2,7 +2,7 @@
   "name": "example-renderer-bench-tvos",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "The renderer bench's home screen on Apple TV: the NativeScript project around ../src, unchanged, through @tv-stack/nativescript.",
+  "description": "The renderer bench's home screen on Apple TV: the NativeScript project around ../src, unchanged, through @vie-stack/nativescript.",
   "main": "app/app.ts",
   "scripts": {
     "bundle": "webpack --config webpack.config.js --env tvos --env platform=tvos --env production",
@@ -15,8 +15,8 @@
     "@nativescript/canvas-polyfill": "3.0.0-alpha.23",
     "@nativescript/core": "9.2.0-tvos.0",
     "@solidjs/universal": "^2.0.5",
-    "@tv-stack/focus": "link:../../../packages/focus",
-    "@tv-stack/nativescript": "link:../../../packages/nativescript",
+    "@vie-stack/focus": "link:../../../packages/focus",
+    "@vie-stack/nativescript": "link:../../../packages/nativescript",
     "@js-stack/renderer": "link:../../../packages/renderer",
     "solid-js": "^2.0.5"
   },

@@ -2,7 +2,7 @@
 
 The benchmark of `@js-stack/renderer` against `@solidtv/renderer` 2.1.0 with `@solidtv/solid`
 2.0.0-1 and against `@lightningjs/renderer` 3.15.0: the same screen built three times
-(`tvstack.html`, `src/tvstack/`; `solidtv.html`, `src/solidtv/`; `lightning.html`,
+(`viestack.html`, `src/viestack/`; `solidtv.html`, `src/solidtv/`; `lightning.html`,
 `src/lightning/`) and the same scripted remote keys run on each. The three-way results are under
 [Three renderers](#three-renderers). How to run it on a desktop and on a
 TV, and the home scene's results: the Benchmark section of
@@ -17,7 +17,7 @@ Two scenes, picked by a parameter of the page:
 
 ## The mixed scene
 
-`src/mixed/scene.ts` holds the data, the sizes and the key script; `src/tvstack/Mixed.tsx` and
+`src/mixed/scene.ts` holds the data, the sizes and the key script; `src/viestack/Mixed.tsx` and
 `src/solidtv/Mixed.tsx` draw it; `src/mixed/run.ts` runs and measures it.
 
 - A **side menu** on the left (a vertical list of 8 items), fixed while the page scrolls.
@@ -49,7 +49,7 @@ Two scenes, picked by a parameter of the page:
   come and go). A row made again is a new one: focus enters it as a group it has not been in.
 - A rail that gets focus from Up or Down (from another row) jumps to its offset; Left and Right
   animate it. Otherwise the next fast Up or Down would pick its entry item from a rail still moving
-  (`@tv-stack/focus` uses the live position on the screen), and the two pages would part.
+  (`@vie-stack/focus` uses the live position on the screen), and the two pages would part.
 - **Images** (`src/images.ts`, both scenes): `?images=generated` (the default: the PNGs above),
   `?images=real` (movie posters and backdrops as JPEG from the TMDB image CDN,
   `https://image.tmdb.org/t/p/<size><path>`, at the size nearest to the drawn one: w342 posters,
@@ -66,10 +66,10 @@ The **key script** (`mixedScript`, about 300 keys and 54 s with 30 rows): along 
 right along each rail (150 ms a key) and back fast (60 ms), down through the vertical list and back
 up a little, around the grid; left into the menu, down it, up it, right back; down through every
 row to the last (300 ms a key: lists and grids take a key per item or line), then up to the top at
-120 ms a key (a held key). It simulates the moves of `@tv-stack/focus` (memory, else the item
+120 ms a key (a held key). It simulates the moves of `@vie-stack/focus` (memory, else the item
 nearest to the last focus; a column entered along it, its near end), so every key knows where
 focus lands. `@solidtv/solid` enters a `Row` or `Column` at its `selected` child: its app sets
-`selected` as `@tv-stack/focus` would pick before Up, Down or Left moves into a row it has not
+`selected` as `@vie-stack/focus` would pick before Up, Down or Left moves into a row it has not
 been in. The run checks each key's landing against the script (`mismatches`): both apps make the
 same moves. It also checks that they draw them: after each Up and Down, right after a frame the
 renderer drew, one column of pixels through the content area (x 600) is read back with
@@ -127,8 +127,8 @@ of this page, on the desktop and on the TV.
 pnpm build
 pnpm --filter example-renderer-bench tmdb download        # for --images real-local
 pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --throttle 1,4,6 --runs 3
-pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --vvirtual 0 --apps tvstack,solidtv,lightning
-pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --images real-local --apps tvstack,solidtv,lightning
+pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --vvirtual 0 --apps viestack,solidtv,lightning
+pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --images real-local --apps viestack,solidtv,lightning
 pnpm --filter example-renderer-bench bench -- --scene mixed --rows 30 --apps lightning --merge
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --warm
@@ -136,21 +136,21 @@ pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --
 pnpm --filter example-renderer-bench tizen -- <TV_IP> --scene mixed --rows 30 --runs 5 --apps lightning
 ```
 
-`--apps` picks the pages (`bench`: `tvstack,tvstack-all,solidtv,lightning` by default; `tizen`:
-`tvstack,solidtv,lightning`, a different one first in each launch). `bench --merge` keeps the
+`--apps` picks the pages (`bench`: `viestack,viestack-all,solidtv,lightning` by default; `tizen`:
+`viestack,solidtv,lightning`, a different one first in each launch). `bench --merge` keeps the
 results of the other pages in the file it writes and replaces those of `--apps`.
 
 The desktop run writes `results/mixed[-allrows][-real|-real-local].{json,md}`; the TV run
 `results/tv-<app>-mixed[-allrows][-real|-real-local][-warm].json`. `--warm` writes the first pass
 to the same file as a run without it: keep a copy of that one first. When no result comes for 5
 minutes (a page stalled on the TV), `tizen` starts the app again. In a browser:
-`tvstack.html?scene=mixed&rows=30&run&fps` (add `&vvirtual=0`, `&images=real`; the same on
+`viestack.html?scene=mixed&rows=30&run&fps` (add `&vvirtual=0`, `&images=real`; the same on
 `solidtv.html` and `lightning.html`).
 
 ## As a desktop app
 
 `desktop/` is the bench as a desktop app for macOS, Windows and Linux: the unchanged `src/` in a
-Tauri 2 window, through `tvs` (`@tv-stack/cli`). `tvs.config.ts` holds the `desktop` section;
+Tauri 2 window, through `tvs` (`@vie-stack/cli`). `tvs.config.ts` holds the `desktop` section;
 `desktop/src-tauri/` is the project `tvs init desktop` wrote (the minimal `main.rs`, `Cargo.toml`,
 the icons, and the `tauri.conf.json` that `tvs` writes from the config on every run). It needs Rust
 and the OS's web engine tools (`tvs doctor` lists them); `@tauri-apps/cli` is a devDependency.
@@ -159,11 +159,11 @@ and the OS's web engine tools (`tvs doctor` lists them); `@tauri-apps/cli` is a 
 pnpm build
 cd examples/renderer-bench
 pnpm exec tvs doctor
-pnpm exec tvs run desktop      # a window on the dev server (port 5190), home screen of tvstack.html
+pnpm exec tvs run desktop      # a window on the dev server (port 5190), home screen of viestack.html
 pnpm exec tvs build desktop    # the release build and the package of this OS, in dist-tv/<platform>/
 ```
 
-The window opens `tvstack.html`; Back (Escape) goes to the launcher with the other pages. Each OS
+The window opens `viestack.html`; Back (Escape) goes to the launcher with the other pages. Each OS
 builds its own package: a `.dmg` on macOS, a setup `.exe` on Windows, a `.deb` and an `.AppImage`
 on Linux. Not run in CI.
 

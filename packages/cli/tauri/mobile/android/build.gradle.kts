@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.tvstack.mobile"
+    namespace = "dev.viestack.mobile"
     compileSdk = 36
 
     defaultConfig {

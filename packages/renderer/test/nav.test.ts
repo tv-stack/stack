@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { createSignal, flush } from "solid-js";
-import { createFocusEngine, type FocusEngine, type FocusNode } from "@tv-stack/focus";
-import { createFocusMemory } from "@tv-stack/focus/memory";
+import { createFocusEngine, type FocusEngine, type FocusNode } from "@vie-stack/focus";
+import { createFocusMemory } from "@vie-stack/focus/memory";
 import { Node, type Renderer } from "@js-stack/renderer";
 import { createComponent, createElement, render, setProp } from "@js-stack/renderer/solid";
 import { Column, Grid, Row, revealFocus, type GridProps, type ListProps } from "@js-stack/renderer/solid/nav";

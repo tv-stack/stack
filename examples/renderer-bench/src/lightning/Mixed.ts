@@ -1,7 +1,7 @@
 // The mixed scene (src/mixed/scene.ts) directly on @lightningjs/renderer 3: a side menu and rows of
 // banners, posters, wide cards, featured posters, clipped vertical lists and 6x3 grids. Rows exist
 // only in `rowWindow` around the focused row (?vvirtual=0 makes every row), and focus follows the
-// exact same rules as @tv-stack/focus and `mixedScript` so every key lands alike (0 mismatches).
+// exact same rules as @vie-stack/focus and `mixedScript` so every key lands alike (0 mismatches).
 import type { INode, RendererMain } from "@lightningjs/renderer";
 import { focusLabel, lastKey } from "../mixed/run";
 import {

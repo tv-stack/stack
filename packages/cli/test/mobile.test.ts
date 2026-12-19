@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { TvsConfig } from "@tv-stack/cli";
+import type { TvsConfig } from "@vie-stack/cli";
 import {
   CARGO_PLUGINS_BEGIN,
   CARGO_PLUGINS_END,
@@ -15,8 +15,8 @@ import {
   pluginsRs,
   projectPlugins,
   resolveConfig,
-} from "@tv-stack/cli/node";
-import type { RunResult } from "@tv-stack/cli/node";
+} from "@vie-stack/cli/node";
+import type { RunResult } from "@vie-stack/cli/node";
 import { ALL_TOOLS, CONFIG, type Call, fakeRunner, makeApp, output } from "./fixtures";
 
 const MOBILE = { ...CONFIG, mobile: { themeColor: "#101820", orientation: "landscape" } };
@@ -48,13 +48,13 @@ const ANDROID_RUST = "aarch64-linux-android\narmv7-linux-androideabi\ni686-linux
 const IOS_RUST = "aarch64-apple-ios\naarch64-apple-ios-sim\nx86_64-apple-ios\n";
 const TOOLS = { ...ALL_TOOLS, rustup: "/sdk/rustup", xcodegen: "/sdk/xcodegen" };
 
-/** An app with its own Tauri CLI, `@tv-stack/native` installed, and a mobile project from `tvs init mobile`. */
+/** An app with its own Tauri CLI, `@vie-stack/native` installed, and a mobile project from `tvs init mobile`. */
 async function makeMobileApp(config: Record<string, unknown> = MOBILE) {
   const dir = makeApp(config);
   mkdirSync(join(dir, "node_modules/.bin"), { recursive: true });
   writeFileSync(join(dir, "node_modules/.bin/tauri"), "");
-  mkdirSync(join(dir, "node_modules/@tv-stack/native"), { recursive: true });
-  writeFileSync(join(dir, "node_modules/@tv-stack/native/package.json"), '{ "name": "@tv-stack/native" }');
+  mkdirSync(join(dir, "node_modules/@vie-stack/native"), { recursive: true });
+  writeFileSync(join(dir, "node_modules/@vie-stack/native/package.json"), '{ "name": "@vie-stack/native" }');
   const r = await tvs(["init", "mobile"], { runner: fakeRunner({}), cwd: dir });
   expect(r.errors).toEqual([]);
   return { dir, srcTauri: join(dir, "mobile/src-tauri"), tauri: join(dir, "node_modules/.bin/tauri") };
@@ -192,12 +192,12 @@ describe("plugins in the Tauri project", () => {
   });
 
   it("writes the plugin lines of Cargo.toml between its markers, or after tauri in an older one", () => {
-    const deps = [{ crate: "tauri-plugin-tvs-share", dir: "/app/node_modules/@tv-stack/native/tauri/share" }];
+    const deps = [{ crate: "tauri-plugin-tvs-share", dir: "/app/node_modules/@vie-stack/native/tauri/share" }];
     const old = '[dependencies]\ntauri = { version = "2", features = [] }\nserde_json = "1"\n';
     const once = cargoWithPlugins(old, "/app/mobile/src-tauri", deps);
     expect(once).toBe(
       '[dependencies]\ntauri = { version = "2", features = [] }\n' +
-        `${CARGO_PLUGINS_BEGIN}\ntauri-plugin-tvs-share = { path = "../../node_modules/@tv-stack/native/tauri/share" }\n${CARGO_PLUGINS_END}\n` +
+        `${CARGO_PLUGINS_BEGIN}\ntauri-plugin-tvs-share = { path = "../../node_modules/@vie-stack/native/tauri/share" }\n${CARGO_PLUGINS_END}\n` +
         'serde_json = "1"\n',
     );
     expect(cargoWithPlugins(once, "/app/mobile/src-tauri", deps)).toBe(once);
@@ -225,9 +225,9 @@ describe("tvs init mobile", () => {
       expect(existsSync(join(srcTauri, f)), f).toBe(true);
     const cargo = readFileSync(join(srcTauri, "Cargo.toml"), "utf8");
     expect(cargo).toContain('name = "news_more_lib"');
-    expect(cargo).toContain('tauri-plugin-tvs-photos = { path = "../../node_modules/@tv-stack/native/tauri/photos" }');
-    expect(cargo).toContain('tauri-plugin-tvs-pick = { path = "../../node_modules/@tv-stack/native/tauri/pick" }');
-    // The shell comes from @tv-stack/cli: here the package itself, as the app has no copy of it.
+    expect(cargo).toContain('tauri-plugin-tvs-photos = { path = "../../node_modules/@vie-stack/native/tauri/photos" }');
+    expect(cargo).toContain('tauri-plugin-tvs-pick = { path = "../../node_modules/@vie-stack/native/tauri/pick" }');
+    // The shell comes from @vie-stack/cli: here the package itself, as the app has no copy of it.
     expect(cargo).toMatch(/tauri-plugin-tvs-mobile = \{ path = ".*\/cli\/tauri\/mobile" \}/);
     expect(readFileSync(join(srcTauri, "src/plugins.rs"), "utf8")).toContain("tauri_plugin_tvs_photos::init()");
     const cap = JSON.parse(readFileSync(join(srcTauri, "capabilities/tvs.json"), "utf8"));
@@ -244,12 +244,12 @@ describe("tvs init mobile", () => {
     expect(readFileSync(join(srcTauri, "src/lib.rs"), "utf8")).toContain("tauri::mobile_entry_point");
   });
 
-  it("asks for @tv-stack/native when the config has plugins and the app does not depend on it", async () => {
+  it("asks for @vie-stack/native when the config has plugins and the app does not depend on it", async () => {
     const dir = makeApp({ ...MOBILE, plugins: ["share"] });
     const r = await tvs(["init", "mobile"], { runner: fakeRunner({}), cwd: dir });
     expect(r.code).toBe(1);
-    expect(r.errors[0]).toContain("@tv-stack/native, which is not installed");
-    expect(r.errors[0]).toContain("pnpm add @tv-stack/native");
+    expect(r.errors[0]).toContain("@vie-stack/native, which is not installed");
+    expect(r.errors[0]).toContain("pnpm add @vie-stack/native");
   });
 });
 

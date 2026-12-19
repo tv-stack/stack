@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFocusEngine } from "@tv-stack/focus";
-import { createHostEvent, createKeyBridge, installShims, REMOTE_KEYS, type HostTarget } from "@tv-stack/nativescript";
+import { createFocusEngine } from "@vie-stack/focus";
+import { createHostEvent, createKeyBridge, installShims, REMOTE_KEYS, type HostTarget } from "@vie-stack/nativescript";
 import { createFakeHost } from "./fake-host";
 
 interface Seen {
@@ -110,7 +110,7 @@ describe("createKeyBridge", () => {
     expect(() => createKeyBridge({}).tap("up")).toThrow(/installShims/);
   });
 
-  it("drives @tv-stack/focus as a browser's key events do", () => {
+  it("drives @vie-stack/focus as a browser's key events do", () => {
     const { host, bridge } = setup();
     const focus = createFocusEngine();
     const row = focus.add({ group: { topology: "row" } });

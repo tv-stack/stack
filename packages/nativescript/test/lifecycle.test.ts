@@ -6,7 +6,7 @@ import {
   createKeyBridge,
   installShims,
   type HostTarget,
-} from "@tv-stack/nativescript";
+} from "@vie-stack/nativescript";
 import { createFakeHost, FakeCanvasElement } from "./fake-host";
 
 /** NativeScript's `Application`, as far as `on` and `off` and the two events go. */

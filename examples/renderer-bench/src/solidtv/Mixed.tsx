@@ -3,7 +3,7 @@
 // Columns in a clipping view, the grids Columns of Rows (plinko), the side menu a Column. Focus
 // draws a ring outside the item and changes its background; nothing scales.
 //
-// A Row or Column is entered at its `selected` child (0 at first). @tv-stack/focus enters a group it
+// A Row or Column is entered at its `selected` child (0 at first). @vie-stack/focus enters a group it
 // has not been in at the item nearest to the last focus (a column entered along it: its near end),
 // so the page's Up/Down and the menu's Left set `selected` first, as `entryIndex` and `menuEntry`
 // say: both apps then make the same moves, which the run checks. The page is a plain view with its
@@ -262,7 +262,7 @@ export function MixedApp(props: { rows: RowData[]; virtualRows: boolean }) {
   const [y, setY] = createSignal(0);
   const [focusRow, setFocusRow] = createSignal(0);
   // The rows that exist: `rowWindow`'s around the screen, or every row (?vvirtual=0). A row that
-  // leaves is made again as a new one, which @tv-stack/focus enters as a group it has not been in.
+  // leaves is made again as a new one, which @vie-stack/focus enters as a group it has not been in.
   const entered = rows.map((_, r) => r === 0);
   const shown = createMemo(() => {
     if (!props.virtualRows) return rows;
@@ -272,7 +272,7 @@ export function MixedApp(props: { rows: RowData[]; virtualRows: boolean }) {
   const navs: (ElementNode | undefined)[] = [];
   const wraps: (ElementNode | undefined)[] = [];
   let menu!: ElementNode;
-  // Up or Down out of a row: into the next row, at the item @tv-stack/focus would pick when it
+  // Up or Down out of a row: into the next row, at the item @vie-stack/focus would pick when it
   // has not been in it (its memory otherwise: the navigable's `selected`).
   const move = (dir: "up" | "down") =>
     function (this: ElementNode): boolean {

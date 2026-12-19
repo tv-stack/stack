@@ -1,7 +1,7 @@
 // vs: plain-native
 // The system share sheet with a text, an address and a file, on top of the root.
-import { isNativeApp } from "@tv-stack/native";
-import { share } from "@tv-stack/native/share";
+import { isNativeApp } from "@vie-stack/native";
+import { share } from "@vie-stack/native/share";
 
 if (isNativeApp())
   share({

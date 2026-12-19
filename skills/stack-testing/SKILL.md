@@ -1,6 +1,6 @@
 ---
 name: stack-testing
-description: How to test tv-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, @tv-stack/nativescript tests on a stand-in of the canvas polyfill's globals, a fake UIKit and mocked NativeScript modules, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
+description: How to test vie-stack - Vitest from source, @js-stack/micro tests on a real Module Federation instance with fake mini apps (fake-remote.ts), Solid helper tests with createRoot and createEffect, @js-stack/api tests on a fake fetch, @js-stack/player tests on happy-dom with fake YouTube and TikTok players, @vie-stack/nativescript tests on a stand-in of the canvas polyfill's globals, a fake UIKit and mocked NativeScript modules, the focus engine and the renderer's CPU-side parts (layout, atlas, nodes, animation, virtual lists), the browser check of the built example (scripts/example-check.mjs), and the renderer benchmark. Use when writing or fixing tests, or deciding what a change needs tested.
 ---
 
 # Testing
@@ -12,7 +12,7 @@ pnpm typecheck                                       # types, tests included
 pnpm build && pnpm example:check                     # the built example in headless Chrome
 ```
 
-`vitest.config.js` maps `@tv-stack/<pkg>` and `@tv-stack/<pkg>/<sub>` (and the same names under
+`vitest.config.js` maps `@vie-stack/<pkg>` and `@vie-stack/<pkg>/<sub>` (and the same names under
 `@js-stack`) to `src`, and uses Solid's
 client build (`browser` condition), so tests need no build.
 
@@ -68,7 +68,7 @@ What each change needs: launch choice and rollback in `select.test.ts` (pure) an
 `hot-update.test.ts`; manifest rules in `manifest.test.ts`; crypto in `crypto.test.ts` (against
 Node's signatures); link kinds, the CLI and `buildRelease` in `release.test.ts`.
 
-## Unit tests of @tv-stack/cli
+## Unit tests of @vie-stack/cli
 
 `packages/cli/test/fixtures.ts`: `fakeRunner(tools, respond)` is a `ToolRunner` with the tools
 "on the PATH" given by name and path (`ALL_TOOLS`); it records every call (`calls`) and answers
@@ -89,7 +89,7 @@ assert the exact command lines and the files written.
   OS, its doctor checks and the refusal to cross-build. `tauriConfig` and the scaffold are tested
   there too.
 - `mobile.test.ts`: the phone platforms (`android`, `ios`) on an app made by `tvs init mobile`
-  with its own `node_modules/.bin/tauri` and a stand-in `@tv-stack/native`, a fake Android SDK,
+  with its own `node_modules/.bin/tauri` and a stand-in `@vie-stack/native`, a fake Android SDK,
   NDK and JDK in a temp folder (`makeAndroidSdk`, passed as `ANDROID_HOME` and `JAVA_HOME`), and
   a fake Tauri CLI that writes what the real one does (icons, `gen/android`, `gen/apple`, the APK,
   AAB, simulator `.app` and `.ipa`). It asserts the exact command lines, the environment the Tauri
@@ -97,7 +97,7 @@ assert the exact command lines and the files written.
   the device each run picks, `mobileTauriConfig`, `iosInfoPlist`, `pluginsRs` and
   `cargoWithPlugins`.
 
-## Unit tests of @tv-stack/native
+## Unit tests of @vie-stack/native
 
 `packages/native/test/native.test.ts` sets `window.__TAURI_INTERNALS__` to a stand-in whose
 `invoke` records each call (command, args, headers) and answers; it checks what each subpath
@@ -147,7 +147,7 @@ is a devDependency of `packages/player`). Nothing loads from the network:
 
 Behaviour of the real embed players is checked by hand in a browser (see the `stack-player` skill).
 
-## Unit tests of @tv-stack/nativescript
+## Unit tests of @vie-stack/nativescript
 
 No NativeScript is installed in the repository, and none is needed:
 
@@ -159,13 +159,13 @@ No NativeScript is installed in the repository, and none is needed:
   `state` (began, ended, failed: the press went to the system).
 - `app.test.ts`: `vi.mock` of `@nativescript/core`, `@nativescript/canvas` and
   `@nativescript/canvas-polyfill`, and `vi.stubGlobal` of the fake host's globals.
-- `webpack.test.ts`: a fake webpack-chain config that records what `withTvStack` sets; the loader
+- `webpack.test.ts`: a fake webpack-chain config that records what `withVieStack` sets; the loader
   runs on real sources with the real `@solidjs/compiler` and `typescript`.
 
 The real bundle is checked by `pnpm --dir examples/renderer-bench/nativescript bundle` (see the
 `stack-nativescript` skill); a simulator run needs Xcode.
 
-## Unit tests of @tv-stack/focus and @js-stack/renderer
+## Unit tests of @vie-stack/focus and @js-stack/renderer
 
 The focus engine has no DOM: `packages/focus/test/engine.test.ts` builds trees with `add` and
 `rect` functions and asserts `move()`'s `to`, `rule` and `entry` (say which rule decided in the
@@ -182,7 +182,7 @@ attached (`node.test.ts`: dirty flags, tree, colors, `layoutText` with a fake `m
 place of the least recently drawn one of its size, the rule that a texture drawn in the last 2 frames is never evicted), `animation.test.ts` (`createAnimator` and
 `createVirtualList` on a fake renderer whose `addTicker` you step by hand) and `virtual.test.ts`
 (grids, `reuse`, measured and function sizes, and focus moved through a 1000-item grid by a real
-`@tv-stack/focus` engine registered from `mounted`/`destroy`).
+`@vie-stack/focus` engine registered from `mounted`/`destroy`).
 
 `renderer.test.ts` runs the real `createRenderer` on `test/fake-gl.ts`: a canvas whose WebGL
 context is a no-op `Proxy` that keeps the vertex buffer (`quads()` reads each non-empty quad's

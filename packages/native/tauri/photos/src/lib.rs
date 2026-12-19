@@ -1,6 +1,6 @@
 //! Saves images and videos to the photo library: Android's media store (Pictures or Movies, an
 //! album as a folder), the iOS Photos library (add-only permission), or the user's Pictures and
-//! Movies folders on a desktop. The page calls it through `@tv-stack/native/photos`; `tvs` adds it
+//! Movies folders on a desktop. The page calls it through `@vie-stack/native/photos`; `tvs` adds it
 //! to the app when tvs.config.ts lists "photos" in plugins.
 
 use serde::Deserialize;
@@ -99,7 +99,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .invoke_handler(tauri::generate_handler![save])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _app.manage(Native(_api.register_android_plugin("dev.tvstack.plugins.photos", "PhotosPlugin")?));
+            _app.manage(Native(_api.register_android_plugin("dev.viestack.plugins.photos", "PhotosPlugin")?));
             #[cfg(target_os = "ios")]
             _app.manage(Native(_api.register_ios_plugin(init_plugin_tvs_photos)?));
             Ok(())
